@@ -69,6 +69,42 @@ function clock(ms: number, round: (n: number) => number = Math.floor) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
+/** An in-page question before something is thrown away. */
+function Confirm({
+  question,
+  yes,
+  no,
+  onYes,
+  onNo,
+}: {
+  question: string;
+  yes: string;
+  no: string;
+  onYes: () => void;
+  onNo: () => void;
+}) {
+  const questionId = useId();
+  return (
+    <div
+      role="group"
+      aria-labelledby={questionId}
+      className="flex flex-col items-center gap-3 rounded-lg bg-surf p-4"
+    >
+      <p id={questionId} className="font-semibold wrap-anywhere">
+        {question}
+      </p>
+      <div className="flex flex-wrap justify-center gap-3">
+        <Button variant="danger" size="sm" onClick={onYes}>
+          {yes}
+        </Button>
+        <Button variant="ghost" size="sm" autoFocus onClick={onNo}>
+          {no}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function RecordPanel({
   maxDurationMs,
   targetMs,
@@ -100,6 +136,10 @@ export function RecordPanel({
   const { state, elapsedMs, level, blob, mimeType, interrupted } = recorder;
   const [upload, setUpload] = useState<Upload>(NO_UPLOAD);
   const [confirming, setConfirming] = useState(false);
+  /** A good file waiting for permission to replace an unsaved recording. */
+  const [held, setHeld] = useState<{ name: string; file: RecordedFile } | null>(
+    null,
+  );
   const reading = useRef<AbortController | null>(null);
   const delivered = useRef<Blob | null>(null);
   /** Whether the parent holds a file from this panel. */
@@ -107,7 +147,6 @@ export function RecordPanel({
   const stoppedByUser = useRef(false);
   const ignoreClicksUntil = useRef(0);
   const button = useRef<HTMLButtonElement>(null);
-  const questionId = useId();
 
   const reportRecording = useEffectEvent((recording: boolean) =>
     onRecordingChange?.(recording),
@@ -159,6 +198,7 @@ export function RecordPanel({
   /** Starts a new recording, discarding any file handed over before. */
   function record() {
     setConfirming(false);
+    setHeld(null);
     if (handedOver.current) {
       handedOver.current = false;
       onClear?.();
@@ -191,6 +231,7 @@ export function RecordPanel({
     input.value = "";
     if (!file || fileBlocked) return;
     setConfirming(false);
+    setHeld(null);
     // Otherwise recording could begin while the file is being read.
     if (state === "requesting") recorder.reset();
 
@@ -227,13 +268,27 @@ export function RecordPanel({
       );
     }
     durationMs = Math.min(durationMs, maxDurationMs);
+    const chosen = {
+      name: file.name,
+      file: {
+        blob: file.type === type ? file : file.slice(0, file.size, type),
+        mimeType: type,
+        durationMs,
+      },
+    };
+    // A file can be chosen again; a recording replaced by mistake is gone.
+    if (replaceWarning && handedOver.current && state === "stopped") {
+      setUpload((previous) => ({ ...previous, reading: false }));
+      return setHeld(chosen);
+    }
+    takeFile(chosen);
+  }
+
+  function takeFile({ name, file }: { name: string; file: RecordedFile }) {
+    setHeld(null);
     recorder.reset();
-    setUpload({ ...NO_UPLOAD, file: { name: file.name, durationMs } });
-    handOver({
-      blob: file.type === type ? file : file.slice(0, file.size, type),
-      mimeType: type,
-      durationMs,
-    });
+    setUpload({ ...NO_UPLOAD, file: { name, durationMs: file.durationMs } });
+    handOver(file);
   }
 
   const recording = state === "recording";
@@ -345,38 +400,34 @@ export function RecordPanel({
       <div className="mt-auto flex w-full flex-col gap-3 pt-3">
         {actions}
         {confirming && replaceWarning && !locked && (
-          <div
-            role="group"
-            aria-labelledby={questionId}
-            className="flex flex-col items-center gap-3 rounded-lg bg-surf p-4"
-          >
-            <p id={questionId} className="font-semibold">
-              {replaceWarning}
-            </p>
-            <div className="flex flex-wrap justify-center gap-3">
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => {
-                  button.current?.focus();
-                  record();
-                }}
-              >
-                Discard and record
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                autoFocus
-                onClick={() => {
-                  button.current?.focus();
-                  setConfirming(false);
-                }}
-              >
-                Keep it
-              </Button>
-            </div>
-          </div>
+          <Confirm
+            question={replaceWarning}
+            yes="Discard and record"
+            no="Keep it"
+            onYes={() => {
+              button.current?.focus();
+              record();
+            }}
+            onNo={() => {
+              button.current?.focus();
+              setConfirming(false);
+            }}
+          />
+        )}
+        {held && !locked && (
+          <Confirm
+            question={`Replace your unsaved recording with ${held.name}?`}
+            yes="Replace it"
+            no="Keep my recording"
+            onYes={() => {
+              button.current?.focus();
+              takeFile(held);
+            }}
+            onNo={() => {
+              button.current?.focus();
+              setHeld(null);
+            }}
+          />
         )}
         <Button
           ref={button}

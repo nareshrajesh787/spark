@@ -116,7 +116,7 @@ export function TalkScreen({
           savedNotice={returned === "saved" ? "Take saved." : ""}
         />
         <TalkNotes talk={talk} />
-        <div className="mt-auto flex flex-col gap-4 px-2">
+        <div className="mt-auto flex flex-col gap-4 px-2 sm:mt-4">
           {!first && <PrivacyNote className="text-muted" />}
           <DeleteTalkButton talkId={talk.id} />
         </div>
@@ -127,8 +127,8 @@ export function TalkScreen({
 
 /** What was written at setup, folded away. */
 function TalkNotes({ talk }: { talk: TalkSummary }) {
-  const { description, goals, script } = talk;
-  if (!description && !script && goals.length === 0) return null;
+  const { description, audience, goals, script } = talk;
+  if (!description && !audience && !script && goals.length === 0) return null;
   return (
     <details className="rounded-lg bg-surf px-4">
       <summary className="flex min-h-control-md cursor-pointer items-center rounded-md font-display text-lg font-extrabold">
@@ -136,6 +136,12 @@ function TalkNotes({ talk }: { talk: TalkSummary }) {
       </summary>
       <div className="flex flex-col gap-4 pb-4 wrap-anywhere">
         {description && <p className="whitespace-pre-wrap">{description}</p>}
+        {audience && (
+          <div>
+            <h3 className="mb-2 text-base">Audience</h3>
+            <p>{audience}</p>
+          </div>
+        )}
         {goals.length > 0 && (
           <div>
             <h3 className="mb-2 text-base">Goals</h3>

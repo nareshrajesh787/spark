@@ -13,11 +13,13 @@ const REST = 4;
 const SWELL = 15;
 
 export function Bloom({ level }: { level: number }) {
+  // Speech sits low on the meter; the root lets an ordinary voice show.
+  const voice = Math.sqrt(level);
   return (
     <svg viewBox="0 0 300 300" aria-hidden="true" className="size-full">
       <g className="stroke-coral" strokeWidth="6" strokeLinecap="round">
         {REACH.map((reach, i) => {
-          const half = REST + SWELL * reach * level;
+          const half = REST + SWELL * reach * voice;
           return (
             <line
               key={i}

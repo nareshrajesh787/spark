@@ -23,7 +23,7 @@ function Chip({
   ...input
 }: React.ComponentProps<"input"> & { children: ReactNode }) {
   return (
-    <label className="relative inline-flex min-h-control-sm cursor-pointer items-center rounded-full border-2 border-control bg-surf px-4 py-1.5 text-sm font-semibold ease-out has-checked:border-block has-checked:bg-block has-checked:text-onblock has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-focus">
+    <label className="relative inline-flex min-h-control-sm cursor-pointer items-center rounded-full border-2 border-control bg-surf px-4 py-1.5 text-sm font-semibold ease-out has-checked:border-ink has-checked:bg-ink has-checked:text-bg has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-focus">
       <input
         {...input}
         // Covers the pill, so it stays clickable and scrolls into view.
@@ -54,7 +54,12 @@ export function TalkForm() {
   const [hasQa, setHasQa] = useState(() => defaultHasQa("presentation"));
   const form = useRef<HTMLFormElement>(null);
   const qaHintId = useId();
-  const errors: TalkFieldErrors = pending ? {} : (found ?? state.errors ?? {});
+  /** Fields changed since the last attempt, whose errors no longer apply. */
+  const [edited, setEdited] = useState<ReadonlySet<string>>(new Set());
+  const reported = pending ? {} : (found ?? state.errors ?? {});
+  const errors: TalkFieldErrors = Object.fromEntries(
+    Object.entries(reported).filter(([name]) => !edited.has(name)),
+  );
 
   useEffect(() => focusFirst(form.current, found), [found]);
   useEffect(() => focusFirst(form.current, state.errors), [state]);
@@ -64,6 +69,7 @@ export function TalkForm() {
     if (pending) return;
     const data = new FormData(event.currentTarget);
     const parsed = parseTalkForm(data);
+    setEdited(new Set());
     if (!parsed.ok) return setFound(parsed.errors);
     setFound(null);
     // Sent this way, not as the form's `action`, which would empty the fields.
@@ -78,6 +84,10 @@ export function TalkForm() {
       aria-label="New talk"
       noValidate
       onSubmit={onSubmit}
+      onInput={(event) => {
+        const { name } = event.target as HTMLInputElement;
+        if (name in reported) setEdited((names) => new Set(names).add(name));
+      }}
       className="flex flex-col gap-6"
     >
       <Field label="Title" error={errors.title}>
@@ -86,7 +96,7 @@ export function TalkForm() {
           required
           maxLength={120}
           autoComplete="off"
-          placeholder="Q3 product pitch"
+          placeholder="e.g. Q3 product pitch"
         />
       </Field>
       <Field label="What is this talk?" error={errors.description}>
@@ -166,7 +176,7 @@ export function TalkForm() {
             name="otherGoal"
             maxLength={200}
             autoComplete="off"
-            placeholder="Land the ask"
+            placeholder="e.g. Land the ask"
           />
         </Field>
       </Group>
@@ -174,10 +184,10 @@ export function TalkForm() {
       <Group legend="Time limit">
         <div className="grid grid-cols-2 items-start gap-3">
           <Field label="Minimum (mm:ss)" error={errors.timeMin}>
-            <input name="timeMin" autoComplete="off" placeholder="4:00" />
+            <input name="timeMin" autoComplete="off" placeholder="e.g. 4:00" />
           </Field>
           <Field label="Maximum (mm:ss)" error={errors.timeMax}>
-            <input name="timeMax" autoComplete="off" placeholder="5:00" />
+            <input name="timeMax" autoComplete="off" placeholder="e.g. 5:00" />
           </Field>
         </div>
       </Group>
@@ -190,13 +200,12 @@ export function TalkForm() {
         <input type="date" name="talkDate" min="1900-01-01" />
       </Field>
 
-      {/* One announcement for screen readers; each field shows its own. */}
-      <p
-        role="alert"
-        className="text-sm font-semibold text-danger empty:hidden"
-      >
-        {!pending && state.error}
-      </p>
+      {/* Removed while retrying, so a repeated failure is announced again. */}
+      {!pending && state.error && (
+        <p role="alert" className="text-sm font-semibold text-danger">
+          {state.error}
+        </p>
+      )}
       <Button type="submit" size="lg" loading={pending}>
         Create talk
       </Button>

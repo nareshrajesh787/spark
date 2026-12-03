@@ -67,8 +67,7 @@
   }
 
   .file-input {
-    width: 100%;
-    max-width: 22rem;
+    max-width: 100%;
     min-width: 0;
     border-radius: var(--radius-md);
     font-size: var(--text-xs);

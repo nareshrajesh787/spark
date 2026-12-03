@@ -158,6 +158,19 @@ describe("TalkForm", () => {
     expect(field(/title/i)).toHaveValue("Mine");
   });
 
+  it("drops a field's error once it is edited, without moving focus", () => {
+    fill(/minimum/i, "x");
+    submit();
+    expect(field(/title/i)).toBeInvalid();
+    expect(field(/title/i)).toHaveFocus();
+
+    fireEvent.input(field(/title/i), { target: { value: "M" } });
+
+    expect(field(/title/i)).toBeValid();
+    expect(field(/title/i)).toHaveFocus();
+    expect(field(/minimum/i)).toBeInvalid();
+  });
+
   it("announces a failed save", async () => {
     vi.mocked(createTalkAction).mockResolvedValue({
       error: "We couldn’t save your talk. Try again.",

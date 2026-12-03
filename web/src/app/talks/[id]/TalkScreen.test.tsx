@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeRecording } from "@/recording/testing";
@@ -89,7 +90,11 @@ describe("TalkScreen", () => {
       screen.getByRole("heading", { level: 1, name: "Q3 product pitch" }),
     ).toBeVisible();
     expect(screen.getByText("in 9 days")).toBeVisible();
-    expect(screen.getByText("Leadership team")).toBeVisible();
+    expect(
+      within(screen.getByRole("list", { name: "About this talk" })).getByText(
+        "Leadership team",
+      ),
+    ).toBeVisible();
     expect(screen.getByText("Up to 5:00")).toBeVisible();
     expect(button("Delete talk")).toBeVisible();
     expect(screen.getByRole("link", { name: "Talks" })).toHaveAttribute(

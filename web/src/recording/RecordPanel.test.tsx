@@ -589,4 +589,35 @@ describe("RecordPanel with its screen", () => {
     expect(onClear).toHaveBeenCalledTimes(1);
     expect(fake.getUserMedia).toHaveBeenCalledTimes(2);
   });
+
+  it.each([
+    [/replace it/i, 2],
+    [/keep my recording/i, 1],
+  ])(
+    "asks before a file replaces an unsaved recording: %s",
+    async (answer, handedOver) => {
+      const onComplete = vi.fn();
+      render(
+        <RecordPanel
+          {...props}
+          onComplete={onComplete}
+          replaceWarning="Discard it?"
+        />,
+      );
+      await finishTake();
+      await choose(audioFile());
+
+      expect(
+        screen.getByRole("group", { name: /replace your unsaved recording/i }),
+      ).toBeVisible();
+      expect(onComplete).toHaveBeenCalledTimes(1);
+
+      await click(answer);
+      expect(onComplete).toHaveBeenCalledTimes(handedOver);
+      expect(screen.queryByRole("group")).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent(
+        handedOver === 2 ? /talk\.mp3/ : /recording finished/i,
+      );
+    },
+  );
 });
