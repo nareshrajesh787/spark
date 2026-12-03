@@ -5,6 +5,8 @@ description = "Spark acoustic analysis service"
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.165.0",
+    "numpy>=2.5.5",
+    "praat-parselmouth>=0.4.7",
 ]
 
 [tool.pytest.ini_options]

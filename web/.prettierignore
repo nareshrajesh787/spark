@@ -5,3 +5,4 @@ AGENTS.md
 playwright-report/
 test-results/
 coverage/
+src/app/.well-known/

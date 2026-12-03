@@ -10,6 +10,7 @@ import {
   parseBirthDate,
   UNDERAGE_MESSAGE,
 } from "./age";
+import { authBaseURL } from "./base-url";
 import { logSafely } from "./log";
 
 export type GoogleCredentials = { clientId: string; clientSecret: string };
@@ -144,7 +145,7 @@ export function getAuth(): Auth {
   if (!instance) {
     const secret = process.env.BETTER_AUTH_SECRET;
     if (!secret) throw new Error("BETTER_AUTH_SECRET is not set");
-    const baseURL = process.env.BETTER_AUTH_URL || undefined;
+    const baseURL = authBaseURL(process.env);
     // Otherwise the trusted origin would come from each request's headers.
     if (!baseURL && process.env.NODE_ENV === "production") {
       throw new Error("BETTER_AUTH_URL is not set");
