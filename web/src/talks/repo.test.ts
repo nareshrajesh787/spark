@@ -134,6 +134,25 @@ describe("talk repository", () => {
     expect(await db.select().from(takes)).toHaveLength(1);
   });
 
+  it("rejects a take whose user differs from the talk owner", async () => {
+    const mine = await createTalk(db, "user-a", input());
+
+    await expect(
+      db.insert(takes).values(takeFor("user-b", mine.id, "intruder")),
+    ).rejects.toMatchObject({
+      cause: { constraint: "takes_talk_id_user_id_talks_id_user_id_fk" },
+    });
+    expect(await db.select().from(takes)).toHaveLength(0);
+  });
+
+  it("allows a take that belongs to no talk", async () => {
+    await db
+      .insert(takes)
+      .values({ ...takeFor("user-a", "", "loose"), talkId: null });
+
+    expect(await db.select().from(takes)).toHaveLength(1);
+  });
+
   it("rejects a second take with the same blob pathname", async () => {
     const mine = await createTalk(db, "user-a", input());
     const take = takeFor("user-a", mine.id, "same");

@@ -90,4 +90,48 @@ describe("talkInputSchema", () => {
       ).toBe(false);
     }
   });
+
+  it.each([
+    ["description", 2000],
+    ["audience", 500],
+    ["script", 50_000],
+  ])("caps %s at %i characters", (field, max) => {
+    const parses = (length: number) =>
+      talkInputSchema.safeParse({ title: "x", [field]: "a".repeat(length) })
+        .success;
+
+    expect(parses(max)).toBe(true);
+    expect(parses(max + 1)).toBe(false);
+  });
+
+  it("caps goals at 20 items of 200 characters each", () => {
+    const parses = (goals: string[]) =>
+      talkInputSchema.safeParse({ title: "x", goals }).success;
+
+    expect(parses(Array<string>(20).fill("a".repeat(200)))).toBe(true);
+    expect(parses(Array<string>(21).fill("a"))).toBe(false);
+    expect(parses(["a".repeat(201)])).toBe(false);
+  });
+
+  it("rejects a talk date before 1900-01-01", () => {
+    const parses = (talkDate: string) =>
+      talkInputSchema.safeParse({ title: "x", talkDate }).success;
+
+    expect(parses("1900-01-01")).toBe(true);
+    expect(parses("1899-12-31")).toBe(false);
+    expect(parses("0000-01-01")).toBe(false);
+  });
+
+  it.each(["title", "description", "audience", "script", "goals"])(
+    "rejects NUL characters in %s",
+    (field) => {
+      const value = "a\u0000b";
+      const result = talkInputSchema.safeParse({
+        title: "x",
+        [field]: field === "goals" ? [value] : value,
+      });
+
+      expect(result.success).toBe(false);
+    },
+  );
 });

@@ -1,5 +1,5 @@
 {
-  "id": "eef0db43-f60c-414b-9ad4-a37b3a2e1d06",
+  "id": "f305217f-6cdc-4259-a15c-7ba1b8a3b296",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -99,15 +99,17 @@
         }
       },
       "foreignKeys": {
-        "takes_talk_id_talks_id_fk": {
-          "name": "takes_talk_id_talks_id_fk",
+        "takes_talk_id_user_id_talks_id_user_id_fk": {
+          "name": "takes_talk_id_user_id_talks_id_user_id_fk",
           "tableFrom": "takes",
           "tableTo": "talks",
           "columnsFrom": [
-            "talk_id"
+            "talk_id",
+            "user_id"
           ],
           "columnsTo": [
-            "id"
+            "id",
+            "user_id"
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
@@ -244,7 +246,16 @@
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "talks_id_user_id_unique": {
+          "name": "talks_id_user_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "user_id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

@@ -25,10 +25,11 @@ CREATE TABLE "talks" (
 	"talk_date" date,
 	"has_qa" boolean DEFAULT true NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "talks_id_user_id_unique" UNIQUE("id","user_id")
 );
 --> statement-breakpoint
-ALTER TABLE "takes" ADD CONSTRAINT "takes_talk_id_talks_id_fk" FOREIGN KEY ("talk_id") REFERENCES "public"."talks"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "takes" ADD CONSTRAINT "takes_talk_id_user_id_talks_id_user_id_fk" FOREIGN KEY ("talk_id","user_id") REFERENCES "public"."talks"("id","user_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "takes_user_id_idx" ON "takes" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "takes_talk_id_idx" ON "takes" USING btree ("talk_id");--> statement-breakpoint
 CREATE INDEX "talks_user_id_idx" ON "talks" USING btree ("user_id");

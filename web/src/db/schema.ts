@@ -2,11 +2,13 @@
 import {
   boolean,
   date,
+  foreignKey,
   index,
   integer,
   pgTable,
   text,
   timestamp,
+  unique,
   uuid,
 } from "drizzle-orm/pg-core";
 import { TALK_TYPES } from "../talks/schema";
@@ -35,7 +37,11 @@ export const talks = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date()),
   },
-  (table) => [index("talks_user_id_idx").on(table.userId)],
+  (table) => [
+    index("talks_user_id_idx").on(table.userId),
+    // Target of the takes foreign key, which ties a take to its talk's owner.
+    unique("talks_id_user_id_unique").on(table.id, table.userId),
+  ],
 );
 
 export const TAKE_KINDS = ["talk", "practice", "onboarding"] as const;
@@ -46,7 +52,7 @@ export const takes = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     userId: text("user_id").notNull(),
-    talkId: uuid("talk_id").references(() => talks.id, { onDelete: "cascade" }),
+    talkId: uuid("talk_id"),
     kind: text("kind", { enum: TAKE_KINDS }).notNull(),
     blobPathname: text("blob_pathname").notNull().unique(),
     mimeType: text("mime_type").notNull(),
@@ -59,6 +65,11 @@ export const takes = pgTable(
   (table) => [
     index("takes_user_id_idx").on(table.userId),
     index("takes_talk_id_idx").on(table.talkId),
+    // A null `talkId` is not checked; otherwise the talk must be the same user's.
+    foreignKey({
+      columns: [table.talkId, table.userId],
+      foreignColumns: [talks.id, talks.userId],
+    }).onDelete("cascade"),
   ],
 );
 

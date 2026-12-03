@@ -21,20 +21,36 @@ const HAS_QA_BY_TYPE: Record<TalkType, boolean> = {
   custom: false,
 };
 
+/** A string Postgres can store: bounded, and free of NUL characters. */
+const text = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .refine((value) => !value.includes("\u0000"), {
+      message: "Must not contain NUL characters",
+    });
+
 const timeLimitSec = z.int32().positive().nullable().default(null);
 
 export const talkInputSchema = z
   .object({
-    title: z.string().trim().min(1).max(120),
-    description: z.string().default(""),
+    title: z.string().trim().min(1).pipe(text(120)),
+    description: text(2000).default(""),
     type: z.enum(TALK_TYPES).default("presentation"),
-    audience: z.string().default(""),
-    script: z.string().default(""),
-    goals: z.array(z.string()).default([]),
+    audience: text(500).default(""),
+    script: text(50_000).default(""),
+    goals: z.array(text(200)).max(20).default([]),
     timeLimitMinSec: timeLimitSec,
     timeLimitMaxSec: timeLimitSec,
     /** Calendar date as `YYYY-MM-DD`; past dates are allowed. */
-    talkDate: z.iso.date().nullable().default(null),
+    talkDate: z.iso
+      .date()
+      // ISO dates compare correctly as strings.
+      .refine((value) => value >= "1900-01-01", {
+        message: "Date must be 1900-01-01 or later",
+      })
+      .nullable()
+      .default(null),
     /** Defaults from `type` when omitted. */
     hasQa: z.boolean().optional(),
   })

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { Pool } from "@neondatabase/serverless";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 describe("getDb", () => {
@@ -20,5 +21,14 @@ describe("getDb", () => {
     vi.stubEnv("DATABASE_URL", "postgresql://u:p@db.example.test/spark");
 
     expect(getDb()).toBe(getDb());
+  });
+
+  it("uses the Pool driver, which supports interactive transactions", async () => {
+    vi.stubEnv("DATABASE_URL", "postgresql://u:p@db.example.test/spark");
+    const { getDb } = await import("./client");
+
+    expect((getDb() as unknown as { $client: unknown }).$client).toBeInstanceOf(
+      Pool,
+    );
   });
 });
