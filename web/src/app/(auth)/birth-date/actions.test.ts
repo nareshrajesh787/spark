@@ -69,7 +69,7 @@ describe("date-of-birth step after Google sign-in", () => {
 
   it("saves an old-enough birth date and lets the user in", async () => {
     await expect(saveBirthDate(form("1995-07-04"))).rejects.toThrow(
-      "redirect:/talks",
+      "redirect:/dashboard",
     );
 
     expect(await db.select().from(user)).toMatchObject([
@@ -111,7 +111,7 @@ describe("date-of-birth step after Google sign-in", () => {
       await expect(saveBirthDate(form("1995-07-04"))).rejects.toThrow();
 
       await expect(saveBirthDate(form(again))).rejects.toThrow(
-        "redirect:/talks",
+        "redirect:/dashboard",
       );
 
       expect(await db.select().from(user)).toMatchObject([

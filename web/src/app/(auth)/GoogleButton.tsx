@@ -14,7 +14,7 @@ export function GoogleButton() {
       const result = await authClient.signIn.social({
         provider: "google",
         // A new user is sent on from here to the date-of-birth step.
-        callbackURL: "/talks",
+        callbackURL: "/dashboard",
         errorCallbackURL: "/sign-in",
       });
       if (result.error) setError(result.error.message || GENERIC_ERROR);

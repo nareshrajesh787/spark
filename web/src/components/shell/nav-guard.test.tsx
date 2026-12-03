@@ -1,0 +1,289 @@
+import { createEvent, fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BackLink } from "@/components/ui/BackLink";
+import { GuardedLink, NavGuardProvider, useNavGuard } from "./nav-guard";
+import { testRouter, WithRouter } from "./testing";
+
+vi.mock("next/navigation", () => ({ useRouter: () => testRouter }));
+
+const LOSE = "Leave without saving? This recording will be lost.";
+const DISCARD = "Discard your script changes?";
+
+function Holder({ held, question }: { held: boolean; question: string }) {
+  useNavGuard(held, question);
+  return null;
+}
+
+type State = {
+  recorder?: boolean;
+  editor?: boolean;
+  recorderQuestion?: string;
+};
+
+const Screen = ({
+  recorder = false,
+  editor = false,
+  recorderQuestion = LOSE,
+}: State) => (
+  <WithRouter>
+    <NavGuardProvider>
+      <Holder held={recorder} question={recorderQuestion} />
+      <Holder held={editor} question={DISCARD} />
+      <GuardedLink href="/settings">Settings</GuardedLink>
+      <GuardedLink href={{ pathname: "/talks", query: { sort: "new" } }}>
+        Sorted
+      </GuardedLink>
+      <GuardedLink href="/dashboard" replace scroll={false}>
+        Swap
+      </GuardedLink>
+      <GuardedLink href="/talks/new" target="_blank">
+        Elsewhere
+      </GuardedLink>
+    </NavGuardProvider>
+  </WithRouter>
+);
+
+const link = (name = "Settings") => screen.getByRole("link", { name });
+const question = () => screen.queryByRole("alertdialog");
+const press = (name: string) =>
+  fireEvent.click(screen.getByRole("button", { name }));
+
+/** Clicks, and says whether the app stopped the browser following the link. */
+function clickKeepsDefault(element: Element, init: MouseEventInit) {
+  const event = createEvent.click(element, init);
+  let kept = false;
+  const watch = (seen: Event) => {
+    kept = !seen.defaultPrevented;
+    // jsdom can't open a tab; don't let it try.
+    seen.preventDefault();
+  };
+  window.addEventListener("click", watch);
+  fireEvent(element, event);
+  window.removeEventListener("click", watch);
+  return kept;
+}
+
+describe("navigation guard", () => {
+  beforeEach(() => {
+    testRouter.push.mockReset();
+    testRouter.replace.mockReset();
+  });
+
+  it("follows a link when nothing is held", () => {
+    render(<Screen />);
+
+    fireEvent.click(link());
+
+    expect(testRouter.push).toHaveBeenCalledWith("/settings", { scroll: true });
+    expect(question()).toBeNull();
+  });
+
+  it("asks the held question instead of navigating", () => {
+    render(<Screen recorder />);
+
+    fireEvent.click(link());
+
+    expect(testRouter.push).not.toHaveBeenCalled();
+    expect(question()).toHaveAccessibleName(LOSE);
+    expect(screen.getByRole("button", { name: "Leave" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Stay here" })).toHaveFocus();
+  });
+
+  it("navigates after Leave", () => {
+    render(<Screen recorder />);
+    fireEvent.click(link());
+
+    press("Leave");
+
+    expect(testRouter.push).toHaveBeenCalledExactlyOnceWith("/settings", {
+      scroll: true,
+    });
+    expect(question()).toBeNull();
+  });
+
+  it.each([
+    ["Sorted", "push", "/talks?sort=new", true],
+    ["Swap", "replace", "/dashboard", false],
+  ] as const)("keeps how the %s link navigates", (name, how, href, scroll) => {
+    render(<Screen recorder />);
+    fireEvent.click(link(name));
+
+    press("Leave");
+
+    expect(testRouter[how]).toHaveBeenCalledExactlyOnceWith(href, { scroll });
+  });
+
+  it.each([
+    ["Stay here", () => press("Stay here")],
+    [
+      "Escape",
+      () =>
+        fireEvent.keyDown(screen.getByRole("button", { name: "Stay here" }), {
+          key: "Escape",
+        }),
+    ],
+  ])("stays after %s, with focus back on the link", (_, stay) => {
+    render(<Screen recorder />);
+    fireEvent.click(link());
+
+    stay();
+
+    expect(question()).toBeNull();
+    expect(link()).toHaveFocus();
+    expect(testRouter.push).not.toHaveBeenCalled();
+  });
+
+  it("goes where the last link clicked points", () => {
+    render(<Screen recorder />);
+    fireEvent.click(link());
+    link("Swap").focus();
+
+    fireEvent.click(link("Swap"));
+
+    expect(screen.getByRole("button", { name: "Stay here" })).toHaveFocus();
+    press("Leave");
+    expect(testRouter.replace).toHaveBeenCalledOnce();
+    expect(testRouter.push).not.toHaveBeenCalled();
+  });
+
+  it("asks again when the same link is clicked again", () => {
+    render(<Screen recorder />);
+    fireEvent.click(link());
+    link().focus();
+
+    fireEvent.click(link());
+
+    expect(screen.getByRole("button", { name: "Stay here" })).toHaveFocus();
+  });
+
+  it.each([
+    ["Cmd", { metaKey: true }],
+    ["Ctrl", { ctrlKey: true }],
+    ["Shift", { shiftKey: true }],
+  ])("leaves a %s click to the browser", (_, init) => {
+    render(<Screen recorder />);
+
+    expect(clickKeepsDefault(link(), init)).toBe(true);
+    expect(question()).toBeNull();
+    expect(testRouter.push).not.toHaveBeenCalled();
+  });
+
+  it("leaves a link that opens its own tab to the browser", () => {
+    render(<Screen recorder />);
+
+    expect(clickKeepsDefault(link("Elsewhere"), {})).toBe(true);
+    expect(question()).toBeNull();
+  });
+
+  it("asks the most recently held question, then the one still held", () => {
+    const { rerender } = render(<Screen recorder />);
+    rerender(<Screen recorder editor />);
+    fireEvent.click(link());
+    expect(question()).toHaveAccessibleName(DISCARD);
+
+    rerender(<Screen recorder />);
+
+    expect(question()).toHaveAccessibleName(LOSE);
+    expect(testRouter.push).not.toHaveBeenCalled();
+  });
+
+  it("goes by when each was held, not by where it sits", () => {
+    const { rerender } = render(<Screen editor />);
+    rerender(<Screen editor recorder />);
+
+    fireEvent.click(link());
+
+    expect(question()).toHaveAccessibleName(LOSE);
+  });
+
+  it("keeps a holder's place when only its wording changes", () => {
+    const { rerender } = render(<Screen recorder />);
+    rerender(<Screen recorder editor />);
+    rerender(<Screen recorder editor recorderQuestion="Stop saving?" />);
+    fireEvent.click(link());
+    expect(question()).toHaveAccessibleName(DISCARD);
+
+    rerender(<Screen recorder recorderQuestion="Stop saving?" />);
+
+    expect(question()).toHaveAccessibleName("Stop saving?");
+  });
+
+  it("drops the question once nothing is held, and does not bring it back", () => {
+    const { rerender } = render(<Screen recorder />);
+    fireEvent.click(link());
+
+    rerender(<Screen />);
+    expect(question()).toBeNull();
+    rerender(<Screen recorder />);
+
+    expect(question()).toBeNull();
+    expect(testRouter.push).not.toHaveBeenCalled();
+  });
+
+  it("follows links again after the holder lets go", () => {
+    const { rerender } = render(<Screen recorder />);
+    rerender(<Screen />);
+
+    fireEvent.click(link());
+
+    expect(testRouter.push).toHaveBeenCalledOnce();
+  });
+
+  it("lets the link's own handler cancel, without asking", () => {
+    render(
+      <WithRouter>
+        <NavGuardProvider>
+          <Holder held question={LOSE} />
+          <GuardedLink
+            href="/settings"
+            onNavigate={(event) => event.preventDefault()}
+          >
+            Settings
+          </GuardedLink>
+        </NavGuardProvider>
+      </WithRouter>,
+    );
+
+    fireEvent.click(link());
+
+    expect(question()).toBeNull();
+    expect(testRouter.push).not.toHaveBeenCalled();
+  });
+
+  it("is an ordinary link outside a provider", () => {
+    render(
+      <WithRouter>
+        <GuardedLink href="/settings">Settings</GuardedLink>
+      </WithRouter>,
+    );
+
+    fireEvent.click(link());
+
+    expect(testRouter.push).toHaveBeenCalledOnce();
+  });
+
+  it("refuses to pretend to guard without a provider", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(() => render(<Holder held={false} question={LOSE} />)).toThrow(
+      "NavGuardProvider",
+    );
+    vi.restoreAllMocks();
+  });
+
+  it("guards the back link", () => {
+    render(
+      <WithRouter>
+        <NavGuardProvider>
+          <Holder held question={LOSE} />
+          <BackLink href="/talks" label="Talks" />
+        </NavGuardProvider>
+      </WithRouter>,
+    );
+
+    fireEvent.click(link("Talks"));
+
+    expect(question()).toHaveAccessibleName(LOSE);
+    expect(testRouter.push).not.toHaveBeenCalled();
+  });
+});

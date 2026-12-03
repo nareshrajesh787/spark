@@ -1,0 +1,198 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
+import { Button } from "@/components/ui/Button";
+
+type Hold = { key: string; question: string };
+
+type Destination = {
+  /** The link that was clicked, to give focus back to. */
+  link: HTMLAnchorElement;
+  href: string;
+  replace: boolean;
+  scroll: boolean;
+};
+
+type Guard = {
+  /** Adds a holder, or rewords its question without changing its place. */
+  hold: (key: string, question: string) => void;
+  release: (key: string) => void;
+  /** Asks before going there, if anything is held. Says whether it will. */
+  intercept: (to: Destination) => boolean;
+};
+
+const GuardContext = createContext<Guard | null>(null);
+
+/**
+ * Lets screens with something to lose stop the app's own links. Browser Back
+ * and closing the tab are not its business.
+ */
+export function NavGuardProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  /** Oldest first. */
+  const [holds, setHolds] = useState<Hold[]>([]);
+  const [destination, setDestination] = useState<Destination | null>(null);
+  const question = holds.at(-1)?.question;
+  // Nothing left to lose, so nothing left to ask.
+  if (destination && question === undefined) setDestination(null);
+
+  const hold = useCallback((key: string, question: string) => {
+    setHolds((holds) =>
+      holds.some((held) => held.key === key)
+        ? holds.map((held) => (held.key === key ? { key, question } : held))
+        : [...holds, { key, question }],
+    );
+  }, []);
+  const release = useCallback((key: string) => {
+    setHolds((holds) => holds.filter((held) => held.key !== key));
+  }, []);
+  const intercept = (to: Destination) => {
+    if (question === undefined) return false;
+    setDestination(to);
+    return true;
+  };
+
+  return (
+    <GuardContext value={{ hold, release, intercept }}>
+      {children}
+      {destination && question !== undefined && (
+        <LeaveQuestion
+          question={question}
+          to={destination}
+          onLeave={() => {
+            setDestination(null);
+            router[destination.replace ? "replace" : "push"](destination.href, {
+              scroll: destination.scroll,
+            });
+          }}
+          onStay={() => {
+            setDestination(null);
+            destination.link.focus();
+          }}
+        />
+      )}
+    </GuardContext>
+  );
+}
+
+/**
+ * Not modal: the page stays usable, so the person can save what they would
+ * otherwise lose.
+ */
+function LeaveQuestion({
+  question,
+  to,
+  onLeave,
+  onStay,
+}: {
+  question: string;
+  to: Destination;
+  onLeave: () => void;
+  onStay: () => void;
+}) {
+  const id = useId();
+  const stay = useRef<HTMLButtonElement>(null);
+
+  // Again for each link clicked while the question is up.
+  useEffect(() => stay.current?.focus(), [to]);
+
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center p-4">
+      <div
+        role="alertdialog"
+        aria-labelledby={id}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") onStay();
+        }}
+        className="pointer-events-auto flex w-full max-w-md flex-col items-center gap-3 rounded-lg border-2 border-control bg-surf p-5 text-center text-ink"
+      >
+        <p id={id} className="font-semibold">
+          {question}
+        </p>
+        <div className="flex flex-wrap justify-center gap-3">
+          <Button variant="danger" size="sm" onClick={onLeave}>
+            Leave
+          </Button>
+          <Button ref={stay} variant="ghost" size="sm" onClick={onStay}>
+            Stay here
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * While `held`, the app's guarded links ask `question` before leaving. With
+ * several holders, the one that took hold last has its question asked.
+ */
+export function useNavGuard(held: boolean, question: string): void {
+  const guard = useContext(GuardContext);
+  // A guard that silently guards nothing would lose someone's work.
+  if (!guard) throw new Error("useNavGuard needs a NavGuardProvider");
+  const { hold, release } = guard;
+  const key = useId();
+
+  useEffect(() => {
+    if (!held) return;
+    return () => release(key);
+  }, [held, key, release]);
+
+  useEffect(() => {
+    if (held) hold(key, question);
+  }, [held, question, key, hold]);
+}
+
+/**
+ * A `Link` that asks first while anything is held. Clicks that open a new tab
+ * go through, as Next.js doesn't count them as navigation. Outside a provider
+ * it is an ordinary link.
+ */
+export function GuardedLink({
+  onClick,
+  onNavigate,
+  ...props
+}: ComponentProps<typeof Link>) {
+  const guard = useContext(GuardContext);
+  const clicked = useRef<HTMLAnchorElement>(null);
+
+  return (
+    <Link
+      {...props}
+      onClick={(event) => {
+        clicked.current = event.currentTarget;
+        onClick?.(event);
+      }}
+      onNavigate={(event) => {
+        let cancelled = false;
+        onNavigate?.({
+          preventDefault: () => {
+            cancelled = true;
+            event.preventDefault();
+          },
+        });
+        const link = clicked.current;
+        if (cancelled || !link) return;
+        const asked = guard?.intercept({
+          link,
+          // As rendered, so an object `href` arrives already formatted.
+          href: link.getAttribute("href")!,
+          replace: props.replace ?? false,
+          scroll: props.scroll ?? true,
+        });
+        if (asked) event.preventDefault();
+      }}
+    />
+  );
+}

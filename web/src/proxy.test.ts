@@ -10,12 +10,15 @@ const visit = (path: string, cookie = "") =>
   );
 
 describe("proxy", () => {
-  it.each(["/talks", "/talks/new", "/talks/abc/takes", "/settings"])(
-    "covers %s",
-    (url) => {
-      expect(unstable_doesMiddlewareMatch({ config, url })).toBe(true);
-    },
-  );
+  it.each([
+    "/dashboard",
+    "/talks",
+    "/talks/new",
+    "/talks/abc/takes",
+    "/settings",
+  ])("covers %s", (url) => {
+    expect(unstable_doesMiddlewareMatch({ config, url })).toBe(true);
+  });
 
   it.each(["/", "/sign-in", "/sign-up", "/birth-date", "/api/auth/ok"])(
     "leaves %s alone",
@@ -24,11 +27,14 @@ describe("proxy", () => {
     },
   );
 
-  it("redirects to /sign-in without a session cookie", () => {
-    expect(visit("/talks").headers.get("location")).toBe(
-      "http://localhost:3000/sign-in",
-    );
-  });
+  it.each(["/talks", "/dashboard"])(
+    "redirects %s to /sign-in without a session cookie",
+    (path) => {
+      expect(visit(path).headers.get("location")).toBe(
+        "http://localhost:3000/sign-in",
+      );
+    },
+  );
 
   it.each(["better-auth.session_token", "__Secure-better-auth.session_token"])(
     "lets a request with a %s cookie through to the real check",

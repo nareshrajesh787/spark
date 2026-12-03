@@ -50,7 +50,7 @@ export function useAuthForm(
     } catch {
       return fail(GENERIC_ERROR, null);
     }
-    router.push("/talks");
+    router.push("/dashboard");
     // Drops anything the router cached while signed out.
     router.refresh();
   }

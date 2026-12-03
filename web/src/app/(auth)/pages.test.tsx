@@ -60,7 +60,7 @@ describe("auth pages", () => {
 
     expect(client.signIn.social).toHaveBeenCalledWith({
       provider: "google",
-      callbackURL: "/talks",
+      callbackURL: "/dashboard",
       errorCallbackURL: "/sign-in",
     });
   });
@@ -140,13 +140,13 @@ describe("auth pages", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("goes to the talks page after signing up", async () => {
+  it("goes to the dashboard after signing up", async () => {
     client.signUp.email.mockResolvedValue({ error: null });
     await show(SignUpPage);
 
     fireEvent.submit(screen.getByRole("form", { name: "Sign up" }));
 
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/talks"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/dashboard"));
   });
 
   it("sign-in shows a refused password", async () => {

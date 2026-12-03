@@ -16,7 +16,7 @@ export default async function BirthDatePage({
   const requestHeaders = await headers();
   const session = await readSession(requestHeaders);
   if (!session) redirect("/sign-in");
-  if (session.user.birthDate) redirect("/talks");
+  if (session.user.birthDate) redirect("/dashboard");
   const invalid = (await searchParams).error === "invalid";
 
   return (

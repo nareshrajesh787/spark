@@ -4,7 +4,7 @@ import Home from "./page";
 
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 
-test("sends visitors to their talks", () => {
+test("sends visitors to their dashboard", () => {
   Home();
-  expect(redirect).toHaveBeenCalledWith("/talks");
+  expect(redirect).toHaveBeenCalledWith("/dashboard");
 });

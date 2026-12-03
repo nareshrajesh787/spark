@@ -50,7 +50,7 @@ describe("date of birth page", () => {
       () => vi.mocked(readSession).mockResolvedValue(null),
       "/sign-in",
     ],
-    ["already checked", () => session("2000-01-01"), "/talks"],
+    ["already checked", () => session("2000-01-01"), "/dashboard"],
   ])("sends a visitor %s elsewhere", async (_name, arrange, path) => {
     arrange();
 
