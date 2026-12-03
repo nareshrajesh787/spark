@@ -1,0 +1,326 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { StrictMode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PRACTICE_MAX_MS, TALK_MAX_MS } from "./limits";
+import { RecordPanel } from "./RecordPanel";
+import {
+  FakeMediaRecorder,
+  FakeStream,
+  installFakeRecording,
+  permissionError,
+} from "./testing";
+
+let fake: ReturnType<typeof installFakeRecording>;
+
+/** How the fake `<audio>` element behaves for the next chosen file. */
+let media: {
+  duration: number;
+  /** Duration revealed once the element is seeked far past the end. */
+  durationAfterSeek?: number;
+  outcome: "loadedmetadata" | "error" | "hang";
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  fake = installFakeRecording();
+  media = { duration: 10, outcome: "loadedmetadata" };
+  URL.createObjectURL = vi.fn(() => "blob:fake");
+  URL.revokeObjectURL = vi.fn();
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(function (
+    this: HTMLMediaElement,
+  ) {
+    if (!this.getAttribute("src") || media.outcome === "hang") return;
+    const { duration, durationAfterSeek, outcome } = media;
+    let current = duration;
+    Object.defineProperty(this, "duration", { get: () => current });
+    Object.defineProperty(this, "currentTime", {
+      get: () => 0,
+      set: () => {
+        if (durationAfterSeek === undefined) return;
+        current = durationAfterSeek;
+        queueMicrotask(() => this.dispatchEvent(new Event("durationchange")));
+      },
+    });
+    queueMicrotask(() => this.dispatchEvent(new Event(outcome)));
+  });
+});
+
+afterEach(() => {
+  // Unmount while the fakes are still installed.
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const setup = (maxDurationMs = TALK_MAX_MS) => {
+  const onComplete = vi.fn();
+  const view = render(
+    <StrictMode>
+      <RecordPanel maxDurationMs={maxDurationMs} onComplete={onComplete} />
+    </StrictMode>,
+  );
+  return { onComplete, ...view };
+};
+
+const click = (name: RegExp, detail = 1) =>
+  act(async () => {
+    fireEvent.click(screen.getByRole("button", { name }), { detail });
+  });
+const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+const fileInput = () => screen.getByLabelText(/upload an audio file/i);
+const choose = (file: File) =>
+  act(async () => {
+    fireEvent.change(fileInput(), { target: { files: [file] } });
+  });
+const audioFile = (type = "audio/mpeg", name = "talk.mp3") =>
+  new File(["sound"], name, { type });
+
+describe("limits", () => {
+  it("caps talks at 20 minutes and practice at 3", () => {
+    expect(TALK_MAX_MS).toBe(1_200_000);
+    expect(PRACTICE_MAX_MS).toBe(180_000);
+  });
+});
+
+describe("RecordPanel recording", () => {
+  it("records and hands over the audio once", async () => {
+    const { onComplete } = setup();
+    await click(/start recording/i);
+    await advance(2_000);
+    expect(screen.getByRole("timer")).toHaveTextContent("0:02 of 20:00");
+    expect(
+      screen.getByRole("meter", { name: /microphone level/i }),
+    ).toBeInTheDocument();
+    expect(fileInput()).toBeDisabled();
+
+    await click(/stop recording/i);
+
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    const [file] = onComplete.mock.calls[0];
+    expect(file).toMatchObject({ mimeType: "audio/webm", durationMs: 2_000 });
+    expect(file.blob.size).toBeGreaterThan(0);
+    expect(screen.getByRole("status")).toHaveTextContent(/finished.*0:02/i);
+    expect(screen.getByRole("button", { name: /record again/i })).toBeEnabled();
+  });
+
+  it("keeps one focusable button through the whole flow", async () => {
+    setup();
+    const button = screen.getByRole("button", { name: /start recording/i });
+    button.focus();
+    await click(/start recording/i);
+    expect(button).toHaveAccessibleName(/stop recording/i);
+    expect(button).toHaveFocus();
+  });
+
+  it("does not stop on the second click of a double click", async () => {
+    const { onComplete } = setup();
+    await click(/start recording/i, 1);
+    await click(/stop recording/i, 2);
+
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(fake.getUserMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks once while permission is pending", async () => {
+    fake.getUserMedia.mockReturnValue(new Promise<FakeStream>(() => {}));
+    setup();
+    await click(/start recording/i);
+    await click(/waiting for microphone/i);
+
+    expect(fake.getUserMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it("choosing a file abandons a pending permission request", async () => {
+    let grant!: (stream: FakeStream) => void;
+    fake.getUserMedia.mockReturnValue(
+      new Promise<FakeStream>((done) => (grant = done)),
+    );
+    const { onComplete } = setup();
+    await click(/start recording/i);
+    await choose(audioFile());
+    await act(async () => grant(fake.stream));
+
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(FakeMediaRecorder.instances).toHaveLength(0);
+    expect(fake.stream.tracks[0].stop).toHaveBeenCalled();
+  });
+
+  it("shows recovery and upload when permission denied", async () => {
+    fake.getUserMedia.mockRejectedValue(permissionError());
+    setup();
+    await click(/start recording/i);
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(/allow microphone access/i);
+    expect(alert).toHaveTextContent(/browser settings/i);
+    expect(fileInput()).toHaveAttribute("accept", "audio/*");
+    expect(fileInput()).toBeEnabled();
+    expect(screen.getByRole("button", { name: /try again/i })).toBeEnabled();
+  });
+
+  it("offers upload when recording is unsupported", async () => {
+    vi.stubGlobal("MediaRecorder", undefined);
+    setup();
+    await click(/start recording/i);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(/can't record/i);
+    expect(fileInput()).toBeEnabled();
+  });
+
+  it("shows time remaining in the last minute", async () => {
+    setup(PRACTICE_MAX_MS);
+    await click(/start recording/i);
+    await advance(119_000);
+    expect(screen.queryByText(/remaining/i)).not.toBeInTheDocument();
+
+    await advance(16_000);
+    expect(screen.getByText("0:45 remaining")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/under a minute/i);
+  });
+
+  it("says so when the time limit ends the recording", async () => {
+    const { onComplete } = setup(5_000);
+    await click(/start recording/i);
+    await advance(5_000);
+
+    expect(screen.getByRole("status")).toHaveTextContent(/time limit reached/i);
+    expect(onComplete).toHaveBeenCalledWith(
+      expect.objectContaining({ durationMs: 5_000 }),
+    );
+  });
+
+  it("does not hand over an empty recording", async () => {
+    const { onComplete } = setup();
+    await click(/start recording/i);
+    FakeMediaRecorder.instances[0].finalChunk = "";
+    await click(/stop recording/i);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(/no audio/i);
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+});
+
+describe("RecordPanel upload", () => {
+  it("hands over a chosen file with its duration", async () => {
+    media.duration = 12.3456;
+    const { onComplete } = setup();
+    const file = audioFile();
+    await choose(file);
+
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(onComplete).toHaveBeenCalledWith({
+      blob: file,
+      mimeType: "audio/mpeg",
+      durationMs: 12_346,
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("talk.mp3");
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:fake");
+  });
+
+  it("relabels the blob when the browser's type is not the upload type", async () => {
+    const { onComplete } = setup();
+    await choose(audioFile("video/webm", "talk.webm"));
+
+    const [file] = onComplete.mock.calls[0];
+    expect(file.mimeType).toBe("audio/webm");
+    expect(file.blob.type).toBe("audio/webm");
+  });
+
+  it("finds the duration of a file that reports Infinity", async () => {
+    media = {
+      duration: Infinity,
+      durationAfterSeek: 42,
+      outcome: "loadedmetadata",
+    };
+    const { onComplete } = setup();
+    await choose(audioFile("audio/webm", "talk.webm"));
+
+    expect(onComplete).toHaveBeenCalledWith(
+      expect.objectContaining({ durationMs: 42_000 }),
+    );
+  });
+
+  it.each([
+    ["never resolves", { duration: Infinity, outcome: "loadedmetadata" }],
+    ["is not a number", { duration: NaN, outcome: "loadedmetadata" }],
+    ["is zero", { duration: 0, outcome: "loadedmetadata" }],
+    ["errors", { duration: 0, outcome: "error" }],
+    ["never loads", { duration: 0, outcome: "hang" }],
+  ] as const)("rejects a file whose duration %s", async (_, behaviour) => {
+    media = behaviour;
+    const { onComplete } = setup();
+    await choose(audioFile());
+    await advance(15_000);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(/couldn't read/i);
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(fileInput()).toBeEnabled();
+  });
+
+  it("rejects a file over the time cap with a clear message", async () => {
+    media.duration = 180.2;
+    const { onComplete } = setup(PRACTICE_MAX_MS);
+    await choose(audioFile());
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "That file is 3:01 long. The limit is 3:00. Choose a shorter file.",
+    );
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it("accepts a file exactly at the cap", async () => {
+    media.duration = 180;
+    const { onComplete } = setup(PRACTICE_MAX_MS);
+    await choose(audioFile());
+
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [audioFile("audio/flac", "talk.flac"), /isn't supported/i],
+    [new File([], "talk.mp3", { type: "audio/mpeg" }), /empty/i],
+  ])("rejects an unusable file", async (file, message) => {
+    const { onComplete } = setup();
+    await choose(file);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it("blocks recording and further files while reading one", async () => {
+    media.outcome = "hang";
+    setup();
+    await choose(audioFile());
+
+    expect(fileInput()).toBeDisabled();
+    await click(/start recording/i);
+    expect(fake.getUserMedia).not.toHaveBeenCalled();
+  });
+
+  it("drops a file still being read when unmounted", async () => {
+    media.outcome = "hang";
+    const { onComplete, unmount } = setup();
+    await choose(audioFile());
+    unmount();
+    await advance(15_000);
+
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:fake");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("clears an upload error when recording starts", async () => {
+    setup();
+    await choose(audioFile("audio/flac", "talk.flac"));
+    await click(/start recording/i);
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
