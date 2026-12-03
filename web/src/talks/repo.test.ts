@@ -194,7 +194,7 @@ describe("talk repository", () => {
       ]);
     });
 
-    it("deleteTalk frees the space of its takes, and no others", async () => {
+    it("deleteTalk releases the uploads of its takes, and no others", async () => {
       const doomed = await talkWithTakes("user-a", "one");
       await talkWithTakes("user-a", "two");
       await db.insert(uploadGrants).values(
@@ -203,6 +203,7 @@ describe("talk repository", () => {
           userId: "user-a",
           bytes: 10,
           state: "stored" as const,
+          createdAt: new Date("2020-01-01"),
         })),
       );
       const states = async () =>

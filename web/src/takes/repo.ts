@@ -189,9 +189,13 @@ async function insertTake(
       // A concurrent retry may have saved it first.
       .onConflictDoNothing()
       .returning();
-    if (row && !(await storeUpload(tx, userId, blobPathname, bytes))) {
+    if (!row) return row;
+    // Throwing undoes the insert.
+    const outcome = await storeUpload(tx, userId, blobPathname, bytes);
+    if (outcome === "expired") {
       throw new UnusableUploadError("That upload expired. Please try again.");
     }
+    if (outcome === "too-large") throw new UnusableUploadError();
     return row;
   });
   const take = created ?? (await findByPathname(db, userId, blobPathname));

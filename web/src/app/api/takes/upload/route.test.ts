@@ -210,6 +210,26 @@ describe("POST /api/takes/upload", () => {
     expect((await send(body)).status).toBe(400);
   });
 
+  it("refuses a pathname it has already allowed", async () => {
+    await requestToken(ownPath(), cookie, MAX_TAKE_BYTES);
+
+    const response = await requestToken(ownPath(), cookie, 1);
+
+    expect(response.status).toBe(429);
+    expect(await db.select().from(uploadGrants)).toMatchObject([
+      { bytes: MAX_TAKE_BYTES },
+    ]);
+  });
+
+  it("holds no space when no token could be issued", async () => {
+    vi.stubEnv("BLOB_READ_WRITE_TOKEN", "");
+    captureConsole();
+
+    expect((await requestToken(ownPath())).status).toBe(500);
+
+    expect(await db.select().from(uploadGrants)).toEqual([]);
+  });
+
   it("fails without leaking details when the store isn't configured", async () => {
     vi.stubEnv("BLOB_READ_WRITE_TOKEN", "");
     const output = captureConsole();

@@ -30,6 +30,7 @@ import {
 import { createTake } from "./repo";
 import {
   fakeBlobStore,
+  grantUpload,
   seedUsers,
   takeInput,
   type FakeBlobStore,
@@ -48,7 +49,7 @@ const DAY = 24 * 60 * 60_000;
 
 const MESSAGES = {
   "user-storage":
-    "You’ve used your 150 MB of recording space. Delete a few takes, then try again. If an upload just failed, its space frees up within about an hour.",
+    "You’ve used your 150 MB of recording space. Delete a few takes, then try again. Space from recently uploaded or failed recordings frees up after about an hour.",
   "user-daily":
     "You’ve reached today’s limit of 20 uploads. Try again tomorrow.",
   "site-storage":
@@ -58,6 +59,8 @@ const MESSAGES = {
 } as const;
 
 const later = (ms: number) => new Date(NOW.getTime() + ms);
+/** While an upload's token, or the upload it started, may still be going. */
+const young = new Date(NOW.getTime() + 60_000);
 const pathOf = (userId: string, name: string | number) =>
   `users/${userId}/takes/${name}.webm`;
 
@@ -182,45 +185,20 @@ describe("upload quota", () => {
     expect(await grants()).toHaveLength(1);
   });
 
-  it("replaces the size of a pathname asked for again, counting it once", async () => {
-    await reserveMany("user-a", 19);
-    await reserve("user-a", "again", 100 * MB);
-
-    expect(await reserve("user-a", "again", 120 * MB, later(1000))).toEqual({
-      ok: true,
-    });
-
-    expect(await grants()).toHaveLength(20);
-    // A new token is issued, so the grant has to outlast that one.
-    expect(await grantOf(pathOf("user-a", "again"))).toMatchObject({
-      bytes: 120 * MB,
-      createdAt: later(1000),
-    });
-  });
-
-  it("still holds a pathname asked for again to the space limit", async () => {
-    await reserve("user-a", "again", 10);
-
-    expect(await reserve("user-a", "again", USER_STORAGE_BYTES + 1)).toEqual(
-      refusal("user-storage"),
-    );
-    expect(await grantOf(pathOf("user-a", "again"))).toMatchObject({
-      bytes: 10,
-    });
-  });
-
-  it.each(["stored", "released"] as const)(
-    "refuses a pathname whose grant is %s",
+  it.each(["pending", "stored", "released"] as const)(
+    "refuses a pathname asked for again while its grant is %s",
     async (state) => {
-      await reserve("user-a", "one", 10);
+      await reserve("user-a", "one", 100 * MB);
       await db.update(uploadGrants).set({ state });
 
-      expect(await reserve("user-a", "one", 10)).toMatchObject({
+      expect(await reserve("user-a", "one", 1, later(1000))).toMatchObject({
         ok: false,
         reason: "taken",
         message: expect.any(String),
       });
-      expect(await grantOf(pathOf("user-a", "one"))).toMatchObject({ state });
+      expect(await grants()).toMatchObject([
+        { bytes: 100 * MB, state, createdAt: NOW },
+      ]);
     },
   );
 
@@ -238,12 +216,17 @@ describe("upload quota", () => {
     });
   });
 
+  /** Just past the time an upload's token and a slow upload are given. */
+  const aged = later(GRANT_EXPIRY_MS + 1);
+
+  const storeAll = () => db.update(uploadGrants).set({ state: "stored" });
+
   it("frees the space of a released upload, but not its place in the day", async () => {
     await reserveMany("user-a", 19);
     await reserve("user-a", "big", 100 * MB);
-    await db.update(uploadGrants).set({ state: "stored" });
+    await storeAll();
 
-    await releaseUploads(db, [pathOf("user-a", "big")]);
+    await releaseUploads(db, [pathOf("user-a", "big")], aged);
 
     expect(await grantOf(pathOf("user-a", "big"))).toMatchObject({
       state: "released",
@@ -251,17 +234,39 @@ describe("upload quota", () => {
     expect(
       await checkUpload(db, "user-a", 100 * MB, later(DAY + 1)),
     ).toBeNull();
-    expect(await reserve("user-a", "next", 100 * MB)).toEqual(
+    expect(await reserve("user-a", "next", 100 * MB, aged)).toEqual(
       refusal("user-daily"),
     );
   });
 
-  it("leaves a pending grant pending, since its token may still work", async () => {
+  it.each([
+    ["by pathname", () => releaseUploads(db, [pathOf("user-a", 1)], young)],
+    ["by user", () => releaseUserUploads(db, "user-a", young)],
+  ])(
+    "goes on counting an upload released %s while its token may work",
+    async (_, release) => {
+      await reserve("user-a", 1, 100 * MB);
+      await storeAll();
+
+      await release();
+
+      expect(await grants()).toMatchObject([{ state: "pending" }]);
+      expect(await reserve("user-a", 2, 100 * MB, young)).toEqual(
+        refusal("user-storage"),
+      );
+      // Whatever has been uploaded under the name since goes before the space.
+      store.put(pathOf("user-a", 1));
+      expect(await reserve("user-a", 2, 100 * MB, aged)).toEqual({ ok: true });
+      expect(store.blobs.size).toBe(0);
+    },
+  );
+
+  it("leaves a pending grant pending, however old", async () => {
     await reserve("user-a", "one", 10);
 
-    await releaseUploads(db, [pathOf("user-a", "one")]);
-    await releaseUserUploads(db, "user-a");
-    await releaseUploads(db, []);
+    await releaseUploads(db, [pathOf("user-a", "one")], aged);
+    await releaseUserUploads(db, "user-a", aged);
+    await releaseUploads(db, [], aged);
 
     expect(await grants()).toMatchObject([{ state: "pending" }]);
   });
@@ -269,9 +274,9 @@ describe("upload quota", () => {
   it("releases only the user's own stored uploads", async () => {
     await reserve("user-a", "one", 10);
     await reserve("user-b", "one", 10);
-    await db.update(uploadGrants).set({ state: "stored" });
+    await storeAll();
 
-    await releaseUserUploads(db, "user-a");
+    await releaseUserUploads(db, "user-a", aged);
 
     expect(await grants()).toMatchObject([
       { userId: "user-a", state: "released" },
@@ -279,9 +284,12 @@ describe("upload quota", () => {
     ]);
   });
 
-  it("frees the storage of a deleted account", async () => {
-    await reserve("user-a", "one", 100 * MB);
-    await db.update(uploadGrants).set({ state: "stored" });
+  it.each([
+    ["just made", "pending", new Date()],
+    ["old", "released", new Date("2020-01-01")],
+  ])("leaves a deleted account's %s upload %s", async (_, state, createdAt) => {
+    await reserve("user-a", "one", 100 * MB, createdAt);
+    await storeAll();
     await db.insert(takes).values({
       userId: "user-a",
       kind: "practice",
@@ -292,9 +300,12 @@ describe("upload quota", () => {
 
     await deleteAccount(db, "user-a");
 
-    expect(await grants()).toMatchObject([
-      { userId: "user-a", state: "released" },
-    ]);
+    expect(await grants()).toMatchObject([{ userId: "user-a", state }]);
+    // Either way the space is free once the token can't be used.
+    await reclaimExpiredUploads(db, new Date(Date.now() + GRANT_EXPIRY_MS));
+    expect(
+      (await grants()).filter((grant) => grant.state !== "released"),
+    ).toEqual([]);
   });
 
   it("keeps a deleted account's uploads in the daily count", async () => {
@@ -418,15 +429,104 @@ describe("upload quota", () => {
       });
     });
 
-    it("forgets released uploads once they no longer count", async () => {
-      await uploaded("user-a", "orphan");
-      await reclaimExpiredUploads(db, expired);
+    it("stops at the first failed delete when someone is waiting", async () => {
+      for (const name of ["a", "b", "c"]) await uploaded("user-a", name);
+      vi.mocked(del).mockRejectedValue(new Error("down"));
+      captureConsole();
 
-      await reclaimExpiredUploads(db, later(DAY - 1));
-      expect(await grants()).toHaveLength(1);
+      expect(await reclaimExpiredUploads(db, expired, "user-a")).toEqual({
+        reclaimed: 0,
+        failed: 1,
+      });
 
-      await reclaimExpiredUploads(db, later(DAY + 1));
-      expect(await grants()).toEqual([]);
+      expect(del).toHaveBeenCalledOnce();
+      expect(await grants()).toMatchObject(Array(3).fill({ state: "pending" }));
+    });
+
+    it("reclaims only a few at a time when someone is waiting", async () => {
+      for (let i = 0; i < 7; i++) await uploaded("user-a", `${i}`);
+
+      expect(await reclaimExpiredUploads(db, expired, "user-a")).toEqual({
+        reclaimed: 5,
+        failed: 0,
+      });
+      expect(store.blobs.size).toBe(2);
+
+      // The daily run takes them all.
+      expect(await reclaimExpiredUploads(db, expired)).toEqual({
+        reclaimed: 2,
+        failed: 0,
+      });
+    });
+
+    describe("released grants too old to count", () => {
+      const old = later(DAY + 1);
+
+      async function releasedUpload() {
+        const pathname = await uploaded("user-a", "orphan");
+        await reclaimExpiredUploads(db, expired);
+        return pathname;
+      }
+
+      it("are kept until then", async () => {
+        await releasedUpload();
+
+        await reclaimExpiredUploads(db, later(DAY - 1));
+
+        expect(await grants()).toHaveLength(1);
+      });
+
+      it("are dropped, after their file is deleted once more", async () => {
+        const pathname = await releasedUpload();
+        // An upload that finished after the grant was reclaimed.
+        store.put(pathname);
+
+        expect(await reclaimExpiredUploads(db, old)).toEqual({
+          reclaimed: 0,
+          failed: 0,
+        });
+
+        expect(store.blobs.size).toBe(0);
+        expect(await grants()).toEqual([]);
+      });
+
+      it("are kept while their file can't be deleted", async () => {
+        await releasedUpload();
+        vi.mocked(del).mockRejectedValue(new Error("down"));
+        captureConsole();
+
+        expect(await reclaimExpiredUploads(db, old)).toEqual({
+          reclaimed: 0,
+          failed: 1,
+        });
+
+        expect(await grants()).toMatchObject([{ state: "released" }]);
+      });
+
+      it("never cost a take its audio", async () => {
+        const pathname = await releasedUpload();
+        store.put(pathname);
+        await db.insert(takes).values({
+          userId: "user-a",
+          kind: "practice",
+          blobPathname: pathname,
+          mimeType: "audio/webm",
+          durationMs: 1000,
+        });
+
+        await reclaimExpiredUploads(db, old);
+
+        expect(store.blobs.has(pathname)).toBe(true);
+        expect(await grants()).toHaveLength(1);
+      });
+
+      it("are left to the daily run", async () => {
+        await releasedUpload();
+
+        await reclaimExpiredUploads(db, old, "user-a");
+
+        expect(await grants()).toHaveLength(1);
+      });
     });
   });
 });
@@ -494,6 +594,8 @@ describe("the upload lock", () => {
       .mockReset()
       .mockImplementation(store.head as never);
 
+    await grantUpload(db, "user-a");
+
     await createTake(db, "user-a", takeInput("user-a"));
 
     expect(transactions).toHaveLength(1);
@@ -502,7 +604,7 @@ describe("the upload lock", () => {
       "insert",
       "select",
       "select",
-      "insert",
+      "update",
     ]);
     expect(queries[0]).toContain('"takes"');
     expect(queries[1]).toContain(LOCK);

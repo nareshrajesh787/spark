@@ -102,6 +102,7 @@ describe("deleteAccount", () => {
         userId: owner.id,
         bytes: 10,
         state: "stored" as const,
+        createdAt: new Date("2020-01-01"),
       })),
     );
     const stateOf = async (userId: string) =>

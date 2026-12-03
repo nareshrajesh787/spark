@@ -14,7 +14,7 @@ import {
   saveTake,
   uploadAllowance,
 } from "./actions";
-import { fakeBlobStore, TAKE_ID, takeInput } from "./testing";
+import { fakeBlobStore, grantUpload, TAKE_ID, takeInput } from "./testing";
 
 const request = vi.hoisted(() => ({
   cookie: "",
@@ -56,6 +56,7 @@ describe("saveTake", () => {
     request.cookie = cookieFrom(response.headers);
     [{ id: userId }] = await db.select().from(user);
     input = takeInput(userId);
+    await grantUpload(db, userId);
     const store = fakeBlobStore();
     store.put(input.blobPathname);
     vi.mocked(head)

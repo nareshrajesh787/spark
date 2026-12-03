@@ -3,9 +3,11 @@
 // Every upload has a grant in `upload_grants`. Space used is the size of all
 // grants not released; uploads in a day are all grants made in the last 24
 // hours. A grant is `pending` from the moment a token is allowed, `stored` once
-// its file is a take, and `released` once the file is gone.
+// its file is a take, and `released` once the file is gone and its token can no
+// longer be used. A name is only ever allowed once.
 import {
   and,
+  asc,
   count,
   eq,
   gt,
@@ -15,6 +17,7 @@ import {
   notExists,
   sql,
   sum,
+  type SQL,
 } from "drizzle-orm";
 import { logSafely } from "@/auth/log";
 import type { Db } from "@/db/client";
@@ -30,10 +33,13 @@ import { deleteBlobs } from "./storage";
 
 const DAY_MS = 24 * 60 * 60_000;
 
+/** Most expired uploads reclaimed while a token request waits. */
+const REQUEST_RECLAIM_BATCH = 5;
+
 const megabytes = (bytes: number) => bytes / (1024 * 1024);
 
 const MESSAGES = {
-  "user-storage": `You’ve used your ${megabytes(USER_STORAGE_BYTES)} MB of recording space. Delete a few takes, then try again. If an upload just failed, its space frees up within about an hour.`,
+  "user-storage": `You’ve used your ${megabytes(USER_STORAGE_BYTES)} MB of recording space. Delete a few takes, then try again. Space from recently uploaded or failed recordings frees up after about an hour.`,
   "user-daily": `You’ve reached today’s limit of ${USER_DAILY_UPLOADS} uploads. Try again tomorrow.`,
   "site-storage":
     "Spark’s shared recording space is full right now. Please try again later.",
@@ -73,17 +79,12 @@ async function lockUploads(tx: Db): Promise<void> {
   );
 }
 
-/**
- * Which limit an upload of `bytes` would break, if any. Writes nothing.
- * `replacing` is a pending grant of the user's whose size this one takes the
- * place of: it isn't counted twice, as space or as an upload.
- */
+/** Which limit an upload of `bytes` would break, if any. Writes nothing. */
 export async function checkUpload(
   db: Db,
   userId: string,
   bytes: number,
   now = new Date(),
-  replacing?: string,
 ): Promise<UploadRefusal | null> {
   const used = async (userOnly: boolean) => {
     const [row] = await db
@@ -93,7 +94,6 @@ export async function checkUpload(
         and(
           ne(uploadGrants.state, "released"),
           userOnly ? eq(uploadGrants.userId, userId) : undefined,
-          replacing ? ne(uploadGrants.pathname, replacing) : undefined,
         ),
       );
     return Number(row?.bytes ?? 0);
@@ -110,27 +110,26 @@ export async function checkUpload(
       );
     return row!.uploads;
   };
-  const counted = replacing === undefined;
 
   if ((await used(true)) + bytes > USER_STORAGE_BYTES) {
     return refusal("user-storage");
   }
-  if (counted && (await uploadsToday(true)) >= USER_DAILY_UPLOADS) {
+  if ((await uploadsToday(true)) >= USER_DAILY_UPLOADS) {
     return refusal("user-daily");
   }
   if ((await used(false)) + bytes > SITE_STORAGE_BYTES) {
     return refusal("site-storage");
   }
-  if (counted && (await uploadsToday(false)) >= SITE_DAILY_UPLOADS) {
+  if ((await uploadsToday(false)) >= SITE_DAILY_UPLOADS) {
     return refusal("site-daily");
   }
   return null;
 }
 
 /**
- * Sets space aside for an upload about to be allowed, or says why not. Asking
- * again for a pathname still pending replaces its size, and starts its expiry
- * again, since a new token goes with it.
+ * Sets space aside for an upload about to be allowed, or says why not. A name
+ * is allowed once: a second token for it would let one of the two upload more,
+ * or later, than the grant accounts for.
  */
 export async function reserveUpload(
   db: Db,
@@ -141,139 +140,207 @@ export async function reserveUpload(
 ): Promise<{ ok: true } | UploadRefusal> {
   await reclaimExpiredUploads(db, now, userId);
   return withUploadLock(db, async (tx) => {
-    const [grant] = await tx
-      .select({ userId: uploadGrants.userId, state: uploadGrants.state })
+    const [taken] = await tx
+      .select({ pathname: uploadGrants.pathname })
       .from(uploadGrants)
       .where(eq(uploadGrants.pathname, pathname));
-    if (grant && (grant.userId !== userId || grant.state !== "pending")) {
-      return refusal("taken");
-    }
-    const refused = await checkUpload(
-      tx,
-      userId,
-      bytes,
-      now,
-      grant ? pathname : undefined,
-    );
+    if (taken) return refusal("taken");
+    const refused = await checkUpload(tx, userId, bytes, now);
     if (refused) return refused;
     await tx
       .insert(uploadGrants)
-      .values({ pathname, userId, bytes, state: "pending", createdAt: now })
-      .onConflictDoUpdate({
-        target: uploadGrants.pathname,
-        set: { bytes, createdAt: now },
-      });
+      .values({ pathname, userId, bytes, state: "pending", createdAt: now });
     return { ok: true as const };
   });
 }
 
+/** Undoes a reservation just made, for which no token was issued after all. */
+export async function cancelReservation(
+  db: Db,
+  userId: string,
+  pathname: string,
+): Promise<void> {
+  await db
+    .delete(uploadGrants)
+    .where(
+      and(
+        eq(uploadGrants.pathname, pathname),
+        eq(uploadGrants.userId, userId),
+        eq(uploadGrants.state, "pending"),
+      ),
+    );
+}
+
 /**
  * Marks an upload stored, at its file's real size, as part of the transaction
- * that makes it a take. False if it expired: its file may be deleted at any
- * moment. An upload from before there were grants is given one.
+ * that makes it a take. `expired`: it has no grant that still holds, so its file
+ * may be deleted at any moment, or was never counted. `too-large`: the file is
+ * bigger than the space set aside for it.
  */
 export async function storeUpload(
   tx: Db,
   userId: string,
   pathname: string,
   bytes: number,
-): Promise<boolean> {
+): Promise<"stored" | "expired" | "too-large"> {
   await lockUploads(tx);
+  const own = and(
+    eq(uploadGrants.pathname, pathname),
+    eq(uploadGrants.userId, userId),
+  );
   const [grant] = await tx
-    .select({ state: uploadGrants.state })
+    .select({ state: uploadGrants.state, bytes: uploadGrants.bytes })
     .from(uploadGrants)
-    .where(eq(uploadGrants.pathname, pathname));
-  if (grant?.state === "released") return false;
-  await tx
-    .insert(uploadGrants)
-    .values({ pathname, userId, bytes, state: "stored" })
-    .onConflictDoUpdate({
-      target: uploadGrants.pathname,
-      set: { bytes, state: "stored" },
-    });
-  return true;
+    .where(own);
+  if (!grant || grant.state === "released") return "expired";
+  if (bytes > grant.bytes) return "too-large";
+  await tx.update(uploadGrants).set({ bytes, state: "stored" }).where(own);
+  return "stored";
 }
 
-const release = (db: Db, which: ReturnType<typeof eq>) =>
-  db
+/**
+ * Gives up stored uploads whose files are gone. One made lately may still have a
+ * token that can upload to its name again, so it goes back to `pending`: still
+ * counted, until reclaiming has deleted the name once more.
+ */
+async function release(db: Db, which: SQL, now: Date): Promise<void> {
+  const spent = lt(
+    uploadGrants.createdAt,
+    new Date(now.getTime() - GRANT_EXPIRY_MS),
+  );
+  await db
     .update(uploadGrants)
-    .set({ state: "released" })
-    // A pending grant's token may still work, so only reclaiming frees it.
+    .set({
+      state: sql`case when ${spent} then 'released' else 'pending' end`,
+    })
     .where(and(which, eq(uploadGrants.state, "stored")));
+}
 
-/** Frees the space of stored uploads. Call once their files are gone. */
+/** Call once the files of these uploads are gone. */
 export async function releaseUploads(
   db: Db,
   pathnames: string[],
+  now = new Date(),
 ): Promise<void> {
   if (pathnames.length === 0) return;
-  await release(db, inArray(uploadGrants.pathname, pathnames));
+  await release(db, inArray(uploadGrants.pathname, pathnames), now);
 }
 
 /** As `releaseUploads`, for everything a user has stored. */
 export async function releaseUserUploads(
   db: Db,
   userId: string,
+  now = new Date(),
 ): Promise<void> {
-  await release(db, eq(uploadGrants.userId, userId));
+  await release(db, eq(uploadGrants.userId, userId), now);
+}
+
+/** Whether no take refers to the grant's file. */
+const unsaved = (db: Db) =>
+  notExists(
+    db
+      .select({ id: takes.id })
+      .from(takes)
+      .where(eq(takes.blobPathname, uploadGrants.pathname)),
+  );
+
+const reclaimFailed = (error: unknown) =>
+  logSafely("error", "Reclaiming an expired upload failed", error);
+
+/**
+ * Drops released grants too old to count towards anything. Each file is deleted
+ * once more first, for an upload that finished after its grant was released.
+ * Returns how many couldn't be, whose grants are kept for next time.
+ */
+async function dropOldGrants(db: Db, now: Date): Promise<number> {
+  const old = await db
+    .select({ pathname: uploadGrants.pathname })
+    .from(uploadGrants)
+    .where(
+      and(
+        eq(uploadGrants.state, "released"),
+        lt(uploadGrants.createdAt, new Date(now.getTime() - DAY_MS)),
+        unsaved(db),
+      ),
+    );
+  let failed = 0;
+  for (const { pathname } of old) {
+    try {
+      await deleteBlobs([pathname]);
+      await db
+        .delete(uploadGrants)
+        .where(
+          and(
+            eq(uploadGrants.pathname, pathname),
+            eq(uploadGrants.state, "released"),
+          ),
+        );
+    } catch (error) {
+      failed++;
+      reclaimFailed(error);
+    }
+  }
+  return failed;
 }
 
 /**
  * Deletes the files of uploads that expired without becoming takes, and frees
- * their space: those of one user, or of everyone. For everyone, it also drops
- * released grants too old to count towards anything.
+ * their space.
+ *
+ * Without `userId`, for the daily run: everyone's, and old released grants are
+ * dropped too. With it, for a user waiting for a token: a few of their own, and
+ * none after a delete fails, so a store that is down doesn't hold them up.
  */
 export async function reclaimExpiredUploads(
   db: Db,
   now: Date,
   userId?: string,
 ): Promise<{ reclaimed: number; failed: number }> {
-  const ago = (ms: number) => new Date(now.getTime() - ms);
+  const waiting = userId !== undefined;
+  // Before marking more: those get their second delete on a later run.
+  let failed = waiting ? 0 : await dropOldGrants(db, now);
   // Marked first, under the lock: from then on the upload can't become a take,
   // so its file can be deleted.
   const expired = await withUploadLock(db, async (tx) => {
-    // Before marking more: a grant is kept until a later run than the one that
-    // deletes its file, which may yet fail.
-    if (userId === undefined) {
-      await tx
-        .delete(uploadGrants)
-        .where(
-          and(
-            eq(uploadGrants.state, "released"),
-            lt(uploadGrants.createdAt, ago(DAY_MS)),
-          ),
-        );
-    }
-    return tx
-      .update(uploadGrants)
-      .set({ state: "released" })
+    const due = tx
+      .select({ pathname: uploadGrants.pathname })
+      .from(uploadGrants)
       .where(
         and(
           eq(uploadGrants.state, "pending"),
-          lt(uploadGrants.createdAt, ago(GRANT_EXPIRY_MS)),
-          userId === undefined ? undefined : eq(uploadGrants.userId, userId),
-          notExists(
-            tx
-              .select({ id: takes.id })
-              .from(takes)
-              .where(eq(takes.blobPathname, uploadGrants.pathname)),
-          ),
+          lt(uploadGrants.createdAt, new Date(now.getTime() - GRANT_EXPIRY_MS)),
+          waiting ? eq(uploadGrants.userId, userId) : undefined,
+          unsaved(tx),
         ),
       )
-      .returning({ pathname: uploadGrants.pathname });
+      .orderBy(asc(uploadGrants.createdAt))
+      .$dynamic();
+    const found = await (waiting ? due.limit(REQUEST_RECLAIM_BATCH) : due);
+    const pathnames = found.map((grant) => grant.pathname);
+    if (pathnames.length > 0) {
+      await tx
+        .update(uploadGrants)
+        .set({ state: "released" })
+        .where(inArray(uploadGrants.pathname, pathnames));
+    }
+    return pathnames;
   });
-  let failed = 0;
-  for (const { pathname } of expired) {
+  const restore = (pathnames: string[]) =>
+    db
+      .update(uploadGrants)
+      .set({ state: "pending" })
+      .where(inArray(uploadGrants.pathname, pathnames));
+  let reclaimed = 0;
+  for (const [index, pathname] of expired.entries()) {
     try {
       await deleteBlobs([pathname]);
+      reclaimed++;
     } catch (error) {
       failed++;
-      logSafely("error", "Reclaiming an expired upload failed", error);
-      await db
-        .update(uploadGrants)
-        .set({ state: "pending" })
-        .where(eq(uploadGrants.pathname, pathname));
+      reclaimFailed(error);
+      await restore(waiting ? expired.slice(index) : [pathname]);
+      if (waiting) break;
     }
   }
-  return { reclaimed: expired.length - failed, failed };
+  return { reclaimed, failed };
 }

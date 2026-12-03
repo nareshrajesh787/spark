@@ -14,8 +14,8 @@ import { deleteUserBlobs, userPrefix } from "@/takes/storage";
  *    row still there, so they stay signed in and can try again.
  * 2. In one transaction: the user row, which takes their talks, takes, sessions
  *    and sign-in methods with it (all cascade), and their verification records.
- *    The space of their stored uploads is freed (uploads still pending are
- *    left to expire). A tombstone with the id is left behind.
+ *    Their stored uploads are released; any whose token may still work stay
+ *    counted until they expire. A tombstone with the id is left behind.
  * 3. The folder again, for uploads that arrived meanwhile.
  * 4. Later, `sweepDeletedAccounts` goes through the folder once more and drops
  *    the tombstone. That covers a failure in step 3 (logged, not thrown: the

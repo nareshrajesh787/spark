@@ -10,7 +10,7 @@ import {
   UPLOAD_TOKEN_LIFETIME_MS,
 } from "@/takes/limits";
 import { isTakeId, isUnderUserPrefix, userPrefix } from "@/takes/paths";
-import { reserveUpload } from "@/takes/quota";
+import { cancelReservation, reserveUpload } from "@/takes/quota";
 
 // The only message accepted. There is no upload-completed callback: the browser
 // saves the take with `saveTake`, which checks the stored file.
@@ -74,21 +74,29 @@ export async function POST(request: Request): Promise<Response> {
     const reserved = await reserveUpload(getDb(), user.id, pathname, bytes);
     if (!reserved.ok) return refuse(429, reserved.message);
 
-    return Response.json(
-      await handleUpload({
-        request,
-        body: body.data,
-        onBeforeGenerateToken: async () => ({
-          allowedContentTypes: [...TAKE_MIME_TYPES],
-          // No larger than the space set aside for it.
-          maximumSizeInBytes: bytes,
-          // Long enough to start an upload; a leaked token is soon useless.
-          validUntil: Date.now() + UPLOAD_TOKEN_LIFETIME_MS,
-          addRandomSuffix: false,
-          allowOverwrite: false,
+    try {
+      return Response.json(
+        await handleUpload({
+          request,
+          body: body.data,
+          onBeforeGenerateToken: async () => ({
+            allowedContentTypes: [...TAKE_MIME_TYPES],
+            // No larger than the space set aside for it.
+            maximumSizeInBytes: bytes,
+            // Long enough to start an upload; a leaked token is soon useless.
+            validUntil: Date.now() + UPLOAD_TOKEN_LIFETIME_MS,
+            addRandomSuffix: false,
+            allowOverwrite: false,
+          }),
         }),
-      }),
-    );
+      );
+    } catch (error) {
+      // No token was issued, so no space need be held.
+      await cancelReservation(getDb(), user.id, pathname).catch((failure) =>
+        logSafely("error", "Cancelling a reservation failed", failure),
+      );
+      throw error;
+    }
   } catch (error) {
     logSafely("error", "Upload token failed", error);
     return refuse(500, "Uploading isn't available right now.");
