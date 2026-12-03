@@ -94,6 +94,20 @@ describe("auth pages", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(UNDERAGE);
   });
 
+  it("sign-in confirms that an account was deleted", async () => {
+    await show(SignInPage, { deleted: "account" });
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Your account and recordings have been deleted.",
+    );
+  });
+
+  it("sign-in says nothing about deletion otherwise", async () => {
+    await show(SignInPage);
+
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("goes to the talks page after signing up", async () => {
     client.signUp.email.mockResolvedValue({ error: null });
     await show(SignUpPage);

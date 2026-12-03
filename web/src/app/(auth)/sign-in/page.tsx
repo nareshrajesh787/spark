@@ -10,11 +10,14 @@ export default async function SignInPage({
   // Read the environment per request, not once at build time.
   await connection();
   // Set by Better Auth when it sends a failed Google sign-in back here.
-  const { error } = await searchParams;
+  const { error, deleted } = await searchParams;
 
   return (
     <main>
       <h1>Sign in</h1>
+      {deleted === "account" && (
+        <p role="status">Your account and recordings have been deleted.</p>
+      )}
       {error && (
         <p role="alert">
           Google sign-in didn&apos;t work. Try again, or use your email and

@@ -1,13 +1,20 @@
 // @vitest-environment node
-import { del, get, head } from "@vercel/blob";
+import { del, get, head, list } from "@vercel/blob";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { deleteBlobs, statBlob, STORE_TIMEOUT_MS, streamBlob } from "./storage";
+import {
+  deleteBlobs,
+  deleteUserBlobs,
+  statBlob,
+  STORE_TIMEOUT_MS,
+  streamBlob,
+} from "./storage";
 
 vi.mock("@vercel/blob", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@vercel/blob")>()),
   head: vi.fn(),
   get: vi.fn(),
   del: vi.fn(),
+  list: vi.fn(),
 }));
 
 describe("blob store calls during an outage", () => {
@@ -32,7 +39,8 @@ describe("blob store calls during an outage", () => {
     ["head", head, () => statBlob("users/a/x.webm")],
     ["del", del, () => deleteBlobs(["users/a/x.webm"])],
     ["get", get, () => streamBlob("users/a/x.webm")],
-  ])("gives up on %s after the timeout", async (_name, mock, call) => {
+    ["list", list, () => deleteUserBlobs("a")],
+  ])("gives up on %s after the timeout", async (name, mock, call) => {
     vi.mocked(mock as typeof head).mockImplementation(hang);
     const outcome = expect(call()).rejects.toThrow("didn't answer");
 
@@ -40,7 +48,12 @@ describe("blob store calls during an outage", () => {
 
     await outcome;
     // The SDK stops retrying only for an `AbortError`.
-    expect(signalOf(mock).reason.name).toBe("AbortError");
+    // `list` takes its options first; the others take a pathname first.
+    const signal =
+      name === "list"
+        ? vi.mocked(list).mock.calls[0]![0]!.abortSignal!
+        : signalOf(mock);
+    expect(signal.reason.name).toBe("AbortError");
   });
 
   it("waits no longer than ten seconds", () => {
@@ -71,5 +84,67 @@ describe("blob store calls during an outage", () => {
 
     await outcome;
     expect(signalOf(get).aborted).toBe(true);
+  });
+});
+
+describe("deleting many blobs", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  const page = (pathnames: string[], cursor?: string) =>
+    ({
+      blobs: pathnames.map((pathname) => ({ pathname })),
+      hasMore: cursor !== undefined,
+      cursor,
+    }) as never;
+
+  it("deletes in batches", async () => {
+    const pathnames = Array.from({ length: 250 }, (_, i) => `users/a/${i}`);
+
+    await deleteBlobs(pathnames);
+
+    const batches = vi.mocked(del).mock.calls.map(([batch]) => batch);
+    expect(batches.map((batch) => [batch].flat().length)).toEqual([
+      100, 100, 50,
+    ]);
+    expect(batches.flat()).toEqual(pathnames);
+  });
+
+  it("lists only the user's folder, following every page", async () => {
+    vi.mocked(list)
+      .mockResolvedValueOnce(page(["users/a/1", "users/a/2"], "next"))
+      .mockResolvedValueOnce(page(["users/a/3"]));
+
+    await deleteUserBlobs("a");
+
+    expect(
+      vi.mocked(list).mock.calls.map(([options]) => options),
+    ).toMatchObject([
+      { prefix: "users/a/", cursor: undefined },
+      { prefix: "users/a/", cursor: "next" },
+    ]);
+    expect(vi.mocked(del).mock.calls.flatMap(([batch]) => batch)).toEqual([
+      "users/a/1",
+      "users/a/2",
+      "users/a/3",
+    ]);
+  });
+
+  it("refuses a user id that could name another folder", async () => {
+    await expect(deleteUserBlobs("")).rejects.toThrow("Unusable user id");
+    await expect(deleteUserBlobs("a/..")).rejects.toThrow("Unusable user id");
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it("deletes nothing if the store lists outside the folder", async () => {
+    vi.mocked(list).mockResolvedValue(page(["users/a/1", "users/b/1"]));
+
+    await expect(deleteUserBlobs("a")).rejects.toThrow("outside");
+    expect(del).not.toHaveBeenCalled();
+  });
+
+  it("fails rather than stop early when a next page has no cursor", async () => {
+    vi.mocked(list).mockResolvedValue({ blobs: [], hasMore: true } as never);
+
+    await expect(deleteUserBlobs("a")).rejects.toThrow("cursor");
   });
 });

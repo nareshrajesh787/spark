@@ -14,7 +14,7 @@ type Stored = { bytes: Uint8Array; contentType: string; size?: number };
 
 export function fakeBlobStore() {
   const blobs = new Map<string, Stored>();
-  const options = { honoursRange: true };
+  const options = { honoursRange: true, pageSize: 1000 };
 
   const metadata = (pathname: string, stored: Stored) => ({
     pathname,
@@ -66,6 +66,22 @@ export function fakeBlobStore() {
         headers,
         stream: new Blob([bytes.slice()]).stream(),
         blob: metadata(pathname, stored),
+      };
+    },
+    /** Pages by pathname, so deleting between pages skips nothing. */
+    list: async ({
+      prefix = "",
+      cursor = "",
+    }: { prefix?: string; cursor?: string } = {}) => {
+      const found = [...blobs]
+        .filter(([path]) => path.startsWith(prefix) && path > cursor)
+        .sort(([a], [b]) => (a < b ? -1 : 1));
+      const page = found.slice(0, options.pageSize);
+      const hasMore = found.length > page.length;
+      return {
+        blobs: page.map(([path, stored]) => metadata(path, stored)),
+        hasMore,
+        cursor: hasMore ? page.at(-1)![0] : undefined,
       };
     },
     del: async (pathname: string | string[]) => {

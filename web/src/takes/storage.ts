@@ -1,10 +1,14 @@
 // The private blob store. Server only. Blob URLs never leave this module's
 // callers: browsers get audio through `/api/takes/[id]/audio`.
-import { BlobNotFoundError, del, get, head } from "@vercel/blob";
+import { BlobNotFoundError, del, get, head, list } from "@vercel/blob";
+import { takePathname, userPrefix } from "./paths";
 
-export { takePathname, userPrefix } from "./paths";
+export { takePathname, userPrefix };
 
 const PRIVATE_HOST = ".private.blob.vercel-storage.com";
+
+/** Pathnames per delete call, so each call fits well inside the deadline. */
+const DELETE_BATCH = 100;
 
 /** Longest wait for the store to answer. */
 export const STORE_TIMEOUT_MS = 10_000;
@@ -60,10 +64,37 @@ export async function statBlob(pathname: string) {
   }
 }
 
+/** Throws at the first failure; deleting the same pathnames again is safe. */
 export async function deleteBlobs(pathnames: string[]): Promise<void> {
-  if (pathnames.length === 0) return;
-  const target = pathnames.length === 1 ? pathnames[0]! : pathnames;
-  await withDeadline((abortSignal) => del(target, { abortSignal }));
+  for (let from = 0; from < pathnames.length; from += DELETE_BATCH) {
+    const batch = pathnames.slice(from, from + DELETE_BATCH);
+    const target = batch.length === 1 ? batch[0]! : batch;
+    await withDeadline((abortSignal) => del(target, { abortSignal }));
+  }
+}
+
+/**
+ * Deletes everything in the user's folder, including uploads that never became
+ * takes. Returns only once every page has been deleted; after a failure,
+ * calling it again carries on.
+ */
+export async function deleteUserBlobs(userId: string): Promise<void> {
+  const prefix = userPrefix(userId);
+  let cursor: string | undefined;
+  do {
+    const page = await withDeadline((abortSignal) =>
+      list({ prefix, cursor, abortSignal }),
+    );
+    const pathnames = page.blobs.map((blob) => blob.pathname);
+    if (!pathnames.every((pathname) => pathname.startsWith(prefix))) {
+      throw new Error("The blob store listed files outside the folder");
+    }
+    await deleteBlobs(pathnames);
+    if (page.hasMore && !page.cursor) {
+      throw new Error("The blob store gave no cursor for the next page");
+    }
+    cursor = page.hasMore ? page.cursor : undefined;
+  } while (cursor);
 }
 
 /** Inclusive byte positions. */

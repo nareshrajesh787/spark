@@ -1,11 +1,26 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it } from "vitest";
+import { del, head } from "@vercel/blob";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/db/client";
 import { takes, talks, user } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@/db/test-db";
-import { createTalk, deleteTalkRow, getTalk, listTalks } from "./repo";
+import { createTake, TalkNotFoundError } from "@/takes/repo";
+import { fakeBlobStore, takeInput, type FakeBlobStore } from "@/takes/testing";
+import {
+  createTalk,
+  deleteTalk,
+  deleteTalkRow,
+  getTalk,
+  listTalks,
+} from "./repo";
 import { talkInputSchema } from "./schema";
+
+vi.mock("@vercel/blob", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@vercel/blob")>()),
+  head: vi.fn(),
+  del: vi.fn(),
+}));
 
 const input = (overrides: object = {}) =>
   talkInputSchema.parse({ title: "My talk", ...overrides });
@@ -140,6 +155,99 @@ describe("talk repository", () => {
 
     expect(await listTalks(db, "user-a")).toEqual([mine]);
     expect(await db.select().from(takes)).toHaveLength(1);
+  });
+
+  describe("deleteTalk", () => {
+    let store: FakeBlobStore;
+
+    beforeEach(() => {
+      store = fakeBlobStore();
+      vi.mocked(del).mockReset().mockImplementation(store.del);
+      vi.mocked(head)
+        .mockReset()
+        .mockImplementation(store.head as never);
+    });
+
+    /** A talk with takes, their audio in the store. */
+    async function talkWithTakes(userId: string, ...names: string[]) {
+      const talk = await createTalk(db, userId, input());
+      for (const name of names) {
+        const take = takeFor(userId, talk.id, name);
+        await db.insert(takes).values(take);
+        store.put(take.blobPathname);
+      }
+      return talk;
+    }
+
+    it("deleteTalk removes all take blobs then rows", async () => {
+      const doomed = await talkWithTakes("user-a", "one", "two");
+      const kept = await talkWithTakes("user-a", "three");
+
+      await deleteTalk(db, "user-a", doomed.id);
+
+      expect([...store.blobs.keys()]).toEqual([
+        "users/user-a/takes/three.webm",
+      ]);
+      expect(await listTalks(db, "user-a")).toEqual([kept]);
+      expect(await db.select().from(takes)).toMatchObject([
+        { talkId: kept.id },
+      ]);
+    });
+
+    it("keeps the rows when the blob store fails, so it can be retried", async () => {
+      const talk = await talkWithTakes("user-a", "one", "two");
+      vi.mocked(del).mockRejectedValueOnce(new Error("store down"));
+
+      await expect(deleteTalk(db, "user-a", talk.id)).rejects.toThrow(
+        "store down",
+      );
+      expect(await listTalks(db, "user-a")).toEqual([talk]);
+      expect(await db.select().from(takes)).toHaveLength(2);
+
+      await deleteTalk(db, "user-a", talk.id);
+
+      expect(store.blobs.size).toBe(0);
+      expect(await db.select().from(talks)).toEqual([]);
+    });
+
+    it("leaves another user's talk and audio alone", async () => {
+      const mine = await talkWithTakes("user-a", "one");
+
+      await deleteTalk(db, "user-b", mine.id);
+      await deleteTalk(db, "user-a", "not-a-uuid");
+
+      expect(del).not.toHaveBeenCalled();
+      expect(await listTalks(db, "user-a")).toEqual([mine]);
+      expect(await db.select().from(takes)).toHaveLength(1);
+    });
+
+    it("deletes a talk with no takes without calling the store", async () => {
+      const talk = await createTalk(db, "user-a", input());
+
+      await deleteTalk(db, "user-a", talk.id);
+
+      expect(del).not.toHaveBeenCalled();
+      expect(await listTalks(db, "user-a")).toEqual([]);
+    });
+
+    it("doesn't strand a take saved while the talk is being deleted", async () => {
+      const talk = await talkWithTakes("user-a", "one");
+      const late = takeInput("user-a", { talkId: talk.id, kind: "talk" });
+      store.put(late.blobPathname);
+      let saving: Promise<unknown> | undefined;
+      vi.mocked(del).mockImplementationOnce(async (pathnames) => {
+        // Not awaited: it has to wait for the deletion to finish.
+        saving = createTake(db, "user-a", late).catch((error) => error);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        await store.del(pathnames as string);
+      });
+
+      await deleteTalk(db, "user-a", talk.id);
+
+      expect(await saving).toBeInstanceOf(TalkNotFoundError);
+      expect(store.blobs.size).toBe(0);
+      expect(await db.select().from(takes)).toEqual([]);
+    });
   });
 
   it("rejects a take whose user differs from the talk owner", async () => {

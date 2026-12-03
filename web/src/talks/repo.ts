@@ -1,7 +1,8 @@
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { talks, type Talk } from "@/db/schema";
+import { takes, talks, type Talk } from "@/db/schema";
+import { deleteBlobs } from "@/takes/storage";
 import { talkInputSchema, type TalkInput } from "./schema";
 
 export type { Talk };
@@ -54,4 +55,32 @@ export async function deleteTalkRow(
 ): Promise<void> {
   if (!isUuid(talkId)) return;
   await db.delete(talks).where(ownTalk(userId, talkId));
+}
+
+/**
+ * Deletes the talk, its takes and their audio. The audio goes first and the
+ * rows only once it has, so a failure leaves something to retry.
+ */
+export async function deleteTalk(
+  db: Db,
+  userId: string,
+  talkId: string,
+): Promise<void> {
+  if (!isUuid(talkId)) return;
+  await db.transaction(async (tx) => {
+    // Locked until the end: a take being saved to this talk has to wait, then
+    // fails, instead of being cascaded away with its audio left in the store.
+    const [talk] = await tx
+      .select({ id: talks.id })
+      .from(talks)
+      .where(ownTalk(userId, talkId))
+      .for("update");
+    if (!talk) return;
+    const audio = await tx
+      .select({ pathname: takes.blobPathname })
+      .from(takes)
+      .where(and(eq(takes.talkId, talk.id), eq(takes.userId, userId)));
+    await deleteBlobs(audio.map((take) => take.pathname));
+    await tx.delete(talks).where(ownTalk(userId, talk.id));
+  });
 }

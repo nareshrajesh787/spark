@@ -21,3 +21,17 @@ test("a removed under-13 account is told why", async ({ page }) => {
     page.getByText("Spark is for people 13 and older."),
   ).toBeVisible();
 });
+
+test("a deleted account is confirmed", async ({ page }) => {
+  await page.goto("/sign-in?deleted=account");
+  await expect(
+    page.getByText("Your account and recordings have been deleted."),
+  ).toBeVisible();
+});
+
+test("the purge job refuses callers without the secret", async ({
+  request,
+}) => {
+  const response = await request.get("/api/cron/purge-signups");
+  expect(response.status()).toBe(401);
+});
