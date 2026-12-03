@@ -246,6 +246,19 @@ describe("TalkScreen", () => {
   });
 
   describe("browser Back", () => {
+    it("keeps asking if the recording finishes meanwhile", async () => {
+      show();
+      await click("Record a take");
+      await click("Start recording");
+      await advance(2000);
+      await pressBack();
+
+      await click("Stop recording");
+
+      expect(button("Leave and discard")).toBeVisible();
+      expect(button("Save take")).toBeVisible();
+    });
+
     it("closes an untouched recording screen", async () => {
       show();
       await click("Record a take");

@@ -64,11 +64,14 @@ export function TakeRecorder({
     setTake(next);
     setError(next && tooLargeMessage(next.blob));
     setSignedOut(false);
-    setLeaving(false);
   }
 
   const onComplete = (file: RecordedFile) => replace(pendingTake(file));
-  const onClear = () => replace(null);
+  function onClear() {
+    replace(null);
+    // Recording anew answers a question about leaving.
+    setLeaving(false);
+  }
 
   function discardAndLeave() {
     discardPending(take);

@@ -36,4 +36,24 @@ describe("proxy", () => {
       expect(visit("/talks", `${name}=abc`).headers.get("location")).toBeNull();
     },
   );
+
+  const submit = (headers: Record<string, string>, method = "POST") =>
+    proxy(
+      new NextRequest("http://localhost:3000/talks/abc", { method, headers }),
+    ).headers.get("location");
+
+  // Each action checks the session itself, and some must answer a signed-out
+  // caller: a redirect would throw away the page's unsaved recording.
+  it("leaves a server action to its own check", () => {
+    expect(submit({ "next-action": "abc123" })).toBeNull();
+  });
+
+  it.each([
+    ["a plain form post", {}, "POST"],
+    ["a page request claiming to be an action", { "next-action": "a" }, "GET"],
+  ])("still redirects %s", (_, headers, method) => {
+    expect(submit(headers as Record<string, string>, method)).toBe(
+      "http://localhost:3000/sign-in",
+    );
+  });
 });
