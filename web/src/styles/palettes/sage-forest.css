@@ -1,0 +1,21 @@
+/*
+ * Warm Room, Sage & Forest (saved alternative). To use it, change the palette
+ * import in ../tokens.css.
+ */
+:root,
+[data-theme],
+[data-surface="surface"] {
+  --bg: light-dark(#e6efdc, #101c14);
+  --surf: light-dark(#f4f8ee, #1a2a1e);
+  --ink: light-dark(#14301f, #e6efdc);
+  --muted: light-dark(#3f5c48, #a5bdaa);
+  --coral: light-dark(#f0805a, #ff9b78);
+  --oncoral: light-dark(#14301f, #101c14);
+  --block: light-dark(#14301f, #244732);
+  --onblock: light-dark(#e6efdc, #f1f7ea);
+  --line: light-dark(#bfd0b4, #34503c); /* decorative only */
+  --control: light-dark(#5a7a62, #6a8f73); /* input and control borders */
+  --focus: light-dark(#14301f, #ff9b78);
+  --danger: light-dark(#9e1b32, #ffa6b4);
+  --ondanger: light-dark(#ffffff, #101c14);
+}

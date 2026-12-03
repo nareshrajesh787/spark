@@ -37,3 +37,23 @@ Keep it switchable: all colour must come from tokens, so swapping this table in 
 | focus | #14301F | #FF9B78 |
 
 Note: input borders need 3:1 contrast for accessibility; `line` is decorative only, so add a stronger control-border token.
+
+## Implementation
+
+Tokens live in `web/src/styles/tokens.css`; each palette is one file in `web/src/styles/palettes/`. To switch to Sage & Forest, change the palette `@import` at the top of `tokens.css`.
+
+Roles added during implementation (both pass the contrast checks in `web/src/styles/tokens.test.ts`):
+
+| Token | Cobalt light | Cobalt dark | Sage light | Sage dark | Use |
+|---|---|---|---|---|---|
+| control | #5B6FA8 | #6E82BC | #5A7A62 | #6A8F73 | Input and control borders (3:1) |
+| danger | #9E1B32 | #FFA6B4 | #9E1B32 | #FFA6B4 | Errors and destructive actions |
+| ondanger | #FFFFFF | #0C1530 | #FFFFFF | #101C14 | Text on danger |
+
+Usage rules:
+
+- Themes follow `prefers-color-scheme`; `data-theme="light"` or `"dark"` overrides it.
+- Coral is a fill (with `oncoral` text) or a graphic on `block`. It is not a text colour on `bg` or `surf`.
+- On colour blocks (`<Card tone="block">`, or any `data-surface="block"` element) the focus ring turns coral and muted text uses `onblock`.
+- Put forms and error text on `bg` or `surf`, not directly on a colour block.
+

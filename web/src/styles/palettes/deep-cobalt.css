@@ -1,0 +1,21 @@
+/*
+ * Warm Room, Deep Cobalt (active). Each role is light-dark(light, dark).
+ * Redeclared on every theme or surface root so nested overrides re-resolve.
+ */
+:root,
+[data-theme],
+[data-surface="surface"] {
+  --bg: light-dark(#e1eaf7, #0c1530);
+  --surf: light-dark(#f1f6fd, #162248);
+  --ink: light-dark(#14296b, #e1eaf7);
+  --muted: light-dark(#3f5285, #a2b3da);
+  --coral: light-dark(#f5845f, #ff9b78);
+  --oncoral: light-dark(#14296b, #0c1530);
+  --block: light-dark(#14296b, #22397f);
+  --onblock: light-dark(#e1eaf7, #eff4ff);
+  --line: light-dark(#b7c8e8, #324477); /* decorative only */
+  --control: light-dark(#5b6fa8, #6e82bc); /* input and control borders */
+  --focus: light-dark(#14296b, #ff9b78);
+  --danger: light-dark(#9e1b32, #ffa6b4);
+  --ondanger: light-dark(#ffffff, #0c1530);
+}

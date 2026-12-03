@@ -1,23 +1,61 @@
 @import "tailwindcss";
+@import "../styles/tokens.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@layer base {
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+  }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-}
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    text-wrap: balance;
+  }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  ::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
+@layer components {
+  /* Applied by Field to whatever input, select or textarea it wraps. */
+  .field-control:where(
+    :not([type="checkbox"], [type="radio"], [type="range"])
+  ) {
+    width: 100%;
+    min-height: var(--spacing-control-sm);
+    padding: 0.625rem 0.875rem;
+    border: 2px solid var(--control);
+    border-radius: var(--radius-md);
+    background: var(--surf);
+    color: var(--ink);
+    font-size: var(--text-base);
+    font-weight: 400;
+  }
+
+  .field-control[aria-invalid="true"] {
+    border-color: var(--danger);
+  }
 }
