@@ -1,0 +1,93 @@
+// An in-memory stand-in for the private blob store. Tests only.
+import { BlobNotFoundError } from "@vercel/blob";
+import type { Db } from "@/db/client";
+import { user } from "@/db/schema";
+import { MAX_TAKE_BYTES } from "./limits";
+import { takePathname } from "./paths";
+
+export const TAKE_ID = "11111111-1111-4111-8111-111111111111";
+export const OTHER_TAKE_ID = "22222222-2222-4222-8222-222222222222";
+
+export const STORE_URL = "https://teststore.private.blob.vercel-storage.com";
+
+type Stored = { bytes: Uint8Array; contentType: string; size?: number };
+
+export function fakeBlobStore() {
+  const blobs = new Map<string, Stored>();
+  const options = { honoursRange: true };
+
+  const metadata = (pathname: string, stored: Stored) => ({
+    pathname,
+    url: `${STORE_URL}/${pathname}`,
+    contentType: stored.contentType,
+    size: stored.size ?? stored.bytes.length,
+  });
+
+  return {
+    blobs,
+    options,
+    put(
+      pathname: string,
+      contentType = "audio/webm",
+      bytes = new TextEncoder().encode("0123456789"),
+    ) {
+      blobs.set(pathname, { bytes, contentType });
+    },
+    /** A blob that reports more bytes than are worth allocating. */
+    putOversize(pathname: string, contentType = "audio/webm") {
+      blobs.set(pathname, {
+        bytes: new Uint8Array(),
+        contentType,
+        size: MAX_TAKE_BYTES + 1,
+      });
+    },
+    head: async (pathname: string) => {
+      const stored = blobs.get(pathname);
+      if (!stored) throw new BlobNotFoundError();
+      return metadata(pathname, stored);
+    },
+    get: async (pathname: string, request?: { headers?: HeadersInit }) => {
+      const stored = blobs.get(pathname);
+      if (!stored) return null;
+      const range = new Headers(request?.headers).get("range");
+      const match = options.honoursRange && range?.match(/^bytes=(\d+)-(\d+)$/);
+      const headers = new Headers();
+      let bytes = stored.bytes;
+      if (match) {
+        const [start, end] = [Number(match[1]), Number(match[2])];
+        bytes = stored.bytes.slice(start, end + 1);
+        headers.set(
+          "content-range",
+          `bytes ${start}-${end}/${stored.bytes.length}`,
+        );
+      }
+      return {
+        statusCode: 200 as const,
+        headers,
+        stream: new Blob([bytes.slice()]).stream(),
+        blob: metadata(pathname, stored),
+      };
+    },
+    del: async (pathname: string | string[]) => {
+      for (const path of [pathname].flat()) blobs.delete(path);
+    },
+  };
+}
+
+export type FakeBlobStore = ReturnType<typeof fakeBlobStore>;
+
+export const seedUsers = (db: Db, ...ids: string[]) =>
+  db
+    .insert(user)
+    .values(ids.map((id) => ({ id, name: id, email: `${id}@example.test` })));
+
+/** Valid `createTake` input for a take that belongs to no talk. */
+export const takeInput = (userId: string, overrides: object = {}) => ({
+  takeId: TAKE_ID,
+  talkId: null as string | null,
+  kind: "practice" as "talk" | "practice" | "onboarding",
+  blobPathname: takePathname(userId, TAKE_ID, "audio/webm"),
+  mimeType: "audio/webm",
+  durationMs: 5000,
+  ...overrides,
+});

@@ -6,7 +6,7 @@ import { session, user } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import type { Auth } from "./auth";
 import { captureConsole } from "./console-testing";
-import { requireUser } from "./session";
+import { currentUser, requireUser } from "./session";
 import { cookieFrom, post, signUpBody, testAuth } from "./testing";
 
 const request = vi.hoisted(() => ({ cookie: "", auth: undefined as unknown }));
@@ -81,5 +81,41 @@ describe("requireUser", () => {
     expect(error).toMatchObject({ message: "Session lookup failed" });
     expect(error).not.toHaveProperty("cause");
     expect(output()).not.toContain(token);
+  });
+});
+
+describe("currentUser", () => {
+  let db: Db;
+  let cookie: string;
+
+  beforeEach(async () => {
+    db = await createTestDb();
+    const auth = testAuth(db);
+    request.auth = auth;
+    const response = await auth.handler(post("/sign-up/email", signUpBody()));
+    cookie = cookieFrom(response.headers);
+  });
+
+  const ask = (value: string) => currentUser(new Headers({ cookie: value }));
+
+  it("returns only the id, email and name", async () => {
+    const [row] = await db.select().from(user);
+
+    expect(await ask(cookie)).toStrictEqual({
+      id: row!.id,
+      email: "sam@example.test",
+      name: "Sam",
+    });
+  });
+
+  it("returns null when signed out, without redirecting", async () => {
+    expect(await ask("")).toBeNull();
+    expect(await ask("better-auth.session_token=made-up.signature")).toBeNull();
+  });
+
+  it("returns null before the age check", async () => {
+    await db.update(user).set({ birthDate: null });
+
+    expect(await ask(cookie)).toBeNull();
   });
 });
