@@ -75,7 +75,7 @@ describe("auth pages", () => {
     fill("Email", "sam@example.test");
     fill("Password", "correct-horse-battery");
     fill("Date of birth", "2020-01-01");
-    fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent(UNDERAGE),
@@ -88,10 +88,42 @@ describe("auth pages", () => {
     });
   });
 
+  it.each([
+    ["Date of birth", UNDERAGE],
+    ["Date of birth", "Enter a valid date of birth."],
+    ["Email", "User already exists. Use another email."],
+    ["Password", "Password too short"],
+    ["Name", "Name can't contain control characters."],
+  ])("moves to the %s field when it is refused", async (label, message) => {
+    client.signUp.email.mockResolvedValue({ error: { message } });
+    await show(SignUpPage);
+
+    fireEvent.submit(screen.getByRole("form", { name: "Sign up" }));
+
+    const input = screen.getByLabelText(label);
+    await waitFor(() => expect(input).toHaveFocus());
+    expect(input).toBeInvalid();
+    expect(input).toHaveAccessibleDescription(new RegExp(message));
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
+  });
+
   it("sign-up explains why an under-13 Google account was removed", async () => {
     await show(SignUpPage, { error: "underage" });
 
     expect(screen.getByRole("alert")).toHaveTextContent(UNDERAGE);
+  });
+
+  it("sign-in moves to the password after a refusal", async () => {
+    client.signIn.email.mockResolvedValue({
+      error: { message: "Invalid email or password" },
+    });
+    await show(SignInPage);
+
+    fireEvent.submit(screen.getByRole("form", { name: "Sign in" }));
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("Password")).toHaveFocus(),
+    );
   });
 
   it("sign-in confirms that an account was deleted", async () => {
@@ -139,6 +171,7 @@ describe("auth pages", () => {
       client.signIn.email.mockRejectedValue(new TypeError("offline"));
       await show(Page);
       const label = name === "sign-up" ? "Sign up" : "Sign in";
+      const submit = name === "sign-up" ? "Create account" : "Sign in";
 
       fireEvent.submit(screen.getByRole("form", { name: label }));
 
@@ -147,7 +180,7 @@ describe("auth pages", () => {
           "Something went wrong. Try again.",
         ),
       );
-      expect(screen.getByRole("button", { name: label })).toBeEnabled();
+      expect(screen.getByRole("button", { name: submit })).toBeEnabled();
     },
   );
 

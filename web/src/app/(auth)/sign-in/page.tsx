@@ -1,8 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { googleCredentials } from "@/auth/auth";
+import { AltLink, AuthShell, Notice } from "../AuthShell";
 import { GoogleButton } from "../GoogleButton";
 import { SignInForm } from "./SignInForm";
+
+export const metadata: Metadata = { title: "Sign in · Spark" };
 
 export default async function SignInPage({
   searchParams,
@@ -13,22 +17,21 @@ export default async function SignInPage({
   const { error, deleted } = await searchParams;
 
   return (
-    <main>
-      <h1>Sign in</h1>
+    <AuthShell title="Sign in">
       {deleted === "account" && (
-        <p role="status">Your account and recordings have been deleted.</p>
+        <Notice>Your account and recordings have been deleted.</Notice>
       )}
       {error && (
-        <p role="alert">
+        <Notice tone="alert">
           Google sign-in didn&apos;t work. Try again, or use your email and
           password.
-        </p>
+        </Notice>
       )}
       <SignInForm />
       {googleCredentials(process.env) && <GoogleButton />}
-      <p>
+      <AltLink>
         New to Spark? <Link href="/sign-up">Sign up</Link>
-      </p>
-    </main>
+      </AltLink>
+    </AuthShell>
   );
 }

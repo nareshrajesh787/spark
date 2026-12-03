@@ -1,9 +1,13 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { UNDERAGE_MESSAGE } from "@/auth/age";
 import { googleCredentials } from "@/auth/auth";
+import { AltLink, AuthShell, Notice } from "../AuthShell";
 import { GoogleButton } from "../GoogleButton";
 import { SignUpForm } from "./SignUpForm";
+
+export const metadata: Metadata = { title: "Sign up · Spark" };
 
 export default async function SignUpPage({
   searchParams,
@@ -13,14 +17,13 @@ export default async function SignUpPage({
   const { error } = await searchParams;
 
   return (
-    <main>
-      <h1>Sign up</h1>
-      {error === "underage" && <p role="alert">{UNDERAGE_MESSAGE}</p>}
+    <AuthShell title="Practice out loud, minus the audience.">
+      {error === "underage" && <Notice tone="alert">{UNDERAGE_MESSAGE}</Notice>}
       <SignUpForm />
       {googleCredentials(process.env) && <GoogleButton />}
-      <p>
+      <AltLink>
         Already have an account? <Link href="/sign-in">Sign in</Link>
-      </p>
-    </main>
+      </AltLink>
+    </AuthShell>
   );
 }

@@ -1,8 +1,15 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { INVALID_BIRTH_DATE_MESSAGE } from "@/auth/age";
 import { readSession } from "@/auth/session";
+import { Field } from "@/components/ui/Field";
+import { AuthShell } from "../AuthShell";
+import { fieldAlert } from "../field-alert";
 import { saveBirthDate } from "./actions";
+import { ContinueButton } from "./ContinueButton";
+
+export const metadata: Metadata = { title: "Your date of birth · Spark" };
 
 export default async function BirthDatePage({
   searchParams,
@@ -11,19 +18,28 @@ export default async function BirthDatePage({
   const session = await readSession(requestHeaders);
   if (!session) redirect("/sign-in");
   if (session.user.birthDate) redirect("/talks");
-  const { error } = await searchParams;
+  const invalid = (await searchParams).error === "invalid";
 
   return (
-    <main>
-      <h1>Your date of birth</h1>
-      {error === "invalid" && <p role="alert">{INVALID_BIRTH_DATE_MESSAGE}</p>}
-      <form action={saveBirthDate}>
-        <label>
-          Date of birth
-          <input type="date" name="birthDate" autoComplete="bday" required />
-        </label>
-        <button type="submit">Continue</button>
+    <AuthShell title="Your date of birth">
+      <form action={saveBirthDate} className="flex flex-col gap-4">
+        <Field
+          label="Date of birth"
+          hint="Spark is for people 13 and older. We ask once."
+          error={fieldAlert(invalid ? INVALID_BIRTH_DATE_MESSAGE : null)}
+        >
+          <input
+            // A new element when refused, so it takes focus.
+            key={invalid ? "refused" : "first"}
+            type="date"
+            name="birthDate"
+            autoComplete="bday"
+            autoFocus={invalid}
+            required
+          />
+        </Field>
+        <ContinueButton />
       </form>
-    </main>
+    </AuthShell>
   );
 }
