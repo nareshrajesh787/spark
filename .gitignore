@@ -1,0 +1,25 @@
+# dependencies
+node_modules/
+.venv/
+
+# build output
+.next/
+.vercel/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.tsbuildinfo
+
+# env and secrets
+.env*
+
+# test output
+playwright-report/
+test-results/
+blob-report/
+coverage/
+.coverage
+
+# misc
+.DS_Store

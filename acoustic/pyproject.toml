@@ -1,0 +1,21 @@
+[project]
+name = "acoustic"
+version = "0.1.0"
+description = "Spark acoustic analysis service"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.165.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+# Starlette's TestClient prefers httpx2; we stay on httpx until the project moves.
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient` is deprecated"]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]

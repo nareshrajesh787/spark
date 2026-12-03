@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "web": { "root": "web/" },
+    "acoustic": { "root": "acoustic/", "entrypoint": "main:app" }
+  },
+  "rewrites": [
+    { "source": "/acoustic/(.*)", "destination": { "service": "acoustic" } },
+    { "source": "/(.*)", "destination": { "service": "web" } }
+  ]
+}
