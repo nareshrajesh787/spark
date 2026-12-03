@@ -1,5 +1,6 @@
 "use client";
 
+import { unstable_rethrow } from "next/navigation";
 import { useActionState, useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { removeTalk, type RemoveTalkState } from "./actions";
@@ -39,7 +40,15 @@ function Confirmation({
   onCancel: () => void;
 }) {
   const [state, action, pending] = useActionState<RemoveTalkState, FormData>(
-    removeTalk,
+    async (previous, formData) => {
+      try {
+        return await removeTalk(previous, formData);
+      } catch (error) {
+        // The redirect to the talks list arrives this way.
+        unstable_rethrow(error);
+        return { error: "We couldn’t delete that talk. Try again." };
+      }
+    },
     {},
   );
   const questionId = useId();

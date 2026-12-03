@@ -6,6 +6,7 @@ import { TAKE_KINDS, takes, type Take } from "@/db/schema";
 import { getTalk } from "@/talks/repo";
 import {
   DURATION_TOLERANCE_MS,
+  isTakeMimeType,
   MAX_TAKE_BYTES,
   MAX_TAKE_MS,
   TAKE_MIME_TYPES,
@@ -170,6 +171,21 @@ export async function createTake(
   // The conflict was on the id: it names some other take.
   if (!take) throw new InvalidTakeError();
   return take;
+}
+
+/**
+ * Deletes an upload the user has given up on, unless a take references it. Best
+ * effort; anything that isn't the name of a take's audio is ignored.
+ */
+export async function discardUnsavedUpload(
+  db: Db,
+  userId: string,
+  takeId: unknown,
+  mimeType: unknown,
+): Promise<void> {
+  if (typeof takeId !== "string" || !isTakeId(takeId)) return;
+  if (typeof mimeType !== "string" || !isTakeMimeType(mimeType)) return;
+  await discardUpload(db, userId, takePathname(userId, takeId, mimeType));
 }
 
 /** A talk's takes, oldest first. Don't send `blobPathname` to the browser. */

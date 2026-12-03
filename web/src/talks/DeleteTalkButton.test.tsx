@@ -57,6 +57,17 @@ describe("DeleteTalkButton", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("says so when the action can't be reached", async () => {
+    vi.mocked(removeTalk).mockRejectedValue(new TypeError("offline"));
+    open();
+    fireEvent.click(button("Yes, delete it"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn’t delete that talk. Try again.",
+    );
+    expect(button("Yes, delete it")).toBeEnabled();
+  });
+
   it("shows why a deletion failed", async () => {
     vi.mocked(removeTalk).mockResolvedValue({ error: "No luck. Try again." });
     open();

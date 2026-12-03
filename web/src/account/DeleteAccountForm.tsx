@@ -21,12 +21,7 @@ export function DeleteAccountForm() {
         <Field
           label="Type “delete” to confirm"
           // Errors are removed while sending, so repeats are announced again.
-          error={
-            !pending &&
-            state.confirmationError && (
-              <span role="alert">{state.confirmationError}</span>
-            )
-          }
+          error={!pending && state.confirmationError}
         >
           <input
             ref={input}

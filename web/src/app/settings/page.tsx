@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { DeleteAccountForm } from "@/account/DeleteAccountForm";
+import { SignOutButton } from "@/account/SignOutButton";
 import { requireUser } from "@/auth/session";
 import { Card } from "@/components/ui/Card";
 
@@ -24,6 +25,9 @@ export default async function SettingsPage() {
             <dd>{user.email}</dd>
           </div>
         </dl>
+        <div className="mt-4">
+          <SignOutButton />
+        </div>
       </Card>
 
       <Card tone="block">

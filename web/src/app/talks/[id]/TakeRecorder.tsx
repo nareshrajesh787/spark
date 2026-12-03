@@ -7,11 +7,13 @@ import { BackIcon } from "@/components/ui/icons";
 import { TALK_MAX_MS } from "@/recording/limits";
 import { RecordPanel, type RecordedFile } from "@/recording/RecordPanel";
 import {
+  discardPending,
   pendingTake,
   saveRecording,
   tooLargeMessage,
   type PendingTake,
 } from "@/takes/save-recording";
+import { useBackGuard } from "./use-back-guard";
 import { PrivacyNote } from "./PrivacyNote";
 import type { TalkSummary } from "./TalkScreen";
 import { useUnloadWarning } from "./use-unload-warning";
@@ -37,6 +39,7 @@ export function TakeRecorder({
   const [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [signedOut, setSignedOut] = useState(false);
   const [leaving, setLeaving] = useState(false);
   /** The save under way. Aborted if the screen goes away. */
   const attempt = useRef<AbortController | null>(null);
@@ -46,18 +49,30 @@ export function TakeRecorder({
 
   const unsaved = recording || take !== null;
   useUnloadWarning(unsaved);
+  const leave = useBackGuard({
+    held: unsaved || saving,
+    onHeld: () => setLeaving(true),
+    onBack: onLeave,
+  });
 
   useEffect(() => heading.current?.focus(), []);
   useEffect(() => () => attempt.current?.abort(), []);
 
-  function onComplete(file: RecordedFile) {
-    setTake(pendingTake(file));
-    setError(tooLargeMessage(file.blob));
+  /** Gives up the take in hand, if any, for `next`. */
+  function replace(next: PendingTake | null) {
+    discardPending(take);
+    setTake(next);
+    setError(next && tooLargeMessage(next.blob));
+    setSignedOut(false);
+    setLeaving(false);
   }
 
-  function onClear() {
-    setTake(null);
-    setError(null);
+  const onComplete = (file: RecordedFile) => replace(pendingTake(file));
+  const onClear = () => replace(null);
+
+  function discardAndLeave() {
+    discardPending(take);
+    leave(onLeave);
   }
 
   async function save() {
@@ -67,6 +82,8 @@ export function TakeRecorder({
     setSaving(true);
     setProgress(0);
     setError(null);
+    setSignedOut(false);
+    setLeaving(false);
     const outcome = await saveRecording(take, {
       userId,
       talkId: talk.id,
@@ -74,13 +91,15 @@ export function TakeRecorder({
       onProgress: setProgress,
     });
     if (controller.signal.aborted) return;
-    setSaving(false);
     if (outcome.ok) {
+      // Still "saving" until the screen closes, so nothing else starts.
       setTake(null);
-      onSaved();
+      leave(onSaved);
     } else {
+      setSaving(false);
       setTake(outcome.next);
       setError(outcome.error);
+      setSignedOut(outcome.signedOut ?? false);
     }
   }
 
@@ -99,8 +118,10 @@ export function TakeRecorder({
         <button
           ref={leaveButton}
           type="button"
-          onClick={() => (unsaved ? setLeaving(true) : onLeave())}
-          className="inline-flex min-h-control-sm cursor-pointer items-center gap-1 rounded-md pr-3 text-sm font-semibold"
+          // The take may be saved at any moment, so it can't be discarded.
+          disabled={saving}
+          onClick={() => (unsaved ? setLeaving(true) : leave(onLeave))}
+          className="inline-flex min-h-control-sm cursor-pointer items-center gap-1 rounded-md pr-3 text-sm font-semibold disabled:cursor-wait disabled:opacity-55"
         >
           <BackIcon />
           Leave
@@ -108,7 +129,13 @@ export function TakeRecorder({
         <Badge>{takeName}</Badge>
       </div>
 
-      {leaving && unsaved && (
+      {leaving && saving && (
+        <p role="alert" className="text-sm font-semibold">
+          Your take is still saving. Stay here until it finishes.
+        </p>
+      )}
+
+      {leaving && unsaved && !saving && (
         <div
           role="group"
           aria-labelledby={questionId}
@@ -118,7 +145,7 @@ export function TakeRecorder({
             Leave without saving? This recording will be lost.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
-            <Button variant="danger" size="sm" onClick={onLeave}>
+            <Button variant="danger" size="sm" onClick={discardAndLeave}>
               Leave and discard
             </Button>
             <Button
@@ -174,6 +201,17 @@ export function TakeRecorder({
                 <p role="alert" className="text-sm font-semibold text-danger">
                   {error}
                 </p>
+              )}
+              {!saving && signedOut && (
+                // A new tab, so this one keeps the recording.
+                <a
+                  href="/sign-in"
+                  target="_blank"
+                  rel="noopener"
+                  className="inline-flex min-h-control-sm items-center justify-center text-sm font-semibold underline underline-offset-4"
+                >
+                  Sign in (opens a new tab)
+                </a>
               )}
               {!tooLarge && (
                 <Button size="lg" loading={saving} onClick={save}>

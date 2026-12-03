@@ -548,6 +548,29 @@ describe("RecordPanel time cues", () => {
   );
 });
 
+describe("RecordPanel's timer and upload", () => {
+  it("shows the talk's own limit under the timer", () => {
+    render(
+      <RecordPanel
+        maxDurationMs={TALK_MAX_MS}
+        targetMs={300_000}
+        onComplete={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole("timer")).toHaveTextContent("0:00 of 5:00");
+  });
+
+  it("puts the file upload away while recording", async () => {
+    setup();
+    expect(fileInput()).toBeVisible();
+    await click(/start recording/i);
+    expect(fileInput()).not.toBeVisible();
+    await click(/stop recording/i);
+    expect(fileInput()).toBeVisible();
+  });
+});
+
 describe("RecordPanel with its screen", () => {
   const props = { maxDurationMs: TALK_MAX_MS, onComplete: vi.fn() };
   const finishTake = async () => {

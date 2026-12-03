@@ -24,6 +24,17 @@ describe("Field", () => {
     expect(input).toHaveAccessibleDescription("Enter an email address.");
   });
 
+  it("announces its error", () => {
+    render(
+      <Field label="Email" error="Enter an email address.">
+        <input />
+      </Field>,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Enter an email address.",
+    );
+  });
+
   it("is not invalid without an error, and describes the input with the hint", () => {
     render(
       <Field label="Password" hint="At least 8 characters.">

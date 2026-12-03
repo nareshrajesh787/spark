@@ -3,7 +3,6 @@
 import { authClient } from "@/auth/auth-client";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
-import { fieldAlert } from "../field-alert";
 import { useAuthForm } from "../use-auth-form";
 
 export function SignInForm() {
@@ -26,7 +25,7 @@ export function SignInForm() {
       onSubmit={onSubmit}
       className="flex flex-col gap-3"
     >
-      <Field label="Email" error={fieldAlert(fieldError("email"))}>
+      <Field label="Email" error={fieldError("email")}>
         <input
           type="email"
           name="email"
@@ -35,7 +34,7 @@ export function SignInForm() {
           required
         />
       </Field>
-      <Field label="Password" error={fieldAlert(fieldError("password"))}>
+      <Field label="Password" error={fieldError("password")}>
         <input
           type="password"
           name="password"

@@ -5,7 +5,6 @@ import { INVALID_BIRTH_DATE_MESSAGE } from "@/auth/age";
 import { readSession } from "@/auth/session";
 import { Field } from "@/components/ui/Field";
 import { AuthShell } from "../AuthShell";
-import { fieldAlert } from "../field-alert";
 import { saveBirthDate } from "./actions";
 import { ContinueButton } from "./ContinueButton";
 
@@ -26,7 +25,7 @@ export default async function BirthDatePage({
         <Field
           label="Date of birth"
           hint="Spark is for people 13 and older. We ask once."
-          error={fieldAlert(invalid ? INVALID_BIRTH_DATE_MESSAGE : null)}
+          error={invalid && INVALID_BIRTH_DATE_MESSAGE}
         >
           <input
             // A new element when refused, so it takes focus.

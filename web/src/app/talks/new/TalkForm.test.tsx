@@ -158,6 +158,19 @@ describe("TalkForm", () => {
     expect(field(/title/i)).toHaveValue("Mine");
   });
 
+  it("keeps the form and says so when the action can't be reached", async () => {
+    vi.mocked(createTalkAction).mockRejectedValue(new TypeError("offline"));
+    fill(/title/i, "Mine");
+    fill(/script or outline/i, "Long script");
+    submit();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /couldn’t save your talk/i,
+    );
+    expect(field(/script or outline/i)).toHaveValue("Long script");
+    expect(screen.getByRole("button", { name: "Create talk" })).toBeEnabled();
+  });
+
   it("drops a field's error once it is edited, without moving focus", () => {
     fill(/minimum/i, "x");
     submit();

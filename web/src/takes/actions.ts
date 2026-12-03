@@ -1,12 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { logSafely } from "@/auth/log";
-import { requireUser } from "@/auth/session";
+import { currentUser, requireUser } from "@/auth/session";
 import { getDb } from "@/db/client";
 import {
   createTake,
   deleteTake,
+  discardUnsavedUpload,
   InvalidTakeError,
   type TakeInput,
 } from "./repo";
@@ -14,14 +16,19 @@ import {
 export type SaveTakeResult =
   | { ok: true; takeId: string }
   /** `error` is ready to show. */
-  | { ok: false; error: string };
+  | { ok: false; error: string; signedOut?: true };
+
+const SIGNED_OUT =
+  "You’ve been signed out. Sign in in another tab, then try again.";
 
 /**
  * Saves an uploaded recording as the signed-in user's take. Safe to call again
  * with the same input.
  */
 export async function saveTake(input: TakeInput): Promise<SaveTakeResult> {
-  const user = await requireUser();
+  // Not `requireUser()`: its redirect would take the unsaved recording with it.
+  const user = await currentUser(await headers());
+  if (!user) return { ok: false, signedOut: true, error: SIGNED_OUT };
   try {
     const take = await createTake(getDb(), user.id, input);
     return { ok: true, takeId: take.id };
@@ -33,6 +40,25 @@ export async function saveTake(input: TakeInput): Promise<SaveTakeResult> {
     logSafely("error", "Saving the take failed", error);
     // A database error would carry the query into Next.js's logs.
     throw new Error("Saving the take failed");
+  }
+}
+
+/**
+ * Deletes an upload of the signed-in user's that will never be saved. A saved
+ * take's audio is left alone.
+ */
+export async function discardUpload(
+  takeId: string,
+  mimeType: string,
+): Promise<void> {
+  // As in `saveTake`: this runs behind the recording screen, which a redirect
+  // would throw away.
+  const user = await currentUser(await headers());
+  if (!user) return;
+  try {
+    await discardUnsavedUpload(getDb(), user.id, takeId, mimeType);
+  } catch (error) {
+    logSafely("error", "Discarding an upload failed", error);
   }
 }
 

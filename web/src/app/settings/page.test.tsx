@@ -6,6 +6,10 @@ import SettingsPage from "./page";
 
 vi.mock("@/account/actions", () => ({ deleteMyAccount: vi.fn() }));
 vi.mock("@/auth/session", () => ({ requireUser: vi.fn() }));
+const auth = vi.hoisted(() => ({ signOut: vi.fn() }));
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+vi.mock("@/auth/auth-client", () => ({ authClient: auth }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const confirmation = () => screen.getByLabelText("Type “delete” to confirm");
 const submit = () =>
@@ -40,6 +44,30 @@ describe("settings page", () => {
       ),
     ).toBeVisible();
     expect(screen.getByText(/can’t be undone/)).toBeVisible();
+  });
+
+  it("signs out to the sign-in page", async () => {
+    auth.signOut.mockResolvedValue({ error: null });
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/sign-in"));
+    expect(auth.signOut).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["returned", () => auth.signOut.mockResolvedValue({ error: {} })],
+    ["thrown", () => auth.signOut.mockRejectedValue(new Error("offline"))],
+  ])("stays and says so after a %s failure", async (_, arrange) => {
+    router.push.mockReset();
+    arrange();
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /couldn’t sign you out/i,
+    );
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it("sends what was typed to the server", async () => {

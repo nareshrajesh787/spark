@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeRecording } from "@/recording/testing";
-import { saveTake } from "@/takes/actions";
+import { discardUpload, saveTake } from "@/takes/actions";
 import { TalkScreen, type TalkSummary } from "./TalkScreen";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
@@ -19,7 +19,11 @@ vi.mock("next/navigation", () => ({
   unstable_rethrow: () => {},
 }));
 vi.mock("@vercel/blob/client", () => ({ upload: vi.fn() }));
-vi.mock("@/takes/actions", () => ({ saveTake: vi.fn(), removeTake: vi.fn() }));
+vi.mock("@/takes/actions", () => ({
+  saveTake: vi.fn(),
+  removeTake: vi.fn(),
+  discardUpload: vi.fn(),
+}));
 vi.mock("@/talks/actions", () => ({ removeTalk: vi.fn() }));
 
 const PRIVACY =
@@ -54,6 +58,13 @@ const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const guarded = () =>
   !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
 
+/** What the browser does on Back: leaves the entry, then says so. */
+const popEntry = () => {
+  window.history.replaceState(null, "");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+};
+const pressBack = () => act(async () => popEntry());
+
 const show = (takes = oneTake.slice(0, 0)) =>
   render(<TalkScreen userId="u1" talk={talk} takes={takes} />);
 
@@ -70,6 +81,10 @@ describe("TalkScreen", () => {
     vi.setSystemTime(new Date("2026-12-02T15:00:00Z"));
     installFakeRecording();
     router.refresh.mockReset();
+    window.history.replaceState(null, "");
+    vi.spyOn(window.history, "back").mockImplementation(popEntry);
+    vi.spyOn(window.history, "pushState");
+    vi.mocked(discardUpload).mockReset().mockResolvedValue();
     vi.mocked(upload)
       .mockReset()
       .mockResolvedValue({} as never);
@@ -80,6 +95,7 @@ describe("TalkScreen", () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -124,7 +140,7 @@ describe("TalkScreen", () => {
     ).toHaveFocus();
     expect(screen.getByText("Take 2")).toBeVisible();
     expect(screen.getByText(/wrap up by 5:00/i)).toBeVisible();
-    expect(screen.getByRole("timer")).toHaveTextContent("0:00 of 20:00");
+    expect(screen.getByRole("timer")).toHaveTextContent("0:00 of 5:00");
 
     await click("Leave");
     expect(button("Record a take")).toHaveFocus();
@@ -215,19 +231,142 @@ describe("TalkScreen", () => {
     expect(upload).not.toHaveBeenCalled();
   });
 
-  it("doesn't save a take left while uploading", async () => {
-    let finish!: () => void;
-    vi.mocked(upload).mockReturnValue(
-      new Promise((resolve) => (finish = () => resolve({} as never))),
-    );
+  it("can't be left while a take is being saved", async () => {
+    vi.mocked(upload).mockReturnValue(new Promise(() => {}));
     show();
     await record();
     await click("Save take");
-    await click("Leave");
-    await click("Leave and discard");
-    await act(async () => finish());
 
-    expect(saveTake).not.toHaveBeenCalled();
-    expect(router.refresh).not.toHaveBeenCalled();
+    expect(button("Leave")).toBeDisabled();
+    await pressBack();
+    expect(screen.getByRole("timer")).toBeVisible();
+    expect(screen.getByText(/still saving/i)).toBeVisible();
+    expect(queryButton("Leave and discard")).toBeNull();
+    expect(window.history.pushState).toHaveBeenCalledTimes(2);
+  });
+
+  describe("browser Back", () => {
+    it("closes an untouched recording screen", async () => {
+      show();
+      await click("Record a take");
+      expect(window.history.pushState).toHaveBeenCalledOnce();
+
+      await pressBack();
+
+      expect(button("Record a take")).toHaveFocus();
+      expect(window.history.back).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        "while recording",
+        async () => {
+          await click("Record a take");
+          await click("Start recording");
+        },
+      ],
+      ["with an unsaved take", record],
+    ])("asks first %s", async (_, arrange) => {
+      show();
+      await arrange();
+
+      await pressBack();
+
+      expect(button("Stay here")).toHaveFocus();
+      expect(window.history.pushState).toHaveBeenCalledTimes(2);
+      await click("Stay here");
+      // And again, as often as it is pressed.
+      await pressBack();
+      await click("Leave and discard");
+      expect(button("Record a take")).toBeVisible();
+      expect(window.history.back).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ["Leave", () => click("Leave")],
+      [
+        "saving",
+        async () => {
+          await record();
+          await click("Save take");
+        },
+      ],
+    ])("has nothing left over after %s", async (name, leave) => {
+      show();
+      if (name === "Leave") await click("Record a take");
+      await leave();
+
+      expect(button("Record a take")).toBeVisible();
+      expect(window.history.pushState).toHaveBeenCalledOnce();
+      expect(window.history.back).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe("discarding a take that may have reached the store", () => {
+    const strand = async () => {
+      vi.mocked(saveTake).mockRejectedValue(new Error("down"));
+      show();
+      await record();
+      await click("Save take");
+      return vi.mocked(saveTake).mock.calls[0]![0].takeId;
+    };
+
+    it.each([
+      [
+        "leaving",
+        async () => {
+          await click("Leave");
+          await click("Leave and discard");
+        },
+      ],
+      [
+        "recording again",
+        async () => {
+          await advance(1000);
+          await click("Record again");
+          await click("Discard and record");
+        },
+      ],
+    ])("deletes its upload on %s", async (_, discard) => {
+      const takeId = await strand();
+      expect(discardUpload).not.toHaveBeenCalled();
+
+      await discard();
+
+      expect(discardUpload).toHaveBeenCalledExactlyOnceWith(
+        takeId,
+        "audio/webm",
+      );
+    });
+
+    it("asks nothing of the store for a take never uploaded", async () => {
+      show();
+      await record();
+      await click("Leave");
+      await click("Leave and discard");
+
+      expect(discardUpload).not.toHaveBeenCalled();
+    });
+  });
+
+  it("keeps the take when signed out, with a way to sign in", async () => {
+    vi.mocked(saveTake).mockResolvedValue({
+      ok: false,
+      signedOut: true,
+      error: "You’ve been signed out. Sign in in another tab, then try again.",
+    });
+    show();
+    await record();
+    await click("Save take");
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Sign in in another tab, then try again.",
+    );
+    expect(screen.getByRole("link", { name: /sign in/i })).toHaveAttribute(
+      "target",
+      "_blank",
+    );
+    expect(guarded()).toBe(true);
+    expect(button("Try saving again")).toBeEnabled();
   });
 });

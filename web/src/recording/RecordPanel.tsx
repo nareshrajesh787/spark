@@ -355,7 +355,7 @@ export function RecordPanel({
           <span className="font-display text-3xl font-extrabold">
             {clock(elapsedMs)}
           </span>{" "}
-          <span className="text-xs">of {clock(maxDurationMs)}</span>
+          <span className="text-xs">of {clock(target ?? maxDurationMs)}</span>
         </p>
       </div>
       {recording && (
@@ -456,7 +456,11 @@ export function RecordPanel({
         )}
       </div>
 
-      <label className="flex w-full min-w-0 flex-col items-center gap-2 pt-2 text-sm font-semibold">
+      <label
+        // Of no use mid-recording, and one less thing to look at.
+        hidden={recording}
+        className="flex w-full min-w-0 flex-col items-center gap-2 pt-2 text-sm font-semibold [&[hidden]]:hidden"
+      >
         Or upload an audio file (up to {clock(maxDurationMs)})
         <input
           type="file"

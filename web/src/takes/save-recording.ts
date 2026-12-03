@@ -2,7 +2,7 @@
 import { upload } from "@vercel/blob/client";
 import { unstable_rethrow } from "next/navigation";
 import type { RecordedFile } from "@/recording/RecordPanel";
-import { saveTake } from "./actions";
+import { discardUpload, saveTake } from "./actions";
 import { isTakeMimeType, MAX_TAKE_BYTES } from "./limits";
 import { takePathname } from "./paths";
 
@@ -22,13 +22,22 @@ export type PendingTake = RecordedFile & {
 export type SaveOutcome =
   | { ok: true }
   /** `error` is ready to show. Pass `next` back in to try again. */
-  | { ok: false; error: string; next: PendingTake };
+  | { ok: false; error: string; next: PendingTake; signedOut?: true };
 
 export const pendingTake = (file: RecordedFile): PendingTake => ({
   ...file,
   takeId: crypto.randomUUID(),
   stage: "new",
 });
+
+/**
+ * Deletes whatever a take given up on may have left in the store. Best effort,
+ * and never waited for.
+ */
+export function discardPending(take: PendingTake | null): void {
+  if (!take || take.stage === "new") return;
+  discardUpload(take.takeId, take.mimeType).catch(() => {});
+}
 
 /** Why this file can't be stored at all, or null. */
 export function tooLargeMessage(blob: Blob): string | null {
@@ -80,16 +89,25 @@ export async function saveRecording(
       mimeType,
       durationMs,
     });
-  const startOver = (): PendingTake => ({
-    ...take,
-    takeId: crypto.randomUUID(),
-    stage: "new",
+  /** Gives up this take's name, along with anything stored under it. */
+  const startOver = (from: PendingTake): PendingTake => {
+    discardPending({ ...from, stage: "unsure" });
+    return { ...take, takeId: crypto.randomUUID(), stage: "new" };
+  };
+  /** Nothing is wrong with the take, so it stays as it is. */
+  const signedOut = (error: string, next: PendingTake): SaveOutcome => ({
+    ok: false,
+    signedOut: true,
+    error,
+    next,
   });
 
   let current = take;
   if (current.stage === "unsure") {
     try {
-      if ((await save(current.takeId)).ok) return { ok: true };
+      const result = await save(current.takeId);
+      if (result.ok) return { ok: true };
+      if (result.signedOut) return signedOut(result.error, current);
     } catch (error) {
       unstable_rethrow(error);
       return failed(
@@ -97,7 +115,7 @@ export async function saveRecording(
         current,
       );
     }
-    current = startOver();
+    current = startOver(current);
   }
 
   if (current.stage === "new") {
@@ -112,10 +130,22 @@ export async function saveRecording(
         onUploadProgress: ({ percentage }) => onProgress?.(percentage),
       });
     } catch {
+      const unsure: PendingTake = { ...current, stage: "unsure" };
+      // The reply may have been lost, or the upload refused for being signed
+      // out; saving tells which.
+      if (!signal?.aborted) {
+        try {
+          const result = await save(unsure.takeId);
+          if (result.ok) return { ok: true };
+          if (result.signedOut) return signedOut(result.error, unsure);
+        } catch (error) {
+          unstable_rethrow(error);
+        }
+      }
       return failed(
         "The upload didn’t finish. Your recording is still here. Check your " +
           "connection and try again.",
-        { ...current, stage: "unsure" },
+        unsure,
       );
     }
     current = { ...current, stage: "uploaded" };
@@ -126,8 +156,12 @@ export async function saveRecording(
   try {
     const result = await save(current.takeId);
     if (result.ok) return { ok: true };
+    if (result.signedOut) return signedOut(result.error, current);
     // The server may have deleted the file, so it has to go up again.
-    return failed(`${result.error} Your recording is still here.`, startOver());
+    return failed(
+      `${result.error} Your recording is still here.`,
+      startOver(current),
+    );
   } catch (error) {
     unstable_rethrow(error);
     return failed(

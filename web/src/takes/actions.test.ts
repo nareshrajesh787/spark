@@ -8,7 +8,7 @@ import { cookieFrom, post, signUpBody, testAuth } from "@/auth/testing";
 import type { Db } from "@/db/client";
 import { takes, user } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
-import { removeTake, saveTake } from "./actions";
+import { discardUpload, removeTake, saveTake } from "./actions";
 import { fakeBlobStore, TAKE_ID, takeInput } from "./testing";
 
 const request = vi.hoisted(() => ({
@@ -70,19 +70,26 @@ describe("saveTake", () => {
     expect(await db.select().from(takes)).toMatchObject([{ userId }]);
   });
 
-  it("requires a signed-in user", async () => {
-    request.cookie = "";
+  it.each([
+    ["signed out", async () => void (request.cookie = "")],
+    [
+      "without the age check",
+      async () => void (await db.update(user).set({ birthDate: null })),
+    ],
+  ])(
+    "tells a visitor %s to sign in, without redirecting",
+    async (_, arrange) => {
+      await arrange();
 
-    await expect(saveTake(input)).rejects.toThrow("redirect:/sign-in");
-    expect(await db.select().from(takes)).toHaveLength(0);
-  });
-
-  it("requires the age check", async () => {
-    await db.update(user).set({ birthDate: null });
-
-    await expect(saveTake(input)).rejects.toThrow("redirect:/birth-date");
-    expect(await db.select().from(takes)).toHaveLength(0);
-  });
+      expect(await saveTake(input)).toEqual({
+        ok: false,
+        signedOut: true,
+        error:
+          "You’ve been signed out. Sign in in another tab, then try again.",
+      });
+      expect(await db.select().from(takes)).toEqual([]);
+    },
+  );
 
   it("says why a take was refused", async () => {
     const result = await saveTake({ ...input, durationMs: 4 * 60_000 });
@@ -186,5 +193,69 @@ describe("removeTake", () => {
       error: "We couldn’t delete that take. Try again.",
     });
     expect(await db.select().from(takes)).toHaveLength(1);
+  });
+});
+
+describe("discardUpload", () => {
+  let db: Db;
+  let userId: string;
+  const path = (owner: string) => takeInput(owner).blobPathname;
+
+  beforeEach(async () => {
+    db = await createTestDb();
+    const auth = testAuth(db);
+    Object.assign(request, { auth, db });
+    const response = await auth.handler(post("/sign-up/email", signUpBody()));
+    request.cookie = cookieFrom(response.headers);
+    [{ id: userId }] = await db.select().from(user);
+    vi.mocked(del).mockReset();
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("deletes the signed-in user's unsaved upload, and only theirs", async () => {
+    await discardUpload(TAKE_ID, "audio/webm");
+
+    expect(del).toHaveBeenCalledOnce();
+    expect(vi.mocked(del).mock.calls[0]![0]).toBe(path(userId));
+  });
+
+  it("keeps the audio of a saved take", async () => {
+    await db.insert(takes).values({
+      userId,
+      kind: "practice",
+      blobPathname: path(userId),
+      mimeType: "audio/webm",
+      durationMs: 1000,
+    });
+
+    await discardUpload(TAKE_ID, "audio/webm");
+
+    expect(del).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["../../other", "audio/webm"],
+    [TAKE_ID, "text/html"],
+    [{} as never, "audio/webm"],
+  ])("ignores the id %j with type %s", async (takeId, mimeType) => {
+    await discardUpload(takeId, mimeType);
+
+    expect(del).not.toHaveBeenCalled();
+  });
+
+  it("does nothing for a visitor who is signed out", async () => {
+    request.cookie = "";
+
+    await discardUpload(TAKE_ID, "audio/webm");
+
+    expect(del).not.toHaveBeenCalled();
+  });
+
+  it("doesn't fail when the store does", async () => {
+    vi.mocked(del).mockRejectedValue(new Error("down"));
+    captureConsole();
+
+    await expect(discardUpload(TAKE_ID, "audio/webm")).resolves.toBeUndefined();
   });
 });

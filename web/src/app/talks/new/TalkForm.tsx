@@ -1,5 +1,6 @@
 "use client";
 
+import { unstable_rethrow } from "next/navigation";
 import {
   startTransition,
   useActionState,
@@ -45,7 +46,18 @@ function Group({ legend, children }: { legend: string; children: ReactNode }) {
 
 export function TalkForm() {
   const [state, dispatch, pending] = useActionState<CreateTalkState, FormData>(
-    (_previous, formData) => createTalkAction(formData),
+    async (_previous, formData) => {
+      try {
+        return await createTalkAction(formData);
+      } catch (error) {
+        // The redirect to the new talk arrives this way.
+        unstable_rethrow(error);
+        return {
+          error:
+            "We couldn’t save your talk. Check your connection and try again.",
+        };
+      }
+    },
     {},
   );
   /** Problems found before sending; null once a form has been sent. */

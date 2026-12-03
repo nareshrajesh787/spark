@@ -4,7 +4,6 @@ import { INVALID_BIRTH_DATE_MESSAGE, UNDERAGE_MESSAGE } from "@/auth/age";
 import { authClient } from "@/auth/auth-client";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
-import { fieldAlert } from "../field-alert";
 import { useAuthForm } from "../use-auth-form";
 
 /** Which input the server's refusal is about. */
@@ -39,7 +38,7 @@ export function SignUpForm() {
       onSubmit={onSubmit}
       className="flex flex-col gap-3"
     >
-      <Field label="Name" error={fieldAlert(fieldError("name"))}>
+      <Field label="Name" error={fieldError("name")}>
         <input
           name="name"
           autoComplete="name"
@@ -47,7 +46,7 @@ export function SignUpForm() {
           required
         />
       </Field>
-      <Field label="Email" error={fieldAlert(fieldError("email"))}>
+      <Field label="Email" error={fieldError("email")}>
         <input
           type="email"
           name="email"
@@ -56,7 +55,7 @@ export function SignUpForm() {
           required
         />
       </Field>
-      <Field label="Password" error={fieldAlert(fieldError("password"))}>
+      <Field label="Password" error={fieldError("password")}>
         <input
           type="password"
           name="password"
@@ -66,7 +65,7 @@ export function SignUpForm() {
           required
         />
       </Field>
-      <Field label="Date of birth" error={fieldAlert(fieldError("birthDate"))}>
+      <Field label="Date of birth" error={fieldError("birthDate")}>
         <input type="date" name="birthDate" autoComplete="bday" required />
       </Field>
       {formError && (
