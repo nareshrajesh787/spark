@@ -61,12 +61,17 @@ afterEach(() => {
 
 const setup = (maxDurationMs = TALK_MAX_MS) => {
   const onComplete = vi.fn();
+  const onClear = vi.fn();
   const view = render(
     <StrictMode>
-      <RecordPanel maxDurationMs={maxDurationMs} onComplete={onComplete} />
+      <RecordPanel
+        maxDurationMs={maxDurationMs}
+        onComplete={onComplete}
+        onClear={onClear}
+      />
     </StrictMode>,
   );
-  return { onComplete, ...view };
+  return { onComplete, onClear, ...view };
 };
 
 const click = (name: RegExp, detail = 1) =>
@@ -79,6 +84,12 @@ const choose = (file: File) =>
   act(async () => {
     fireEvent.change(fileInput(), { target: { files: [file] } });
   });
+/** Unavailable, but still focusable: `disabled` would drop focus. */
+const expectBlocked = (input: HTMLElement) => {
+  expect(input).toHaveAttribute("aria-disabled", "true");
+  expect(input).toBeEnabled();
+  expect(fireEvent.click(input)).toBe(false);
+};
 const audioFile = (type = "audio/mpeg", name = "talk.mp3") =>
   new File(["sound"], name, { type });
 
@@ -98,7 +109,7 @@ describe("RecordPanel recording", () => {
     expect(
       screen.getByRole("meter", { name: /microphone level/i }),
     ).toBeInTheDocument();
-    expect(fileInput()).toBeDisabled();
+    expectBlocked(fileInput());
 
     await click(/stop recording/i);
 
@@ -265,7 +276,7 @@ describe("RecordPanel upload", () => {
   });
 
   it("rejects a file over the time cap with a clear message", async () => {
-    media.duration = 180.2;
+    media.duration = 180.6;
     const { onComplete } = setup(PRACTICE_MAX_MS);
     await choose(audioFile());
 
@@ -275,13 +286,18 @@ describe("RecordPanel upload", () => {
     expect(onComplete).not.toHaveBeenCalled();
   });
 
-  it("accepts a file exactly at the cap", async () => {
-    media.duration = 180;
-    const { onComplete } = setup(PRACTICE_MAX_MS);
-    await choose(audioFile());
+  it.each([180, 180.5])(
+    "accepts a %s s file within the cap's tolerance",
+    async (duration) => {
+      media.duration = duration;
+      const { onComplete } = setup(PRACTICE_MAX_MS);
+      await choose(audioFile());
 
-    expect(onComplete).toHaveBeenCalledTimes(1);
-  });
+      expect(onComplete).toHaveBeenCalledWith(
+        expect.objectContaining({ durationMs: 180_000 }),
+      );
+    },
+  );
 
   it.each([
     [audioFile("audio/flac", "talk.flac"), /isn't supported/i],
@@ -296,10 +312,16 @@ describe("RecordPanel upload", () => {
 
   it("blocks recording and further files while reading one", async () => {
     media.outcome = "hang";
-    setup();
+    const { onComplete } = setup();
+    fileInput().focus();
     await choose(audioFile());
 
-    expect(fileInput()).toBeDisabled();
+    expectBlocked(fileInput());
+    expect(fileInput()).toHaveFocus();
+    // E.g. a file dropped onto the input.
+    await choose(audioFile("audio/flac", "talk.flac"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(onComplete).not.toHaveBeenCalled();
     await click(/start recording/i);
     expect(fake.getUserMedia).not.toHaveBeenCalled();
   });
@@ -322,5 +344,167 @@ describe("RecordPanel upload", () => {
     await click(/start recording/i);
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("RecordPanel cancelling a permission request", () => {
+  const pendingPermission = () => {
+    let grant!: (stream: FakeStream) => void;
+    fake.getUserMedia.mockReturnValue(
+      new Promise<FakeStream>((done) => (grant = done)),
+    );
+    return () => act(async () => grant(fake.stream));
+  };
+  const queryCancel = () => screen.queryByRole("button", { name: /cancel/i });
+
+  it("returns to Start, and a late grant stops the tracks", async () => {
+    const grant = pendingPermission();
+    const { onComplete } = setup();
+    expect(queryCancel()).not.toBeInTheDocument();
+    await click(/start recording/i);
+    queryCancel()!.focus();
+    await click(/cancel/i);
+
+    const startButton = screen.getByRole("button", {
+      name: /start recording/i,
+    });
+    expect(startButton).toHaveFocus();
+    expect(queryCancel()).not.toBeInTheDocument();
+
+    await grant();
+    expect(fake.stream.tracks[0].stop).toHaveBeenCalled();
+    expect(FakeMediaRecorder.instances).toHaveLength(0);
+    expect(startButton).toHaveAccessibleName(/start recording/i);
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it("keeps focus on the panel when permission arrives", async () => {
+    const grant = pendingPermission();
+    setup();
+    await click(/start recording/i);
+    queryCancel()!.focus();
+    await grant();
+
+    expect(
+      screen.getByRole("button", { name: /stop recording/i }),
+    ).toHaveFocus();
+  });
+});
+
+describe("RecordPanel interruptions", () => {
+  it("warns that the microphone was interrupted and keeps the audio", async () => {
+    const { onComplete } = setup();
+    await click(/start recording/i);
+    await act(async () => {
+      fake.stream.tracks[0].dispatchEvent(new Event("mute"));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /microphone interrupted/i,
+    );
+
+    await click(/stop recording/i);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /microphone interrupted/i,
+    );
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["the time limit", () => advance(5_000)],
+    [
+      "a lost microphone",
+      () =>
+        act(async () => {
+          fake.stream.tracks[0].dispatchEvent(new Event("ended"));
+        }),
+    ],
+  ])("ignores clicks just after %s stops the recording", async (_, end) => {
+    const { onClear } = setup(5_000);
+    await click(/start recording/i);
+    await end();
+
+    await advance(400);
+    await click(/record again/i);
+    expect(fake.getUserMedia).toHaveBeenCalledTimes(1);
+    expect(onClear).not.toHaveBeenCalled();
+
+    await advance(100);
+    await click(/record again/i);
+    expect(fake.getUserMedia).toHaveBeenCalledTimes(2);
+  });
+
+  it("allows recording again at once after the user stops", async () => {
+    setup();
+    await click(/start recording/i);
+    await click(/stop recording/i);
+    await click(/record again/i);
+
+    expect(fake.getUserMedia).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("RecordPanel replacing a file", () => {
+  const record = async () => {
+    await click(/start recording/i);
+    await advance(2_000);
+    await click(/stop recording/i);
+  };
+
+  it.each([
+    ["type", audioFile("audio/flac", "talk.flac"), 10],
+    ["length", audioFile(), 5_000],
+    ["metadata", audioFile(), NaN],
+  ])(
+    "keeps the recording when a file has a bad %s",
+    async (_, file, length) => {
+      media.duration = length;
+      const { onComplete, onClear } = setup();
+      await record();
+      await choose(file);
+
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent(/finished.*0:02/i);
+      expect(screen.getByRole("timer")).toHaveTextContent("0:02");
+      expect(onComplete).toHaveBeenCalledTimes(1);
+      expect(onClear).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps an uploaded file when the next one is refused", async () => {
+    const { onClear } = setup();
+    await choose(audioFile());
+    await choose(audioFile("audio/flac", "talk.flac"));
+
+    expect(screen.getByRole("status")).toHaveTextContent("talk.mp3");
+    expect(onClear).not.toHaveBeenCalled();
+  });
+
+  it("replaces the recording with a good file", async () => {
+    const { onComplete, onClear } = setup();
+    await record();
+    await choose(audioFile());
+
+    expect(onComplete).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("status")).toHaveTextContent("talk.mp3");
+    expect(screen.getByRole("timer")).toHaveTextContent("0:00");
+    expect(onClear).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a recording", record, /record again/i],
+    ["an upload", () => choose(audioFile()), /start recording/i],
+  ])("clears %s when a new recording starts", async (_, make, button) => {
+    const { onClear } = setup();
+    await make();
+    await click(button);
+
+    expect(onClear).toHaveBeenCalledTimes(1);
+  });
+
+  it("has nothing to clear on the first recording", async () => {
+    const { onClear } = setup();
+    await click(/start recording/i);
+
+    expect(onClear).not.toHaveBeenCalled();
   });
 });

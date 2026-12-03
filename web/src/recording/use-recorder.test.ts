@@ -5,7 +5,9 @@ import {
   FakeAudioContext,
   FakeMediaRecorder,
   FakeStream,
+  FakeWakeLockSentinel,
   installFakeRecording,
+  installFakeWakeLock,
   permissionError,
 } from "./testing";
 import { useRecorder } from "./use-recorder";
@@ -297,5 +299,133 @@ describe("useRecorder", () => {
     await stop(result);
 
     expect(result.current.state).toBe("stopped");
+  });
+});
+
+describe("useRecorder screen wake lock", () => {
+  const showPage = (visibility: DocumentVisibilityState) =>
+    act(async () => {
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue(visibility);
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("holds the screen awake only while recording", async () => {
+    const lock = installFakeWakeLock();
+    const { result } = setup();
+    expect(lock.request).not.toHaveBeenCalled();
+
+    await start(result);
+    expect(lock.request).toHaveBeenCalledExactlyOnceWith("screen");
+    expect(lock.sentinels[0].release).not.toHaveBeenCalled();
+
+    await stop(result);
+    expect(lock.sentinels[0].release).toHaveBeenCalled();
+  });
+
+  it("takes the lock again when the page becomes visible", async () => {
+    const lock = installFakeWakeLock();
+    const { result } = setup();
+    await start(result);
+
+    // The browser drops the lock when the page is hidden.
+    lock.sentinels[0].released = true;
+    await showPage("hidden");
+    expect(lock.request).toHaveBeenCalledTimes(1);
+    await showPage("visible");
+    expect(lock.request).toHaveBeenCalledTimes(2);
+
+    // Still held, so nothing more to ask for.
+    await showPage("visible");
+    expect(lock.request).toHaveBeenCalledTimes(2);
+
+    await stop(result);
+    expect(lock.sentinels[1].release).toHaveBeenCalled();
+    await showPage("visible");
+    expect(lock.request).toHaveBeenCalledTimes(2);
+  });
+
+  it("releases a lock that arrives after the recording ended", async () => {
+    const lock = installFakeWakeLock();
+    let grant!: (sentinel: FakeWakeLockSentinel) => void;
+    lock.request.mockReturnValue(
+      new Promise<FakeWakeLockSentinel>((done) => (grant = done)),
+    );
+    const { result, unmount } = setup();
+    await start(result);
+    unmount();
+    const sentinel = new FakeWakeLockSentinel();
+    await act(async () => grant(sentinel));
+
+    expect(sentinel.release).toHaveBeenCalled();
+  });
+
+  it("records anyway when the lock is refused", async () => {
+    const lock = installFakeWakeLock();
+    lock.request.mockRejectedValue(permissionError());
+    const { result } = setup();
+    await start(result);
+    await stop(result);
+
+    expect(result.current.state).toBe("stopped");
+    expect(result.current.blob).not.toBeNull();
+  });
+});
+
+describe("useRecorder microphone interruption", () => {
+  const emit = (type: string) =>
+    act(async () => {
+      fake.stream.tracks[0].dispatchEvent(new Event(type));
+    });
+
+  it("flags a muted microphone and keeps recording", async () => {
+    const { result } = setup();
+    await start(result);
+    expect(result.current.interrupted).toBe(false);
+
+    await emit("mute");
+    await advance(500);
+    expect(result.current.interrupted).toBe(true);
+    expect(result.current.state).toBe("recording");
+
+    // The gap is still in the audio after the microphone comes back.
+    await emit("unmute");
+    await stop(result);
+    expect(result.current.interrupted).toBe(true);
+    expect(result.current.blob).not.toBeNull();
+  });
+
+  it("ends the recording and keeps the audio when the track ends", async () => {
+    const { result } = setup();
+    await start(result);
+    await advance(1_000);
+    await emit("ended");
+
+    expect(result.current.state).toBe("stopped");
+    expect(result.current.interrupted).toBe(true);
+    expect(result.current.elapsedMs).toBe(1_000);
+    expect(result.current.blob).not.toBeNull();
+  });
+
+  it("starts the next recording without the warning", async () => {
+    const { result } = setup();
+    await start(result);
+    await emit("mute");
+    await stop(result);
+    await start(result);
+
+    expect(result.current.interrupted).toBe(false);
+  });
+
+  it("stops listening once the recording is over", async () => {
+    const { result } = setup();
+    await start(result);
+    await stop(result);
+    await emit("mute");
+
+    expect(result.current.interrupted).toBe(false);
   });
 });

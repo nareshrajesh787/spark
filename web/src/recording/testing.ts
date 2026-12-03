@@ -1,8 +1,15 @@
 import { vi } from "vitest";
 
 /** Test doubles for the browser recording APIs that jsdom lacks. */
-export class FakeTrack {
+export class FakeTrack extends EventTarget {
   stop = vi.fn();
+}
+
+export class FakeWakeLockSentinel {
+  released = false;
+  release = vi.fn(async () => {
+    this.released = true;
+  });
 }
 
 export class FakeStream {
@@ -85,6 +92,18 @@ export function installFakeRecording() {
   vi.stubGlobal("AudioContext", FakeAudioContext);
   vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
   return { stream, getUserMedia };
+}
+
+/** Adds `navigator.wakeLock`; call after `installFakeRecording`. */
+export function installFakeWakeLock() {
+  const sentinels: FakeWakeLockSentinel[] = [];
+  const request = vi.fn(async (): Promise<FakeWakeLockSentinel> => {
+    const sentinel = new FakeWakeLockSentinel();
+    sentinels.push(sentinel);
+    return sentinel;
+  });
+  Object.assign(navigator, { wakeLock: { request } });
+  return { request, sentinels };
 }
 
 export const permissionError = (name = "NotAllowedError") =>

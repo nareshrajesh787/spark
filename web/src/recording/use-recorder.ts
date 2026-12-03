@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { keepScreenAwake, watchMicrophone } from "./interruptions";
 import { baseMimeType, pickRecordingMimeType } from "./mime";
 
 export type RecorderState =
@@ -30,6 +31,9 @@ type Session = {
   startedAt: number;
   /** Set once the length is final. */
   durationMs?: number;
+  /** Undo what was set up around the recording. */
+  cleanups: (() => void)[];
+  interrupted: boolean;
 };
 
 type Snapshot = {
@@ -38,6 +42,8 @@ type Snapshot = {
   level: number;
   blob: Blob | null;
   mimeType: string | null;
+  /** The microphone was muted or lost, so audio may be missing. */
+  interrupted: boolean;
 };
 
 const IDLE: Snapshot = {
@@ -46,6 +52,7 @@ const IDLE: Snapshot = {
   level: 0,
   blob: null,
   mimeType: null,
+  interrupted: false,
 };
 
 function createMeter(): Meter | null {
@@ -81,9 +88,10 @@ function readLevel(analyser: AnalyserNode | undefined): number {
 const stopTracks = (stream: MediaStream) =>
   stream.getTracks().forEach((track) => track.stop());
 
-/** Stops the timer, the microphone and the meter. Safe to call twice. */
+/** Lets go of everything but the audio. Safe to call twice. */
 function releaseInputs(session: Session) {
   clearInterval(session.timer);
+  session.cleanups.splice(0).forEach((cleanup) => cleanup());
   if (session.stream) stopTracks(session.stream);
   session.meter?.context.close().catch(() => {});
   session.meter = null;
@@ -171,6 +179,7 @@ export function useRecorder({ maxDurationMs }: { maxDurationMs: number }) {
           level: 0,
           blob: blob.size > 0 ? blob : null,
           mimeType,
+          interrupted: session.interrupted,
         });
       };
 
@@ -178,6 +187,21 @@ export function useRecorder({ maxDurationMs }: { maxDurationMs: number }) {
       session.recorder = recorder;
       session.startedAt = performance.now();
       connectMeter(session.meter, stream);
+      const interrupt = () => {
+        session.interrupted = true;
+        setSnapshot((previous) => ({ ...previous, interrupted: true }));
+      };
+      session.cleanups.push(
+        keepScreenAwake(),
+        watchMicrophone(stream, {
+          onMute: interrupt,
+          onEnded: () => {
+            interrupt();
+            // Not every browser stops the recorder by itself.
+            finish(session);
+          },
+        }),
+      );
       session.timer = setInterval(() => {
         const elapsedMs = measure(session);
         const level = readLevel(session.meter?.analyser);
@@ -204,7 +228,12 @@ export function useRecorder({ maxDurationMs }: { maxDurationMs: number }) {
     }
 
     // The meter is created now because iOS only allows it during the tap.
-    const session: Session = { meter: createMeter(), startedAt: 0 };
+    const session: Session = {
+      meter: createMeter(),
+      startedAt: 0,
+      cleanups: [],
+      interrupted: false,
+    };
     current.current = session;
     setSnapshot({ ...IDLE, state: "requesting" });
 
