@@ -31,6 +31,17 @@ describe("dashboard page", () => {
     await expect(DashboardPage()).rejects.toThrow("redirect:/sign-in");
   });
 
+  it("has the phone's list and the desktop dashboard, each hidden at the other width", async () => {
+    await db.insert(talks).values({ userId: "me", title: "My talk" });
+
+    const html = renderToStaticMarkup(await DashboardPage());
+
+    expect(html).toMatch(/class="[^"]*\blg:hidden\b[^"]*"/);
+    expect(html).toMatch(/class="[^"]*\bmax-lg:hidden\b[^"]*"/);
+    expect(html).toContain("Your talks");
+    expect(html).toContain("Last 7 days");
+  });
+
   it("shows only the user's talks, in one main", async () => {
     await db.insert(talks).values({ userId: "me", title: "My talk" });
     await db.insert(talks).values({ userId: "other", title: "Not mine" });

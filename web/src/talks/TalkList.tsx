@@ -7,8 +7,10 @@ import { TALK_TYPE_LABELS } from "./labels";
 import type { Talk } from "./repo";
 import { TalkCountdown } from "./TalkCountdown";
 
+type ListedTalk = Pick<Talk, "id" | "title" | "type" | "talkDate">;
+
 /** The phone's home screen. The page around it supplies the `<main>`. */
-export function TalkList({ talks }: { talks: Talk[] }) {
+export function TalkList({ talks }: { talks: ListedTalk[] }) {
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-5 px-gutter pt-3 pb-10">
       <header className="flex items-center justify-between gap-3">
@@ -52,7 +54,7 @@ const NewTalkLink = () => (
   </Link>
 );
 
-function TalkCard({ talk }: { talk: Talk }) {
+function TalkCard({ talk }: { talk: ListedTalk }) {
   return (
     <Link
       href={`/talks/${talk.id}`}

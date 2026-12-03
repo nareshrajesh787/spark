@@ -64,4 +64,15 @@ describe("talks page", () => {
     expect(html).not.toContain("secret-script");
     expect(html).not.toContain("Add your first talk");
   });
+
+  it("has the table for wide screens beside the phone's list, in one main", async () => {
+    await db.insert(talks).values({ userId: "me", title: "My talk" });
+
+    const html = await show();
+
+    expect(html).toContain("<table");
+    expect(html).toMatch(/class="[^"]*\blg:hidden\b[^"]*"/);
+    expect(html).toMatch(/class="[^"]*\bmax-lg:hidden\b[^"]*"/);
+    expect(html.match(/<main/g)).toHaveLength(1);
+  });
 });
