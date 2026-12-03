@@ -10,6 +10,8 @@ export const REMOTE = process.env.E2E_BASE_URL;
 export const test = base.extend({
   context: async ({ context }, provide) => {
     const token = process.env.VERCEL_OIDC_TOKEN;
+    // Vercel's comment toolbar on previews sits over the page's controls.
+    if (REMOTE) await context.route("https://vercel.live/**", (r) => r.abort());
     if (REMOTE && token) {
       await context.route(`${new URL(REMOTE).origin}/**`, (route) =>
         route.continue({

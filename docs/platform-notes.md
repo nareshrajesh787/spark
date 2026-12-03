@@ -127,9 +127,58 @@ usage is billed separately).
 | `/api/ping-workflow` | 401 without the secret |
 | Crons alongside services | the deployment record lists `/api/cron/purge-signups` at `17 3 * * *`; the project registers none until a production deployment |
 
-No deployed page saves a take yet, so the take row for playback was inserted
-directly into the database. The test account, its file and its tombstone were
+No page saved a take on that deployment, so the take row for playback was
+inserted directly into the database. The test account, its file and its tombstone were
 removed; the user, take and tombstone tables are empty.
+
+### End-to-end slice on a preview (2026-12-03)
+
+Playwright against `https://spark-l20vfdwk0-naresh-rajeshs-projects.vercel.app`,
+built from a clean export of commit `7333b5e`. No real iPhone was used: the
+upload path ran in Playwright WebKit with its iPhone 13 profile, which is not
+Safari on iOS.
+
+| Check | Result |
+| --- | --- |
+| iPhone 13 profile: sign up, create talk, upload the MP3 fixture, save, load the player, delete the take, delete the account | passed |
+| Chromium, fake microphone: record 3 s, save, play, delete the account | passed |
+| Under-13 sign-up refused; signed-out `/talks` redirects to sign-in | passed |
+| `/api/cron/purge-signups` without the secret | 401 (anonymous: 302 to Vercel login) |
+| The same with the secret | **not run on this deployment**; 200 on the one above |
+| `POST /.well-known/workflow/v1/flow` | anonymous 302; past Deployment Protection 404 |
+| `POST /.well-known/workflow/v1/webhook/x` | anonymous 302; past Deployment Protection 404 |
+| `/acoustic/health` past Deployment Protection | 200 |
+
+So neither workflow address answered a plain `POST` from outside, even past
+Deployment Protection. A webhook with a real token was not tried, and production,
+which has no Deployment Protection on its domain, was not tried.
+
+The runs, including two stopped by the preview comment toolbar covering a button
+(the tests now block `vercel.live`), used about a dozen Blob advanced
+operations. Every account made was deleted through Settings. Their rows in
+`deleted_users` remain until a cron sweep.
+
+To run the slice against a preview again, from a linked folder with no `.env*`
+files (a development OIDC token gets past Deployment Protection):
+
+```sh
+E2E_BASE_URL=<preview url> npx vercel@latest env run -e development -- \
+  pnpm --dir <repo>/web exec playwright test e2e/foundations.spec.ts \
+  --project=chromium
+```
+
+Never point it at production: it creates and deletes accounts.
+
+### Local end-to-end tests
+
+`pnpm --dir web e2e` needs no cloud service or `.env.local`:
+`web/e2e/harness/start.mjs` runs a copy of the app (`web/.e2e-app/`) with PGlite
+and an in-memory blob store. The stand-ins live under `web/e2e/harness/`, outside
+`src`, so no build contains them. Chromium records from its fake device and
+WebKit from its mock one.
+
+Playwright is pinned to 1.63.0. With 1.65.2, its WebKit (build 2388) delivered
+mouse clicks at wrong coordinates on macOS 26.2, so every click timed out.
 
 ### Elsewhere
 
@@ -149,7 +198,9 @@ removed; the user, take and tombstone tables are empty.
 
 - Only after a real production deployment: the cron registers
   (`vercel crons ls`) and its scheduled run returns 200.
-- Saving a take through the deployed app, once a page does it.
+- Recording in Safari on a real iPhone, and saving and playing that take. On a
+  preview, WebKit only uploaded a file; it recorded only against the local
+  stand-ins.
 - Sign-in on a preview opened through any address other than its `VERCEL_URL`:
   only that one is trusted.
 - Connecting GitHub, and that pushes to `main` don't deploy.
