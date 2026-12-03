@@ -1,5 +1,5 @@
 import { asc, desc, eq } from "drizzle-orm";
-import { takeName } from "@/app/talks/[id]/take-name";
+import { takeName } from "@/takes/take-name";
 import type { Db } from "@/db/client";
 import { takes, talks } from "@/db/schema";
 import type { RecentTake, TalkRow, TimedTake } from "./summary";

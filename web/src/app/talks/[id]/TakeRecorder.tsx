@@ -1,8 +1,18 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { flushSync } from "react-dom";
+import { useNavGuard } from "@/components/shell/nav-guard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { cx } from "@/components/ui/cx";
 import { BackIcon } from "@/components/ui/icons";
 import { TALK_MAX_MS } from "@/recording/limits";
 import { RecordPanel, type RecordedFile } from "@/recording/RecordPanel";
@@ -18,44 +28,80 @@ import { PrivacyNote } from "./PrivacyNote";
 import type { TalkSummary } from "./TalkScreen";
 import { useUnloadWarning } from "./use-unload-warning";
 
-/** The recording screen: record or choose a file, then save it as a take. */
+const LOSE = "Leave without saving? This recording will be lost.";
+
+/**
+ * Record or choose a file, then save it as a take. A screen of its own on a
+ * narrow window; `inline` beside the script on a wide one. It can switch
+ * between the two while holding a recording, so must stay mounted as it does.
+ */
 export function TakeRecorder({
+  inline,
   userId,
   talk,
   takeName,
   first,
+  onEngagedChange,
   onLeave,
   onSaved,
 }: {
+  inline: boolean;
   userId: string;
   talk: TalkSummary;
   takeName: string;
   first: boolean;
+  /** Whether there is anything here that unmounting would lose. */
+  onEngagedChange: (engaged: boolean) => void;
+  /** The screen is to close. Never called while `inline`. */
   onLeave: () => void;
   onSaved: () => void;
 }) {
   const [take, setTake] = useState<PendingTake | null>(null);
   const [recording, setRecording] = useState(false);
+  const [busy, setBusy] = useState(false);
+  /** Counts the recordings finished with; each gets a fresh panel. */
+  const [round, setRound] = useState(0);
+  const [focusPanel, setFocusPanel] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
   const [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [signedOut, setSignedOut] = useState(false);
-  const [leaving, setLeaving] = useState(false);
+  /** What asked to leave: the Leave button, or browser Back. */
+  const [leaving, setLeaving] = useState<"button" | "back" | null>(null);
   /** The save under way. Aborted if the screen goes away. */
   const attempt = useRef<AbortController | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const leaveButton = useRef<HTMLButtonElement>(null);
+  const discardButton = useRef<HTMLButtonElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const questionId = useId();
+  const discardId = useId();
 
   const unsaved = recording || take !== null;
+  const held = unsaved || saving;
   useUnloadWarning(unsaved);
+  useNavGuard(held, LOSE);
   const leave = useBackGuard({
-    held: unsaved || saving,
-    onHeld: () => setLeaving(true),
-    onBack: onLeave,
+    // A screen of its own always catches Back; inline, only to protect work.
+    armed: !inline || held,
+    held,
+    onHeld: () => setLeaving("back"),
+    onBack: () => (inline ? window.history.back() : onLeave()),
   });
 
-  useEffect(() => heading.current?.focus(), []);
+  const engaged = held || busy;
+  const reportEngaged = useEffectEvent((value: boolean) =>
+    onEngagedChange(value),
+  );
+  useLayoutEffect(() => {
+    reportEngaged(engaged);
+  }, [engaged]);
+
+  const openedAsScreen = useRef(!inline);
+  useEffect(() => {
+    if (openedAsScreen.current) heading.current?.focus();
+  }, []);
   useEffect(() => () => attempt.current?.abort(), []);
 
   /** Gives up the take in hand, if any, for `next`. */
@@ -64,18 +110,42 @@ export function TakeRecorder({
     setTake(next);
     setError(next && tooLargeMessage(next.blob));
     setSignedOut(false);
+    setDiscarding(false);
+  }
+
+  /** Empties the recorder, ready for the next take. */
+  function reset({ focus = false } = {}) {
+    setTake(null);
+    setRecording(false);
+    setBusy(false);
+    setSaving(false);
+    setError(null);
+    setSignedOut(false);
+    setLeaving(null);
+    setDiscarding(false);
+    setFocusPanel(focus);
+    setRound((round) => round + 1);
   }
 
   const onComplete = (file: RecordedFile) => replace(pendingTake(file));
   function onClear() {
     replace(null);
     // Recording anew answers a question about leaving.
-    setLeaving(false);
+    setLeaving(null);
+  }
+
+  function discard() {
+    discardPending(take);
+    reset({ focus: true });
   }
 
   function discardAndLeave() {
     discardPending(take);
-    leave(onLeave);
+    if (!inline) return leave(onLeave);
+    // The Leave button was pressed before the window widened: nowhere to go.
+    if (leaving === "button") return reset({ focus: true });
+    leave(() => window.history.back());
+    reset();
   }
 
   async function save() {
@@ -86,7 +156,8 @@ export function TakeRecorder({
     setProgress(0);
     setError(null);
     setSignedOut(false);
-    setLeaving(false);
+    setLeaving(null);
+    setDiscarding(false);
     const outcome = await saveRecording(take, {
       userId,
       talkId: talk.id,
@@ -95,9 +166,13 @@ export function TakeRecorder({
     });
     if (controller.signal.aborted) return;
     if (outcome.ok) {
-      // Still "saving" until the screen closes, so nothing else starts.
+      // Still "saving" until the history entry is used up, so nothing else
+      // starts.
       setTake(null);
-      leave(onSaved);
+      leave(() => {
+        reset();
+        onSaved();
+      });
     } else {
       setSaving(false);
       setTake(outcome.next);
@@ -116,19 +191,34 @@ export function TakeRecorder({
         : "Save take";
 
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center gap-3 px-gutter pt-3 pb-6 text-center">
+    <div
+      ref={root}
+      data-recorder
+      tabIndex={-1}
+      className={cx(
+        "flex w-full flex-col items-center gap-3 text-center",
+        inline
+          ? "rounded-xl border-2 border-line p-5"
+          : "mx-auto max-w-xl flex-1 px-gutter pt-3 pb-6",
+      )}
+    >
+      {/* Each part keeps its place, present or not, so the panel stays put. */}
       <div className="flex w-full items-center justify-between gap-3">
-        <button
-          ref={leaveButton}
-          type="button"
-          // The take may be saved at any moment, so it can't be discarded.
-          disabled={saving}
-          onClick={() => (unsaved ? setLeaving(true) : leave(onLeave))}
-          className="inline-flex min-h-control-sm cursor-pointer items-center gap-1 rounded-md pr-3 text-sm font-semibold disabled:cursor-wait disabled:opacity-55"
-        >
-          <BackIcon />
-          Leave
-        </button>
+        {inline ? (
+          <h2 className="text-xl">Record</h2>
+        ) : (
+          <button
+            ref={leaveButton}
+            type="button"
+            // The take may be saved at any moment, so it can't be discarded.
+            disabled={saving}
+            onClick={() => (unsaved ? setLeaving("button") : leave(onLeave))}
+            className="inline-flex min-h-control-sm cursor-pointer items-center gap-1 rounded-md pr-3 text-sm font-semibold disabled:cursor-wait disabled:opacity-55"
+          >
+            <BackIcon />
+            Leave
+          </button>
+        )}
         <Badge>{takeName}</Badge>
       </div>
 
@@ -145,7 +235,7 @@ export function TakeRecorder({
           className="flex w-full flex-col items-center gap-3 rounded-lg bg-surf p-4"
         >
           <p id={questionId} className="font-semibold">
-            Leave without saving? This recording will be lost.
+            {LOSE}
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <Button variant="danger" size="sm" onClick={discardAndLeave}>
@@ -156,8 +246,8 @@ export function TakeRecorder({
               size="sm"
               autoFocus
               onClick={() => {
-                setLeaving(false);
-                leaveButton.current?.focus();
+                setLeaving(null);
+                (leaveButton.current ?? root.current)?.focus();
               }}
             >
               Stay here
@@ -166,16 +256,20 @@ export function TakeRecorder({
         </div>
       )}
 
-      <h1
-        ref={heading}
-        tabIndex={-1}
-        className="mt-2 max-w-full rounded-sm text-2xl wrap-anywhere"
-      >
-        {talk.title}
-      </h1>
+      {!inline && (
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          className="mt-2 max-w-full rounded-sm text-2xl wrap-anywhere"
+        >
+          {talk.title}
+        </h1>
+      )}
       {first && <PrivacyNote className="max-w-sm text-muted" />}
 
       <RecordPanel
+        key={round}
+        focusOnMount={focusPanel}
         maxDurationMs={TALK_MAX_MS}
         targetMs={
           talk.timeLimitMaxSec === null
@@ -185,6 +279,7 @@ export function TakeRecorder({
         onComplete={onComplete}
         onClear={onClear}
         onRecordingChange={setRecording}
+        onBusyChange={setBusy}
         locked={saving}
         replaceWarning={
           take ? "This take isn’t saved. Discard it and record again?" : null
@@ -221,10 +316,49 @@ export function TakeRecorder({
                   {saveLabel}
                 </Button>
               )}
+              {inline &&
+                !saving &&
+                (discarding ? (
+                  <div
+                    role="group"
+                    aria-labelledby={discardId}
+                    className="flex flex-col items-center gap-3 rounded-lg bg-surf p-4"
+                  >
+                    <p id={discardId} className="font-semibold">
+                      Discard this recording? It will be lost.
+                    </p>
+                    <div className="flex flex-wrap justify-center gap-3">
+                      <Button variant="danger" size="sm" onClick={discard}>
+                        Discard
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        autoFocus
+                        onClick={() => {
+                          // Back first, so focus has somewhere to return to.
+                          flushSync(() => setDiscarding(false));
+                          discardButton.current?.focus();
+                        }}
+                      >
+                        Keep it
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    ref={discardButton}
+                    type="button"
+                    onClick={() => setDiscarding(true)}
+                    className="inline-flex min-h-control-sm cursor-pointer items-center justify-center self-center rounded-md px-3 text-sm font-semibold underline underline-offset-4"
+                  >
+                    Discard recording
+                  </button>
+                ))}
             </div>
           )
         }
       />
-    </main>
+    </div>
   );
 }

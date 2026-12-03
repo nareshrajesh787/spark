@@ -18,3 +18,26 @@ export const testRouter = {
 export const WithRouter = ({ children }: { children: ReactNode }) => (
   <RouterContext value={testRouter as never}>{children}</RouterContext>
 );
+
+/**
+ * Gives jsdom a window width: `matchMedia` answers every query with it. Returns
+ * a way to resize. Undo with `vi.unstubAllGlobals()`.
+ */
+export function installViewport(wide: boolean) {
+  let matches = wide;
+  const listeners = new Set<() => void>();
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    media,
+    get matches() {
+      return matches;
+    },
+    addEventListener: (_: string, listener: () => void) =>
+      listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) =>
+      listeners.delete(listener),
+  }));
+  return (next: boolean) => {
+    matches = next;
+    listeners.forEach((listener) => listener());
+  };
+}

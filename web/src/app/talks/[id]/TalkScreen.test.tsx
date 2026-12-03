@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NavGuardProvider } from "@/components/shell/nav-guard";
 import { installFakeRecording } from "@/recording/testing";
 import { discardUpload, saveTake } from "@/takes/actions";
 import { TalkScreen, type TalkSummary } from "./TalkScreen";
@@ -66,7 +67,9 @@ const popEntry = () => {
 const pressBack = () => act(async () => popEntry());
 
 const show = (takes = oneTake.slice(0, 0)) =>
-  render(<TalkScreen userId="u1" talk={talk} takes={takes} />);
+  render(<TalkScreen userId="u1" talk={talk} takes={takes} />, {
+    wrapper: NavGuardProvider,
+  });
 
 const record = async () => {
   await click("Record a take");

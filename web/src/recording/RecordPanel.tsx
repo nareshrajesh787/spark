@@ -111,6 +111,8 @@ export function RecordPanel({
   onComplete,
   onClear,
   onRecordingChange,
+  onBusyChange,
+  focusOnMount = false,
   locked = false,
   replaceWarning = null,
   actions,
@@ -125,6 +127,10 @@ export function RecordPanel({
    */
   onClear?: () => void;
   onRecordingChange?: (recording: boolean) => void;
+  /** Waiting for the microphone, or reading a chosen file. */
+  onBusyChange?: (busy: boolean) => void;
+  /** Takes focus to the record button, as when replacing an earlier panel. */
+  focusOnMount?: boolean;
   /** Keeps the current file: nothing can be recorded or chosen meanwhile. */
   locked?: boolean;
   /** If set, asked before a new recording replaces the current file. */
@@ -148,6 +154,7 @@ export function RecordPanel({
   const ignoreClicksUntil = useRef(0);
   const button = useRef<HTMLButtonElement>(null);
 
+  const busy = state === "requesting" || upload.reading;
   const reportRecording = useEffectEvent((recording: boolean) =>
     onRecordingChange?.(recording),
   );
@@ -155,6 +162,15 @@ export function RecordPanel({
   useLayoutEffect(() => {
     reportRecording(state === "recording");
   }, [state]);
+  const reportBusy = useEffectEvent((value: boolean) => onBusyChange?.(value));
+  useLayoutEffect(() => {
+    reportBusy(busy);
+  }, [busy]);
+
+  const takeFocus = useRef(focusOnMount);
+  useEffect(() => {
+    if (takeFocus.current) button.current?.focus();
+  }, []);
 
   useEffect(() => () => reading.current?.abort(), []);
 
@@ -176,11 +192,11 @@ export function RecordPanel({
     }
   }, [state]);
 
-  useEffect(() => {
+  // In the same commit that reports recording as over, so the parent never sees
+  // a moment with neither a recording under way nor a file in hand.
+  useLayoutEffect(() => {
     if (state === "stopped" && blob && mimeType) deliver(blob, mimeType);
   }, [state, blob, mimeType]);
-
-  const busy = state === "requesting" || upload.reading;
 
   function onClick(event: MouseEvent) {
     // The button changes meaning in place, so the second click of a double
@@ -346,7 +362,7 @@ export function RecordPanel({
       aria-label="Record or upload"
       className="flex w-full flex-1 flex-col items-center gap-3 text-center"
     >
-      <div className="relative aspect-square w-full max-w-80">
+      <div className="relative aspect-square w-full max-w-80 lg:max-w-48">
         <Bloom level={recording ? level : 0} />
         <p
           role="timer"

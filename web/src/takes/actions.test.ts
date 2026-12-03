@@ -169,12 +169,16 @@ describe("removeTake", () => {
     expect(del).not.toHaveBeenCalled();
   });
 
-  it("refuses a visitor who is signed out", async () => {
+  // Not a redirect: the talk page may be holding an unsaved recording.
+  it("tells a visitor who is signed out, without moving them on", async () => {
     const takeId = await takeFor(userId);
     request.cookie = "";
 
-    await expect(removeTake(takeId)).rejects.toThrow("redirect:/sign-in");
+    expect(await removeTake(takeId)).toEqual({
+      error: "You’ve been signed out. Sign in in another tab, then try again.",
+    });
     expect(await db.select().from(takes)).toHaveLength(1);
+    expect(del).not.toHaveBeenCalled();
   });
 
   it("ignores anything that isn't a take id", async () => {

@@ -13,6 +13,7 @@ import {
   type ComponentProps,
 } from "react";
 import { Button } from "@/components/ui/Button";
+import { hasBackEntry } from "./back-entry";
 
 type Hold = { key: string; question: string };
 
@@ -72,7 +73,9 @@ export function NavGuardProvider({ children }: { children: React.ReactNode }) {
           to={destination}
           onLeave={() => {
             setDestination(null);
-            router[destination.replace ? "replace" : "push"](destination.href, {
+            // A spare entry would leave Back needing an extra press.
+            const replace = destination.replace || hasBackEntry();
+            router[replace ? "replace" : "push"](destination.href, {
               scroll: destination.scroll,
             });
           }}
@@ -84,6 +87,15 @@ export function NavGuardProvider({ children }: { children: React.ReactNode }) {
       )}
     </GuardContext>
   );
+}
+
+function giveBackFocus(link: HTMLAnchorElement) {
+  link.focus();
+  if (document.activeElement === link) return;
+  // The link has gone or is hidden, so the page itself.
+  const main = document.querySelector("main");
+  if (main) main.tabIndex = -1;
+  main?.focus();
 }
 
 /**
@@ -107,9 +119,20 @@ function LeaveQuestion({
   // Again for each link clicked while the question is up.
   useEffect(() => stay.current?.focus(), [to]);
 
+  /** If the question closes while focused, focus goes back to the link. */
+  const dialog = useCallback(
+    (element: HTMLDivElement) => () => {
+      if (element.contains(document.activeElement)) giveBackFocus(to.link);
+    },
+    [to],
+  );
+
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center p-4">
+    // Where it can't cover anything that would save the work: over the sidebar
+    // on a wide screen, and clear of the buttons at the foot of a narrow one.
+    <div className="pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center p-4 lg:top-auto lg:right-auto lg:bottom-0 lg:w-58 lg:p-2">
       <div
+        ref={dialog}
         role="alertdialog"
         aria-labelledby={id}
         onKeyDown={(event) => {

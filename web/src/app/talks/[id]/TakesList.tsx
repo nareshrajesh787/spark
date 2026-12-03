@@ -9,7 +9,7 @@ import { removeTake } from "@/takes/actions";
 import { formatTakeDate } from "@/talks/countdown";
 import { clockSeconds } from "@/talks/time";
 import { useToday } from "@/talks/use-today";
-import { takeName } from "./take-name";
+import { takeName } from "@/takes/take-name";
 
 /** What the browser is told about a take. Never where its audio is stored. */
 export type TakeSummary = {
@@ -32,9 +32,19 @@ export function TakesList({
   const [notice, setNotice] = useState(savedNotice);
   const [playing, setPlaying] = useState<string | null>(null);
   const noticeId = useId();
+  const [given, setGiven] = useState(savedNotice);
+  if (given !== savedNotice) {
+    setGiven(savedNotice);
+    setNotice(savedNotice);
+  }
 
   useEffect(() => {
-    if (savedNotice) heading.current?.focus();
+    if (!savedNotice) return;
+    // Beside the recorder, the user may have moved on to something else.
+    const at = document.activeElement;
+    if (!at || at === document.body || at.closest("[data-recorder]")) {
+      heading.current?.focus();
+    }
   }, [savedNotice]);
 
   function onDeleted(name: string) {

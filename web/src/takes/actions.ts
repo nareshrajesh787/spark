@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { logSafely } from "@/auth/log";
-import { currentUser, requireUser } from "@/auth/session";
+import { currentUser } from "@/auth/session";
 import { getDb } from "@/db/client";
 import {
   createTake,
@@ -72,7 +72,9 @@ export type RemoveTakeResult = {
  * alone.
  */
 export async function removeTake(takeId: string): Promise<RemoveTakeResult> {
-  const user = await requireUser();
+  // As in `saveTake`: the talk page may be holding an unsaved recording.
+  const user = await currentUser(await headers());
+  if (!user) return { error: SIGNED_OUT };
   try {
     await deleteTake(
       getDb(),

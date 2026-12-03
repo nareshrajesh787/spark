@@ -1,6 +1,7 @@
 import { createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BackLink } from "@/components/ui/BackLink";
+import { setBackEntry } from "./back-entry";
 import { GuardedLink, NavGuardProvider, useNavGuard } from "./nav-guard";
 import { testRouter, WithRouter } from "./testing";
 
@@ -269,6 +270,39 @@ describe("navigation guard", () => {
       "NavGuardProvider",
     );
     vi.restoreAllMocks();
+  });
+
+  it("replaces a spare history entry rather than stacking on it", () => {
+    render(<Screen recorder />);
+    setBackEntry(true);
+    fireEvent.click(link());
+
+    press("Leave");
+
+    expect(testRouter.replace).toHaveBeenCalledExactlyOnceWith("/settings", {
+      scroll: true,
+    });
+    expect(testRouter.push).not.toHaveBeenCalled();
+    setBackEntry(false);
+  });
+
+  it("gives focus back to the link if the question closes under it", () => {
+    const { rerender } = render(<Screen recorder />);
+    fireEvent.click(link());
+
+    rerender(<Screen />);
+
+    expect(link()).toHaveFocus();
+  });
+
+  it("leaves focus alone if the question closes while elsewhere", () => {
+    const { rerender } = render(<Screen recorder />);
+    fireEvent.click(link());
+    link("Swap").focus();
+
+    rerender(<Screen />);
+
+    expect(link("Swap")).toHaveFocus();
   });
 
   it("guards the back link", () => {
