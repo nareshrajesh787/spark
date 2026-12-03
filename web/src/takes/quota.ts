@@ -172,16 +172,19 @@ export async function cancelReservation(
 }
 
 /**
- * Marks an upload stored, at its file's real size, as part of the transaction
- * that makes it a take. `expired`: it has no grant that still holds, so its file
- * may be deleted at any moment, or was never counted. `too-large`: the file is
+ * Marks an upload stored, as part of the transaction that makes it a take.
+ * `expired`: it has no grant that still holds, so its file may be deleted at any
+ * moment, or was never counted. `too-large`: the file, of `size` bytes, is
  * bigger than the space set aside for it.
+ *
+ * That space stays counted in full, however small the file: its token may allow
+ * all of it, and the file may have been replaced since it was measured.
  */
 export async function storeUpload(
   tx: Db,
   userId: string,
   pathname: string,
-  bytes: number,
+  size: number,
 ): Promise<"stored" | "expired" | "too-large"> {
   await lockUploads(tx);
   const own = and(
@@ -193,8 +196,8 @@ export async function storeUpload(
     .from(uploadGrants)
     .where(own);
   if (!grant || grant.state === "released") return "expired";
-  if (bytes > grant.bytes) return "too-large";
-  await tx.update(uploadGrants).set({ bytes, state: "stored" }).where(own);
+  if (size > grant.bytes) return "too-large";
+  await tx.update(uploadGrants).set({ state: "stored" }).where(own);
   return "stored";
 }
 

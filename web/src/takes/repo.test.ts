@@ -456,14 +456,47 @@ describe("take repository", () => {
       createTake(db, "user-a", takeInput("user-a", overrides));
     const expire = () => db.update(uploadGrants).set({ state: "released" });
 
-    it("createTake marks the grant stored, at the file's real size", async () => {
+    it("createTake marks the grant stored, keeping the size set aside", async () => {
       await reserve();
 
       await save();
 
       expect(await grants()).toMatchObject([
-        { pathname: path, userId: "user-a", bytes: 10, state: "stored" },
+        { pathname: path, userId: "user-a", bytes: 5000, state: "stored" },
       ]);
+    });
+
+    it("counts the size a token allows, however small the file saved", async () => {
+      const size = 100 * 1024 * 1024;
+      await reserveUpload(db, "user-a", path, size);
+      store.put(path, "audio/webm", new Uint8Array(1));
+      await save();
+
+      await deleteTake(db, "user-a", TAKE_ID);
+
+      expect(await grants()).toMatchObject([{ bytes: size, state: "pending" }]);
+      const next = takePathname("user-a", OTHER_TAKE_ID, "audio/webm");
+      expect(await reserveUpload(db, "user-a", next, size)).toMatchObject({
+        ok: false,
+        reason: "user-storage",
+      });
+    });
+
+    it("never counts less than is held when the file changes under a save", async () => {
+      await reserve();
+      vi.mocked(head).mockImplementationOnce(async () => {
+        const small = await store.head(path);
+        await discardUnsavedUpload(db, "user-a", TAKE_ID, "audio/webm");
+        store.put(path, "audio/webm", new Uint8Array(5000));
+        return small as never;
+      });
+
+      await save();
+
+      const [grant] = await grants();
+      expect(grant!.bytes).toBeGreaterThanOrEqual(
+        store.blobs.get(path)!.bytes.length,
+      );
     });
 
     it("createTake refuses an upload with no grant, as expired", async () => {
@@ -551,9 +584,9 @@ describe("take repository", () => {
 
       await deleteTake(db, "user-a", TAKE_ID);
 
-      expect(await grants()).toMatchObject([{ bytes: 10, state: "pending" }]);
+      expect(await grants()).toMatchObject([{ bytes: 5000, state: "pending" }]);
       // The same token uploads again, and is held to what is still counted.
-      store.put(path, "audio/webm", new Uint8Array(11));
+      store.put(path, "audio/webm", new Uint8Array(5001));
       await expect(save()).rejects.toThrow(UnusableUploadError);
       // Or never saves: reclaiming deletes the name again before freeing it.
       store.put(path);
