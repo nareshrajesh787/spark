@@ -1,22 +1,48 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Not 3000: another local app there would be silently reused as the server under test.
+// Not 3000: another local app is often there.
 const port = process.env.E2E_PORT ?? "3100";
-const baseURL = `http://localhost:${port}`;
+// A deployment to test instead of the local harness. Never point it at
+// production: the tests create and delete accounts.
+const remote = process.env.E2E_BASE_URL;
+const baseURL = remote ?? `http://localhost:${port}`;
 
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
+  // One at a time against a deployment, for its rate limits and quotas.
+  workers: remote ? 1 : undefined,
+  // The development server compiles each page when it is first asked for.
+  timeout: 90_000,
+  expect: { timeout: 15_000 },
   reporter: "list",
-  use: { baseURL },
+  use: { baseURL, permissions: ["microphone"] },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "chromium",
+      use: {
+        ...devices["Desktop Chrome"],
+        // Chromium records its fake device; WebKit has its own mock one.
+        launchOptions: {
+          args: [
+            "--use-fake-ui-for-media-stream",
+            "--use-fake-device-for-media-stream",
+          ],
+        },
+      },
+    },
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
+    { name: "mobile-safari", use: { ...devices["iPhone 13"] } },
   ],
-  webServer: {
-    command: "pnpm dev",
-    url: baseURL,
-    env: { PORT: port },
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: remote
+    ? undefined
+    : {
+        // No cloud services and no `.env.local`: see `e2e/harness/start.mjs`.
+        command: "node e2e/harness/start.mjs",
+        url: baseURL,
+        env: { PORT: port },
+        // Another server on the port might hold real credentials.
+        reuseExistingServer: false,
+        timeout: 120_000,
+      },
 });

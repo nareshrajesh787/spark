@@ -6,3 +6,4 @@ playwright-report/
 test-results/
 coverage/
 src/app/.well-known/
+.e2e-app/

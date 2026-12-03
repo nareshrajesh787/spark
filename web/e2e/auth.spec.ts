@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-// None of these reach the database, so they run without any credentials.
+// Signed-out pages and refusals.
 
 const TALK = "/talks/99999999-9999-4999-8999-999999999999";
 
-for (const path of ["/talks", "/talks/new", TALK, "/settings"]) {
+// "/talks" itself is in `foundations.spec.ts`.
+for (const path of ["/talks/new", TALK, "/settings"]) {
   test(`signed-out visit to ${path} redirects to sign-in`, async ({ page }) => {
     await page.goto(path);
     await expect(page).toHaveURL(/\/sign-in$/);
