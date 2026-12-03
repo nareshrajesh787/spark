@@ -24,15 +24,11 @@ export of commit `99ad9b8` with `vercel deploy --target=preview`.
 
 ### Connecting GitHub
 
-Not done. `main` on GitHub holds only documents and has no `vercel.json`, so
-nothing there stops a push to `main` from deploying to production. First get
-this `vercel.json`, with `git.deploymentEnabled: {"main": false}`
-([docs](https://vercel.com/docs/project-configuration/git-configuration)), onto
-`main`, for example by merging pull request #2. Then run
-`npx vercel@latest git connect https://github.com/nareshrajesh787/spark.git`
-and check with `vercel ls spark` that no production deployment appeared. The
-command may ask for the Vercel GitHub app to be installed in a browser; that is
-untested, as is whether the `main` setting holds.
+Not done yet. Decided 2026-12-03: pushes to `main` deploy to production
+automatically; unfinished work stays on branches. After pull request #2 is merged,
+run `npx vercel@latest git connect https://github.com/nareshrajesh787/spark.git`
+and check the production deployment with `vercel ls spark`. The command may ask
+for the Vercel GitHub app to be installed in a browser; that is untested.
 
 The repository is public. Keep Vercel's Git Fork Protection on: previews hold
 the real database and blob credentials.

@@ -4,6 +4,9 @@ Open items carried out of Plan 1 (Foundations). Later plans should pick these up
 
 ## Required before a production launch
 
+Production auto-deploys from `main` (decided 2026-12-03), so these are now urgent:
+the site is publicly reachable from the first merge.
+
 - Measure recording length on the server and reject over-limit audio before any paid model call (Plan 2).
 - Per-user daily limits on upload tokens and stored bytes, plus the global spend cap (Plan 2).
 - Stop exposing the acoustic service publicly: use the service binding or signed requests (Plan 2).
@@ -13,7 +16,7 @@ Open items carried out of Plan 1 (Foundations). Later plans should pick these up
 
 ## After merging to main
 
-- Run `vercel git connect` only once `vercel.json` (`git.deploymentEnabled.main = false`) is on `main`, then confirm with `vercel ls spark` that no production deployment appeared.
+- Run `vercel git connect`, then check the production deployment with `vercel ls spark`.
 
 ## Reliability and data
 
