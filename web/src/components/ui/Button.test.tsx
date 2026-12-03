@@ -52,4 +52,33 @@ describe("Button", () => {
     expect(two).toHaveAttribute("type", "submit");
     expect(two).toHaveClass("w-full", "bg-danger");
   });
+
+  it.each([
+    ["primary", "font-bold"],
+    ["secondary", "font-semibold"],
+    ["ghost", "font-semibold"],
+    ["danger", "font-semibold"],
+  ] as const)("gives %s exactly one font weight: %s", (variant, weight) => {
+    render(<Button variant={variant}>Record</Button>);
+    const weights = [...screen.getByRole("button").classList].filter((name) =>
+      /^font-(thin|extralight|light|normal|medium|semibold|bold|extrabold|black)$/.test(
+        name,
+      ),
+    );
+    expect(weights).toEqual([weight]);
+  });
+
+  it("takes the secondary fill from the nearest surface, not any ancestor", () => {
+    render(<Button variant="secondary">Edit</Button>);
+    const button = screen.getByRole("button");
+    expect(button).toHaveClass("bg-secondary", "text-onsecondary");
+    expect(button.className).not.toContain("in-data-");
+  });
+
+  it("tints a ghost button on hover", () => {
+    render(<Button variant="ghost">Leave</Button>);
+    expect(screen.getByRole("button")).toHaveClass(
+      "enabled:hover:bg-current/15",
+    );
+  });
 });

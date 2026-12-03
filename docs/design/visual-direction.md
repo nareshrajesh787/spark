@@ -49,6 +49,7 @@ Roles added during implementation (both pass the contrast checks in `web/src/sty
 | control | #5B6FA8 | #6E82BC | #5A7A62 | #6A8F73 | Input and control borders (3:1) |
 | danger | #9E1B32 | #FFA6B4 | #9E1B32 | #FFA6B4 | Errors and destructive actions |
 | ondanger | #FFFFFF | #0C1530 | #FFFFFF | #101C14 | Text on danger |
+| placeholder | #3F5285 | #A2B3DA | #3F5C48 | #A5BDAA | Field placeholders (same as muted, never overridden on blocks) |
 
 Usage rules:
 

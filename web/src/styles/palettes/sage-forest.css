@@ -9,6 +9,7 @@
   --surf: light-dark(#f4f8ee, #1a2a1e);
   --ink: light-dark(#14301f, #e6efdc);
   --muted: light-dark(#3f5c48, #a5bdaa);
+  --placeholder: light-dark(#3f5c48, #a5bdaa); /* never overridden */
   --coral: light-dark(#f0805a, #ff9b78);
   --oncoral: light-dark(#14301f, #101c14);
   --block: light-dark(#14301f, #244732);

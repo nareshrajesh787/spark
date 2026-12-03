@@ -55,6 +55,11 @@
     font-weight: 400;
   }
 
+  /* Fields keep a surface background, even on a colour block. */
+  .field-control::placeholder {
+    color: var(--placeholder);
+  }
+
   .field-control[aria-invalid="true"] {
     border-color: var(--danger);
   }

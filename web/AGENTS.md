@@ -15,3 +15,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Design tokens
+
+Tailwind's default colour, radius and easing scales are removed. Classes such as `text-red-600`, `bg-white`, `rounded-2xl` or `ease-in-out` produce no style; use the tokens in `src/styles/tokens.css` (for example `text-danger`, `bg-surf`, `rounded-lg`, `ease-out`). Hex values belong only in `src/styles/palettes/`.
+

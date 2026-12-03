@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const read = (file: string) =>
@@ -12,6 +13,7 @@ const ROLES = [
   "surf",
   "ink",
   "muted",
+  "placeholder",
   "coral",
   "oncoral",
   "block",
@@ -59,6 +61,7 @@ const TEXT_PAIRS = [
   ["ink", "surf"],
   ["muted", "bg"],
   ["muted", "surf"],
+  ["placeholder", "surf"], // field backgrounds, on any surface
   ["oncoral", "coral"],
   ["onblock", "block"],
   ["danger", "bg"],
@@ -104,9 +107,51 @@ describe("tokens.css", () => {
     );
   });
 
-  it("is the only route to colour: no hex values outside the palettes", () => {
-    for (const file of ["./tokens.css", "../app/globals.css"]) {
-      expect(read(file)).not.toMatch(/#[0-9a-f]{3,8}\b/i);
-    }
+  const rules = (selector: string) => {
+    const css = read("./tokens.css");
+    const start = css.indexOf(`\n${selector} {`);
+    expect(start).toBeGreaterThanOrEqual(0);
+    return css.slice(start, css.indexOf("}", start));
+  };
+
+  it("sets the secondary button colours per surface", () => {
+    const surface = rules(':root,\n[data-theme],\n[data-surface="surface"]');
+    expect(surface).toContain("--secondary: var(--block)");
+    expect(surface).toContain("--onsecondary: var(--onblock)");
+    const block = rules('[data-surface="block"]');
+    expect(block).toContain("--secondary: var(--surf)");
+    expect(block).toContain("--onsecondary: var(--ink)");
+  });
+
+  it("keeps field placeholders clear of the colour-block overrides", () => {
+    expect(rules('[data-surface="block"]')).not.toContain("--placeholder");
+    expect(read("../app/globals.css")).toMatch(
+      /\.field-control::placeholder\s*\{\s*color: var\(--placeholder\);/,
+    );
+  });
+});
+
+describe("source files", () => {
+  const src = fileURLToPath(new URL("../", import.meta.url));
+  const files = readdirSync(src, { recursive: true, encoding: "utf8" }).filter(
+    (file) => /\.(css|tsx)$/.test(file) && !file.startsWith("styles/palettes/"),
+  );
+
+  it("are all scanned", () => {
+    expect(files).toEqual(
+      expect.arrayContaining([
+        "app/globals.css",
+        "app/layout.tsx",
+        "components/ui/Button.tsx",
+        "styles/tokens.css",
+      ]),
+    );
+  });
+
+  it("take colour only from tokens: no hex values outside the palettes", () => {
+    const offenders = files.filter((file) =>
+      /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b/i.test(read(`../${file}`)),
+    );
+    expect(offenders).toEqual([]);
   });
 });

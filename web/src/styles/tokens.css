@@ -14,8 +14,22 @@
   color-scheme: dark;
 }
 
-/* On colour blocks the ink-coloured focus ring and muted text would vanish. */
+/* Secondary buttons are block-coloured, set by the nearest surface. */
+:root,
+[data-theme],
+[data-surface="surface"] {
+  --secondary: var(--block);
+  --onsecondary: var(--onblock);
+}
+
+/*
+ * On colour blocks the ink-coloured focus ring and muted text would vanish, and
+ * a block-coloured button would too, so it inverts. Keep this after the rule
+ * above: the two have equal specificity.
+ */
 [data-surface="block"] {
+  --secondary: var(--surf);
+  --onsecondary: var(--ink);
   --focus: var(--coral);
   --muted: var(--onblock);
 }
@@ -44,6 +58,8 @@
   --color-surf: var(--surf);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
+  --color-secondary: var(--secondary);
+  --color-onsecondary: var(--onsecondary);
   --color-coral: var(--coral);
   --color-oncoral: var(--oncoral);
   --color-block: var(--block);
