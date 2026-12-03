@@ -1,13 +1,14 @@
 // @vitest-environment node
-import { head } from "@vercel/blob";
+import { del, head } from "@vercel/blob";
 import { sql } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { captureConsole } from "@/auth/console-testing";
 import { cookieFrom, post, signUpBody, testAuth } from "@/auth/testing";
 import type { Db } from "@/db/client";
 import { takes, user } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
-import { saveTake } from "./actions";
+import { removeTake, saveTake } from "./actions";
 import { fakeBlobStore, TAKE_ID, takeInput } from "./testing";
 
 const request = vi.hoisted(() => ({
@@ -28,6 +29,7 @@ vi.mock("@/auth/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/auth/auth")>()),
   getAuth: () => request.auth,
 }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/db/client", () => ({ getDb: () => request.db }));
 vi.mock("@vercel/blob", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@vercel/blob")>()),
@@ -108,5 +110,81 @@ describe("saveTake", () => {
     expect(error).not.toHaveProperty("cause");
     expect(output()).toContain("42P01");
     expect(output()).not.toContain(input.blobPathname);
+  });
+});
+
+describe("removeTake", () => {
+  let db: Db;
+  let userId: string;
+
+  async function takeFor(owner: string) {
+    const [take] = await db
+      .insert(takes)
+      .values({
+        userId: owner,
+        kind: "practice",
+        blobPathname: `users/${owner}/takes/x.webm`,
+        mimeType: "audio/webm",
+        durationMs: 1000,
+      })
+      .returning();
+    return take!.id;
+  }
+
+  beforeEach(async () => {
+    db = await createTestDb();
+    const auth = testAuth(db);
+    Object.assign(request, { auth, db });
+    const response = await auth.handler(post("/sign-up/email", signUpBody()));
+    request.cookie = cookieFrom(response.headers);
+    [{ id: userId }] = await db.select().from(user);
+    await db
+      .insert(user)
+      .values({ id: "other", name: "other", email: "other@example.test" });
+    vi.mocked(del).mockReset();
+    vi.mocked(revalidatePath).mockReset();
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("deletes the user's take and its audio", async () => {
+    expect(await removeTake(await takeFor(userId))).toEqual({});
+
+    expect(await db.select().from(takes)).toEqual([]);
+    expect(del).toHaveBeenCalledOnce();
+    expect(revalidatePath).toHaveBeenCalledWith("/talks/[id]", "page");
+  });
+
+  it("leaves another user's take alone", async () => {
+    await removeTake(await takeFor("other"));
+
+    expect(await db.select().from(takes)).toHaveLength(1);
+    expect(del).not.toHaveBeenCalled();
+  });
+
+  it("refuses a visitor who is signed out", async () => {
+    const takeId = await takeFor(userId);
+    request.cookie = "";
+
+    await expect(removeTake(takeId)).rejects.toThrow("redirect:/sign-in");
+    expect(await db.select().from(takes)).toHaveLength(1);
+  });
+
+  it("ignores anything that isn't a take id", async () => {
+    await takeFor(userId);
+
+    expect(await removeTake({} as never)).toEqual({});
+    expect(await db.select().from(takes)).toHaveLength(1);
+  });
+
+  it("keeps the take and says so when the store fails", async () => {
+    const takeId = await takeFor(userId);
+    vi.mocked(del).mockRejectedValue(new Error("down"));
+    captureConsole();
+
+    expect(await removeTake(takeId)).toEqual({
+      error: "We couldn’t delete that take. Try again.",
+    });
+    expect(await db.select().from(takes)).toHaveLength(1);
   });
 });

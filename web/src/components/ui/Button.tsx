@@ -16,6 +16,21 @@ const SIZES = {
   lg: "min-h-control-lg rounded-lg px-6 text-lg",
 };
 
+type Look = {
+  variant?: keyof typeof VARIANTS;
+  size?: keyof typeof SIZES;
+};
+
+/** The look of a button, for links that should read as one. */
+export function buttonClasses({ variant = "primary", size = "md" }: Look = {}) {
+  return cx(
+    "inline-flex items-center justify-center gap-2.5 border-2 py-2 text-center ease-out",
+    "cursor-pointer transition-[filter,translate,background-color]",
+    VARIANTS[variant],
+    SIZES[size],
+  );
+}
+
 export type ButtonProps = ComponentProps<"button"> & {
   variant?: keyof typeof VARIANTS;
   size?: keyof typeof SIZES;
@@ -40,13 +55,12 @@ export function Button({
       data-variant={variant}
       data-size={size}
       className={cx(
-        "inline-flex items-center justify-center gap-2.5 border-2 py-2 ease-out",
-        "cursor-pointer transition-[filter,translate,background-color] enabled:hover:brightness-95 enabled:active:translate-y-px",
+        buttonClasses({ variant, size }),
+        "enabled:hover:brightness-95 enabled:active:translate-y-px",
         loading
           ? "disabled:cursor-wait"
           : "disabled:cursor-not-allowed disabled:opacity-55",
-        VARIANTS[variant],
-        SIZES[size],
+        "aria-disabled:cursor-not-allowed aria-disabled:opacity-55",
         className,
       )}
     >

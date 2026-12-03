@@ -1,0 +1,43 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { requireUser } from "@/auth/session";
+import { getDb } from "@/db/client";
+import { listTakes } from "@/takes/repo";
+import { getTalk } from "@/talks/repo";
+import { TalkScreen } from "./TalkScreen";
+
+export const metadata: Metadata = { title: "Your talk · Spark" };
+
+export default async function TalkPage({ params }: PageProps<"/talks/[id]">) {
+  const user = await requireUser();
+  const db = getDb();
+  // Null for anyone else's talk, so it can't be told apart from none.
+  const talk = await getTalk(db, user.id, (await params).id);
+  if (!talk) notFound();
+  const takes = await listTakes(db, user.id, talk.id);
+
+  // Chosen field by field: rows hold storage paths, which stay on the server.
+  return (
+    <TalkScreen
+      userId={user.id}
+      talk={{
+        id: talk.id,
+        title: talk.title,
+        type: talk.type,
+        description: talk.description,
+        audience: talk.audience,
+        script: talk.script,
+        goals: talk.goals,
+        timeLimitMinSec: talk.timeLimitMinSec,
+        timeLimitMaxSec: talk.timeLimitMaxSec,
+        talkDate: talk.talkDate,
+        hasQa: talk.hasQa,
+      }}
+      takes={takes.map((take) => ({
+        id: take.id,
+        durationMs: take.durationMs,
+        createdAt: take.createdAt.toISOString(),
+      }))}
+    />
+  );
+}

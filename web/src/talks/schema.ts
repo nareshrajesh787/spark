@@ -21,6 +21,8 @@ const HAS_QA_BY_TYPE: Record<TalkType, boolean> = {
   custom: false,
 };
 
+export const defaultHasQa = (type: TalkType) => HAS_QA_BY_TYPE[type];
+
 /** A string Postgres can store: bounded, and free of NUL characters. */
 const text = (max: number) =>
   z
@@ -64,7 +66,7 @@ export const talkInputSchema = z
   )
   .transform((talk) => ({
     ...talk,
-    hasQa: talk.hasQa ?? HAS_QA_BY_TYPE[talk.type],
+    hasQa: talk.hasQa ?? defaultHasQa(talk.type),
   }));
 
 export type TalkInput = z.output<typeof talkInputSchema>;

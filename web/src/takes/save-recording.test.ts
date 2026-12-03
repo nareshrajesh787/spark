@@ -1,0 +1,154 @@
+import { upload } from "@vercel/blob/client";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { saveTake } from "./actions";
+import { MAX_TAKE_BYTES } from "./limits";
+import { pendingTake, saveRecording, tooLargeMessage } from "./save-recording";
+
+vi.mock("@vercel/blob/client", () => ({ upload: vi.fn() }));
+vi.mock("./actions", () => ({ saveTake: vi.fn() }));
+
+const file = {
+  blob: new Blob(["sound"], { type: "audio/mp4" }),
+  mimeType: "audio/mp4",
+  durationMs: 4000,
+};
+const target = { userId: "u1", talkId: "talk-1" };
+const sized = (size: number) => ({ size }) as Blob;
+const savedInputs = () =>
+  vi.mocked(saveTake).mock.calls.map(([input]) => input);
+
+describe("saveRecording", () => {
+  beforeEach(() => {
+    vi.mocked(upload)
+      .mockReset()
+      .mockResolvedValue({} as never);
+    vi.mocked(saveTake)
+      .mockReset()
+      .mockResolvedValue({ ok: true, takeId: "x" });
+  });
+
+  it("uploads to the user's folder with the recording's type, then saves", async () => {
+    const take = pendingTake(file);
+
+    expect(await saveRecording(take, target)).toEqual({ ok: true });
+
+    const pathname = `users/u1/takes/${take.takeId}.mp4`;
+    expect(upload).toHaveBeenCalledWith(
+      pathname,
+      file.blob,
+      expect.objectContaining({
+        access: "private",
+        contentType: "audio/mp4",
+        handleUploadUrl: "/api/takes/upload",
+      }),
+    );
+    expect(savedInputs()).toEqual([
+      {
+        takeId: take.takeId,
+        talkId: "talk-1",
+        kind: "talk",
+        blobPathname: pathname,
+        mimeType: "audio/mp4",
+        durationMs: 4000,
+      },
+    ]);
+  });
+
+  it("refuses an oversize recording without uploading it", async () => {
+    const take = pendingTake({ ...file, blob: sized(MAX_TAKE_BYTES + 1) });
+
+    const outcome = await saveRecording(take, target);
+
+    expect(outcome).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/limit is 100 MB/),
+    });
+    expect(upload).not.toHaveBeenCalled();
+    expect(tooLargeMessage(sized(MAX_TAKE_BYTES))).toBeNull();
+  });
+
+  it("retries only the save when the upload succeeded", async () => {
+    vi.mocked(saveTake).mockRejectedValueOnce(new Error("down"));
+    const first = await saveRecording(pendingTake(file), target);
+    if (first.ok) throw new Error("expected a failure");
+    expect(first.error).toMatch(/uploaded.*try again/i);
+    expect(first.next.blob).toBe(file.blob);
+
+    expect(await saveRecording(first.next, target)).toEqual({ ok: true });
+    expect(upload).toHaveBeenCalledOnce();
+    expect(savedInputs()[1]).toEqual(savedInputs()[0]);
+  });
+
+  it("uploads again under a new id after the server refuses the take", async () => {
+    vi.mocked(saveTake).mockResolvedValueOnce({
+      ok: false,
+      error: "That recording couldn't be saved.",
+    });
+    const take = pendingTake(file);
+    const first = await saveRecording(take, target);
+    if (first.ok) throw new Error("expected a failure");
+    expect(first.error).toContain("That recording couldn't be saved.");
+    expect(first.next.takeId).not.toBe(take.takeId);
+
+    expect(await saveRecording(first.next, target)).toEqual({ ok: true });
+    expect(upload).toHaveBeenCalledTimes(2);
+  });
+
+  describe("after an upload that failed", () => {
+    const failed = async () => {
+      vi.mocked(upload).mockRejectedValueOnce(new Error("offline"));
+      const take = pendingTake(file);
+      const outcome = await saveRecording(take, target);
+      if (outcome.ok) throw new Error("expected a failure");
+      expect(outcome.error).toMatch(/upload didn’t finish/i);
+      expect(saveTake).not.toHaveBeenCalled();
+      return { take, next: outcome.next };
+    };
+
+    it("first checks whether it arrived after all", async () => {
+      const { take, next } = await failed();
+
+      expect(await saveRecording(next, target)).toEqual({ ok: true });
+      expect(upload).toHaveBeenCalledOnce();
+      expect(savedInputs()[0]!.takeId).toBe(take.takeId);
+    });
+
+    it("uploads again under a new id when it didn't", async () => {
+      const { take, next } = await failed();
+      vi.mocked(saveTake).mockResolvedValueOnce({
+        ok: false,
+        error: "The upload didn't arrive. Please try again.",
+      });
+
+      expect(await saveRecording(next, target)).toEqual({ ok: true });
+      expect(upload).toHaveBeenCalledTimes(2);
+      expect(savedInputs()[1]!.takeId).not.toBe(take.takeId);
+    });
+
+    it("stays unsure while the server can't be reached", async () => {
+      const { next } = await failed();
+      vi.mocked(saveTake).mockRejectedValueOnce(new Error("offline"));
+
+      const outcome = await saveRecording(next, target);
+
+      expect(outcome).toMatchObject({ ok: false, next });
+      expect(upload).toHaveBeenCalledOnce();
+    });
+  });
+
+  it("doesn't save a take whose upload was abandoned", async () => {
+    const controller = new AbortController();
+    vi.mocked(upload).mockImplementation(async () => {
+      controller.abort();
+      return {} as never;
+    });
+
+    const outcome = await saveRecording(pendingTake(file), {
+      ...target,
+      signal: controller.signal,
+    });
+
+    expect(outcome.ok).toBe(false);
+    expect(saveTake).not.toHaveBeenCalled();
+  });
+});

@@ -508,3 +508,85 @@ describe("RecordPanel replacing a file", () => {
     expect(onClear).not.toHaveBeenCalled();
   });
 });
+
+describe("RecordPanel time cues", () => {
+  const record = async (ms: number) => {
+    await click(/start recording/i);
+    await advance(ms);
+  };
+  const withTarget = (targetMs?: number) =>
+    render(
+      <RecordPanel
+        maxDurationMs={TALK_MAX_MS}
+        targetMs={targetMs}
+        onComplete={() => {}}
+      />,
+    );
+
+  it("counts down to the talk's own limit, then says it has passed", async () => {
+    withTarget(120_000);
+    expect(
+      screen.getByText("Each block is a minute. Wrap up by 2:00."),
+    ).toBeInTheDocument();
+    await record(121_000);
+
+    expect(
+      screen.getByText("You’re past 2:00. Bring it to a close."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/past your 2:00/i);
+  });
+
+  it.each([undefined, 30 * 60_000])(
+    "names the recorder's cap when the limit is %s",
+    (targetMs) => {
+      withTarget(targetMs);
+
+      expect(
+        screen.getByText("Each block is a minute. Recording stops at 20:00."),
+      ).toBeInTheDocument();
+    },
+  );
+});
+
+describe("RecordPanel with its screen", () => {
+  const props = { maxDurationMs: TALK_MAX_MS, onComplete: vi.fn() };
+  const finishTake = async () => {
+    await click(/start recording/i);
+    await advance(1_000);
+    await click(/stop recording/i);
+  };
+
+  it("reports when recording starts and stops", async () => {
+    const onRecordingChange = vi.fn();
+    render(<RecordPanel {...props} onRecordingChange={onRecordingChange} />);
+    await click(/start recording/i);
+    expect(onRecordingChange).toHaveBeenLastCalledWith(true);
+    await click(/stop recording/i);
+    expect(onRecordingChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("neither records nor takes files while locked", async () => {
+    render(<RecordPanel {...props} locked />);
+    await click(/start recording/i);
+
+    expect(fake.getUserMedia).not.toHaveBeenCalled();
+    expectBlocked(fileInput());
+  });
+
+  it("confirms before recording over a file that would be lost", async () => {
+    const onClear = vi.fn();
+    render(
+      <RecordPanel {...props} onClear={onClear} replaceWarning="Discard it?" />,
+    );
+    await finishTake();
+    await click(/record again/i);
+
+    expect(screen.getByRole("group", { name: "Discard it?" })).toBeVisible();
+    expect(onClear).not.toHaveBeenCalled();
+    expect(fake.getUserMedia).toHaveBeenCalledTimes(1);
+
+    await click(/discard and record/i);
+    expect(onClear).toHaveBeenCalledTimes(1);
+    expect(fake.getUserMedia).toHaveBeenCalledTimes(2);
+  });
+});

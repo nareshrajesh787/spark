@@ -4,15 +4,21 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
   type ChangeEvent,
   type KeyboardEvent,
   type MouseEvent,
+  type ReactNode,
 } from "react";
+import { Button } from "@/components/ui/Button";
+import { cx } from "@/components/ui/cx";
+import { Bloom } from "./Bloom";
 import { uploadMimeType } from "./mime";
 import { readDurationMs } from "./read-duration";
+import { TimeBlocks } from "./TimeBlocks";
 import { useRecorder, type RecorderState } from "./use-recorder";
 
 const LAST_MINUTE_MS = 60_000;
@@ -65,20 +71,35 @@ function clock(ms: number, round: (n: number) => number = Math.floor) {
 
 export function RecordPanel({
   maxDurationMs,
+  targetMs,
   onComplete,
   onClear,
+  onRecordingChange,
+  locked = false,
+  replaceWarning = null,
+  actions,
 }: {
   maxDurationMs: number;
+  /** How long the speaker means to talk, if that's shorter than the cap. */
+  targetMs?: number;
   onComplete: (file: RecordedFile) => void;
   /**
    * The file last given to `onComplete` was discarded without a replacement,
    * because a new recording started.
    */
   onClear?: () => void;
+  onRecordingChange?: (recording: boolean) => void;
+  /** Keeps the current file: nothing can be recorded or chosen meanwhile. */
+  locked?: boolean;
+  /** If set, asked before a new recording replaces the current file. */
+  replaceWarning?: string | null;
+  /** What can be done with the finished file; shown above the record button. */
+  actions?: ReactNode;
 }) {
   const recorder = useRecorder({ maxDurationMs });
   const { state, elapsedMs, level, blob, mimeType, interrupted } = recorder;
   const [upload, setUpload] = useState<Upload>(NO_UPLOAD);
+  const [confirming, setConfirming] = useState(false);
   const reading = useRef<AbortController | null>(null);
   const delivered = useRef<Blob | null>(null);
   /** Whether the parent holds a file from this panel. */
@@ -86,6 +107,15 @@ export function RecordPanel({
   const stoppedByUser = useRef(false);
   const ignoreClicksUntil = useRef(0);
   const button = useRef<HTMLButtonElement>(null);
+  const questionId = useId();
+
+  const reportRecording = useEffectEvent((recording: boolean) =>
+    onRecordingChange?.(recording),
+  );
+  // Before paint, so the page is guarded as soon as it shows as recording.
+  useLayoutEffect(() => {
+    reportRecording(state === "recording");
+  }, [state]);
 
   useEffect(() => () => reading.current?.abort(), []);
 
@@ -121,7 +151,14 @@ export function RecordPanel({
       stoppedByUser.current = true;
       return recorder.stop();
     }
-    if (busy || performance.now() < ignoreClicksUntil.current) return;
+    if (locked || busy || performance.now() < ignoreClicksUntil.current) return;
+    if (handedOver.current && replaceWarning) return setConfirming(true);
+    record();
+  }
+
+  /** Starts a new recording, discarding any file handed over before. */
+  function record() {
+    setConfirming(false);
     if (handedOver.current) {
       handedOver.current = false;
       onClear?.();
@@ -145,7 +182,7 @@ export function RecordPanel({
 
   // The file input is marked unavailable rather than `disabled`, which would
   // drop keyboard focus.
-  const fileBlocked = state === "recording" || upload.reading;
+  const fileBlocked = locked || state === "recording" || upload.reading;
 
   async function onChoose(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -153,6 +190,7 @@ export function RecordPanel({
     // Lets the same file be chosen again.
     input.value = "";
     if (!file || fileBlocked) return;
+    setConfirming(false);
     // Otherwise recording could begin while the file is being read.
     if (state === "requesting") recorder.reset();
 
@@ -201,6 +239,15 @@ export function RecordPanel({
   const recording = state === "recording";
   const remainingMs = maxDurationMs - elapsedMs;
   const lastMinute = recording && remainingMs <= LAST_MINUTE_MS;
+  const target =
+    targetMs !== undefined && targetMs < maxDurationMs ? targetMs : null;
+  const pastTarget = target !== null && elapsedMs > target;
+  const cue =
+    target === null
+      ? `Each block is a minute. Recording stops at ${clock(maxDurationMs)}.`
+      : recording && pastTarget
+        ? `You’re past ${clock(target)}. Bring it to a close.`
+        : `Each block is a minute. Wrap up by ${clock(target)}.`;
   const problem = upload.error
     ? upload.error
     : state === "denied"
@@ -219,7 +266,9 @@ export function RecordPanel({
   } else if (state === "requesting") {
     status = "Allow microphone access when your browser asks.";
   } else if (lastMinute) status = "Recording. Under a minute left.";
-  else if (recording) status = "Recording.";
+  else if (recording && pastTarget) {
+    status = `Recording. You’re past your ${clock(target!)} limit.`;
+  } else if (recording) status = "Recording.";
   else if (state === "stopped" && blob) {
     const ending =
       elapsedMs >= maxDurationMs
@@ -228,39 +277,135 @@ export function RecordPanel({
     status = `${ending} Length ${clock(elapsedMs)}.`;
   }
 
+  /** A friendly line under the bloom; the status line says what matters. */
+  const say = recording
+    ? "I’m with you. Keep going."
+    : state === "idle" && !upload.file && !upload.reading
+      ? "Ready when you are."
+      : null;
+  /** Once there's a file, saving it is the main thing; recording isn't. */
+  const secondary = Boolean(actions) && !recording;
+
   return (
-    <section aria-label="Record or upload">
-      <p role="timer">
-        {clock(elapsedMs)} of {clock(maxDurationMs)}
-      </p>
+    <section
+      aria-label="Record or upload"
+      className="flex w-full flex-1 flex-col items-center gap-3 text-center"
+    >
+      <div className="relative aspect-square w-full max-w-80">
+        <Bloom level={recording ? level : 0} />
+        <p
+          role="timer"
+          className="absolute inset-0 flex flex-col items-center justify-center text-onblock tabular-nums"
+        >
+          <span className="font-display text-3xl font-extrabold">
+            {clock(elapsedMs)}
+          </span>{" "}
+          <span className="text-xs">of {clock(maxDurationMs)}</span>
+        </p>
+      </div>
       {recording && (
-        <meter aria-label="Microphone level" min={0} max={1} value={level} />
+        <meter
+          aria-label="Microphone level"
+          min={0}
+          max={1}
+          value={level}
+          // The bloom shows this.
+          className="sr-only"
+        />
       )}
-      {lastMinute && <p>{clock(remainingMs, Math.ceil)} remaining</p>}
-      <button
-        ref={button}
-        type="button"
-        onClick={onClick}
-        onKeyDown={onKeyDown}
-        // Not `disabled`, which would drop keyboard focus.
-        aria-disabled={busy}
+      {say && <p className="font-display text-xl font-semibold">{say}</p>}
+      <p
+        role="status"
+        className={cx(
+          "font-display text-xl font-semibold wrap-anywhere empty:hidden",
+          recording && "sr-only",
+        )}
       >
-        {BUTTON_LABELS[state]}
-      </button>
-      {state === "requesting" && (
-        <button ref={cancelRef} type="button" onClick={recorder.reset}>
-          Cancel
-        </button>
+        {status}
+      </p>
+      <TimeBlocks elapsedMs={elapsedMs} totalMs={target ?? maxDurationMs} />
+      <p className="text-xs text-muted">{cue}</p>
+      {lastMinute && (
+        <p className="rounded-md bg-coral px-4 py-1.5 font-bold text-oncoral tabular-nums">
+          {clock(remainingMs, Math.ceil)} remaining
+        </p>
       )}
-      <p role="status">{status}</p>
       {interrupted && (
-        <p role="alert">
+        <p role="alert" className="text-sm font-semibold text-danger">
           Microphone interrupted. Part of this recording may be silent or
           missing; what was captured is kept.
         </p>
       )}
-      {problem && <p role="alert">{problem}</p>}
-      <label>
+      {problem && (
+        <p role="alert" className="text-sm font-semibold text-danger">
+          {problem}
+        </p>
+      )}
+
+      <div className="mt-auto flex w-full flex-col gap-3 pt-3">
+        {actions}
+        {confirming && replaceWarning && !locked && (
+          <div
+            role="group"
+            aria-labelledby={questionId}
+            className="flex flex-col items-center gap-3 rounded-lg bg-surf p-4"
+          >
+            <p id={questionId} className="font-semibold">
+              {replaceWarning}
+            </p>
+            <div className="flex flex-wrap justify-center gap-3">
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => {
+                  button.current?.focus();
+                  record();
+                }}
+              >
+                Discard and record
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                autoFocus
+                onClick={() => {
+                  button.current?.focus();
+                  setConfirming(false);
+                }}
+              >
+                Keep it
+              </Button>
+            </div>
+          </div>
+        )}
+        <Button
+          ref={button}
+          type="button"
+          size="lg"
+          variant={secondary ? "ghost" : "primary"}
+          onClick={onClick}
+          onKeyDown={onKeyDown}
+          // Not `disabled`, which would drop keyboard focus.
+          aria-disabled={busy || locked}
+          className={secondary ? undefined : "min-h-17"}
+        >
+          <span
+            aria-hidden="true"
+            className={cx(
+              "size-5 shrink-0 bg-current",
+              recording ? "rounded-sm" : "rounded-full",
+            )}
+          />
+          {BUTTON_LABELS[state]}
+        </Button>
+        {state === "requesting" && (
+          <Button ref={cancelRef} variant="ghost" onClick={recorder.reset}>
+            Cancel
+          </Button>
+        )}
+      </div>
+
+      <label className="flex w-full min-w-0 flex-col items-center gap-2 pt-2 text-sm font-semibold">
         Or upload an audio file (up to {clock(maxDurationMs)})
         <input
           type="file"
@@ -270,6 +415,7 @@ export function RecordPanel({
             if (fileBlocked) event.preventDefault();
           }}
           onChange={onChoose}
+          className="file-input"
         />
       </label>
     </section>

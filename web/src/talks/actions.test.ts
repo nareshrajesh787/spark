@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { del } from "@vercel/blob";
+import { sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { captureConsole } from "@/auth/console-testing";
@@ -7,7 +8,7 @@ import { cookieFrom, post, signUpBody, testAuth } from "@/auth/testing";
 import type { Db } from "@/db/client";
 import { takes, talks, user } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
-import { removeTalk } from "./actions";
+import { createTalkAction, removeTalk } from "./actions";
 
 const request = vi.hoisted(() => ({
   cookie: "",
@@ -39,6 +40,86 @@ const form = (fields: Record<string, string>) => {
   for (const [name, value] of Object.entries(fields)) data.set(name, value);
   return data;
 };
+
+const useSignedInUser = () => {
+  const signedIn = {} as { db: Db; userId: string };
+  beforeEach(async () => {
+    const db = await createTestDb();
+    const auth = testAuth(db);
+    Object.assign(request, { auth, db });
+    const response = await auth.handler(post("/sign-up/email", signUpBody()));
+    request.cookie = cookieFrom(response.headers);
+    const [{ id }] = await db.select().from(user);
+    Object.assign(signedIn, { db, userId: id });
+    vi.mocked(del).mockReset();
+    vi.mocked(revalidatePath).mockReset();
+  });
+  afterEach(() => vi.restoreAllMocks());
+  return signedIn;
+};
+
+describe("createTalkAction", () => {
+  const signedIn = useSignedInUser();
+
+  it("saves the talk for the signed-in user and goes to its page", async () => {
+    const data = form({
+      title: "Q3 product pitch",
+      type: "pitch",
+      script: "One\r\nTwo",
+      timeMin: "4:00",
+      timeMax: "5:30",
+      talkDate: "2026-12-11",
+      hasQa: "on",
+      userId: "someone-else",
+    });
+
+    const outcome = await createTalkAction(data).catch((error: Error) => error);
+
+    const [talk] = await signedIn.db.select().from(talks);
+    expect(talk).toMatchObject({
+      userId: signedIn.userId,
+      title: "Q3 product pitch",
+      type: "pitch",
+      script: "One\nTwo",
+      timeLimitMinSec: 240,
+      timeLimitMaxSec: 330,
+      talkDate: "2026-12-11",
+      hasQa: true,
+    });
+    expect(outcome).toEqual(new Error(`redirect:/talks/${talk!.id}`));
+    expect(revalidatePath).toHaveBeenCalledWith("/talks");
+  });
+
+  it("returns what is wrong with each field", async () => {
+    const result = await createTalkAction(
+      form({ title: " ", timeMin: "5:00", timeMax: "4:00" }),
+    );
+
+    expect(Object.keys(result.errors!)).toEqual(["title", "timeMax"]);
+    expect(await signedIn.db.select().from(talks)).toEqual([]);
+  });
+
+  it("refuses a visitor who is signed out", async () => {
+    request.cookie = "";
+
+    await expect(createTalkAction(form({ title: "Mine" }))).rejects.toThrow(
+      "redirect:/sign-in",
+    );
+    expect(await signedIn.db.select().from(talks)).toEqual([]);
+  });
+
+  it("says so when saving fails, without logging the script", async () => {
+    const logged = captureConsole();
+    await signedIn.db.execute(sql`drop table talks cascade`);
+
+    const result = await createTalkAction(
+      form({ title: "Mine", script: "secret-script" }),
+    );
+
+    expect(result).toEqual({ error: "We couldn’t save your talk. Try again." });
+    expect(logged()).not.toContain("secret-script");
+  });
+});
 
 describe("removeTalk", () => {
   let db: Db;
