@@ -4,8 +4,29 @@ import { PRACTICE_MAX_MS, TALK_MAX_MS } from "@/recording/limits";
 /** Largest audio file Spark stores. Check `blob.size` before uploading. */
 export const MAX_TAKE_BYTES = 100 * 1024 * 1024;
 
+/** Whether a size, as a client reports it, is one an upload could have. */
+export const isUploadSize = (bytes: unknown): bytes is number =>
+  typeof bytes === "number" &&
+  Number.isInteger(bytes) &&
+  bytes >= 1 &&
+  bytes <= MAX_TAKE_BYTES;
+
 /** How long an upload token can be used to start an upload. */
 export const UPLOAD_TOKEN_LIFETIME_MS = 10 * 60_000;
+
+/** Recording space of one user, and of everyone together. */
+export const USER_STORAGE_BYTES = 150 * 1024 * 1024;
+export const SITE_STORAGE_BYTES = 800 * 1024 * 1024;
+
+/** Uploads allowed in any 24 hours, for one user and for everyone together. */
+export const USER_DAILY_UPLOADS = 20;
+export const SITE_DAILY_UPLOADS = 60;
+
+/**
+ * How long an upload has to be saved as a take before its space is reclaimed:
+ * the token's lifetime, and an hour for a slow upload to finish.
+ */
+export const GRANT_EXPIRY_MS = UPLOAD_TOKEN_LIFETIME_MS + 60 * 60_000;
 
 /** The audio types Spark stores, with the file extension of each. */
 export const TAKE_EXTENSIONS = {

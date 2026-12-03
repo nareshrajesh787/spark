@@ -1,11 +1,15 @@
 import { upload } from "@vercel/blob/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { discardUpload, saveTake } from "./actions";
+import { discardUpload, saveTake, uploadAllowance } from "./actions";
 import { MAX_TAKE_BYTES } from "./limits";
 import { pendingTake, saveRecording, tooLargeMessage } from "./save-recording";
 
 vi.mock("@vercel/blob/client", () => ({ upload: vi.fn() }));
-vi.mock("./actions", () => ({ saveTake: vi.fn(), discardUpload: vi.fn() }));
+vi.mock("./actions", () => ({
+  saveTake: vi.fn(),
+  discardUpload: vi.fn(),
+  uploadAllowance: vi.fn(),
+}));
 
 const file = {
   blob: new Blob(["sound"], { type: "audio/mp4" }),
@@ -20,6 +24,7 @@ const savedInputs = () =>
 describe("saveRecording", () => {
   beforeEach(() => {
     vi.mocked(discardUpload).mockReset().mockResolvedValue();
+    vi.mocked(uploadAllowance).mockReset().mockResolvedValue({ message: null });
     vi.mocked(upload)
       .mockReset()
       .mockResolvedValue({} as never);
@@ -41,6 +46,7 @@ describe("saveRecording", () => {
         access: "private",
         contentType: "audio/mp4",
         handleUploadUrl: "/api/takes/upload",
+        clientPayload: JSON.stringify({ bytes: file.blob.size }),
       }),
     );
     expect(savedInputs()).toEqual([
@@ -150,6 +156,40 @@ describe("saveRecording", () => {
 
       expect(outcome).toMatchObject({ ok: false, next });
       expect(upload).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe("when the upload is refused", () => {
+    beforeEach(() => {
+      vi.mocked(upload).mockRejectedValueOnce(new Error("429"));
+      vi.mocked(saveTake).mockResolvedValueOnce({
+        ok: false,
+        error: "The upload didn't arrive. Please try again.",
+      });
+    });
+
+    it("shows the server's reason and keeps the take", async () => {
+      const message =
+        "You’ve reached today’s limit of 20 uploads. Try again tomorrow.";
+      vi.mocked(uploadAllowance).mockResolvedValue({ message });
+      const take = pendingTake(file);
+
+      expect(await saveRecording(take, target)).toEqual({
+        ok: false,
+        error: message,
+        next: { ...take, stage: "unsure" },
+      });
+      expect(uploadAllowance).toHaveBeenCalledWith(file.blob.size);
+      expect(discardUpload).not.toHaveBeenCalled();
+    });
+
+    it("blames the upload if the server can't be asked", async () => {
+      vi.mocked(uploadAllowance).mockRejectedValue(new Error("offline"));
+
+      expect(await saveRecording(pendingTake(file), target)).toMatchObject({
+        ok: false,
+        error: expect.stringMatching(/upload didn’t finish/i),
+      });
     });
   });
 

@@ -5,6 +5,8 @@ import { headers } from "next/headers";
 import { logSafely } from "@/auth/log";
 import { currentUser, requireUser } from "@/auth/session";
 import { getDb } from "@/db/client";
+import { isUploadSize } from "./limits";
+import { checkUpload } from "./quota";
 import {
   createTake,
   deleteTake,
@@ -40,6 +42,26 @@ export async function saveTake(input: TakeInput): Promise<SaveTakeResult> {
     logSafely("error", "Saving the take failed", error);
     // A database error would carry the query into Next.js's logs.
     throw new Error("Saving the take failed");
+  }
+}
+
+/**
+ * Why the signed-in user can't upload a file of this size right now, ready to
+ * show, or null if no limit stands in the way. The browser asks after an upload
+ * fails, since `upload()` hides what the server said. Reserves nothing.
+ */
+export async function uploadAllowance(
+  bytes: number,
+): Promise<{ message: string | null }> {
+  // As in `saveTake`: no redirect behind the recording screen.
+  const user = await currentUser(await headers());
+  if (!user || !isUploadSize(bytes)) return { message: null };
+  try {
+    const refused = await checkUpload(getDb(), user.id, bytes);
+    return { message: refused?.message ?? null };
+  } catch (error) {
+    logSafely("error", "Checking the upload allowance failed", error);
+    return { message: null };
   }
 }
 

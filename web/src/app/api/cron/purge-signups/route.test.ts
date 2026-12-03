@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { captureConsole } from "@/auth/console-testing";
 import { deleteAccount } from "@/account/delete-account";
 import type { Db } from "@/db/client";
-import { deletedUsers, user } from "@/db/schema";
+import { deletedUsers, uploadGrants, user } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import { fakeBlobStore, type FakeBlobStore } from "@/takes/testing";
 import { GET } from "./route";
@@ -59,7 +59,13 @@ describe("purge-signups cron route", () => {
     const response = await call(`Bearer ${SECRET}`);
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ purged: 1, swept: 0, failed: 0 });
+    expect(await response.json()).toEqual({
+      purged: 1,
+      swept: 0,
+      failed: 0,
+      reclaimed: 0,
+      unreclaimed: 0,
+    });
     expect(await db.select().from(user)).toEqual([]);
   });
 
@@ -76,7 +82,11 @@ describe("purge-signups cron route", () => {
 
     const response = await call(`Bearer ${SECRET}`);
 
-    expect(await response.json()).toEqual({ purged: 0, swept: 1, failed: 0 });
+    expect(await response.json()).toMatchObject({
+      purged: 0,
+      swept: 1,
+      failed: 0,
+    });
     expect(store.blobs.size).toBe(0);
     expect(await db.select().from(deletedUsers)).toEqual([]);
   });
@@ -91,6 +101,58 @@ describe("purge-signups cron route", () => {
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({ swept: 0, failed: 1 });
     expect(await db.select().from(deletedUsers)).toHaveLength(1);
+  });
+
+  /** An upload allowed long ago, whose file never became a take. */
+  async function abandonedUpload() {
+    const pathname = "users/someone/takes/orphan.webm";
+    await db.insert(uploadGrants).values({
+      pathname,
+      userId: "someone",
+      bytes: 10,
+      state: "pending",
+      createdAt: new Date("2020-01-01"),
+    });
+    store.put(pathname);
+    return pathname;
+  }
+
+  it("reclaims abandoned uploads", async () => {
+    const pathname = await abandonedUpload();
+
+    const response = await call(`Bearer ${SECRET}`);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      reclaimed: 1,
+      unreclaimed: 0,
+    });
+    expect(store.blobs.has(pathname)).toBe(false);
+  });
+
+  it("reports an upload it couldn't reclaim", async () => {
+    await abandonedUpload();
+    vi.mocked(del).mockRejectedValue(new Error("down"));
+    captureConsole();
+
+    const response = await call(`Bearer ${SECRET}`);
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({
+      reclaimed: 0,
+      unreclaimed: 1,
+    });
+  });
+
+  it("reports reclaiming that failed outright", async () => {
+    await db.execute(sql`alter table "upload_grants" rename to "gone"`);
+    const output = captureConsole();
+
+    const response = await call(`Bearer ${SECRET}`);
+
+    expect(response.status).toBe(500);
+    expect(output()).toContain("Reclaiming expired uploads failed");
+    expect(await db.select().from(user)).toEqual([]);
   });
 
   it("still sweeps when purging fails", async () => {

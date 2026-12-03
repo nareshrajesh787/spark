@@ -11,6 +11,7 @@ import {
   session,
   takes,
   talks,
+  uploadGrants,
   user,
   verification,
 } from "@/db/schema";
@@ -93,6 +94,32 @@ describe("deleteAccount", () => {
   });
 
   afterEach(() => vi.restoreAllMocks());
+
+  it("frees the user's recording space, only once their audio is gone", async () => {
+    await db.insert(uploadGrants).values(
+      [mine, theirs].map((owner) => ({
+        pathname: `users/${owner.id}/takes/saved.webm`,
+        userId: owner.id,
+        bytes: 10,
+        state: "stored" as const,
+      })),
+    );
+    const stateOf = async (userId: string) =>
+      (
+        await db
+          .select()
+          .from(uploadGrants)
+          .where(eq(uploadGrants.userId, userId))
+      )[0]!.state;
+    vi.mocked(del).mockRejectedValueOnce(new Error("down"));
+
+    await expect(deleteAccount(db, mine.id)).rejects.toThrow();
+    expect(await stateOf(mine.id)).toBe("stored");
+
+    await deleteAccount(db, mine.id);
+    expect(await stateOf(mine.id)).toBe("released");
+    expect(await stateOf(theirs.id)).toBe("stored");
+  });
 
   it("removes all blobs under the user prefix across pages", async () => {
     // One saved take and two uploads that were never saved.

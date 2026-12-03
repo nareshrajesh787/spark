@@ -29,6 +29,13 @@
       "when": 1796265805129,
       "tag": "0003_deleted_users",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796338356666,
+      "tag": "0004_upload_grants",
+      "breakpoints": true
     }
   ]
 }

@@ -4,7 +4,7 @@ import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { captureConsole } from "@/auth/console-testing";
 import type { Db } from "@/db/client";
-import { takes } from "@/db/schema";
+import { takes, uploadGrants } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import { createTalk } from "@/talks/repo";
 import { talkInputSchema } from "@/talks/schema";
@@ -12,12 +12,14 @@ import { MAX_TAKE_BYTES, TAKE_MIME_TYPES } from "./limits";
 import {
   createTake,
   deleteTake,
+  discardUnsavedUpload,
   ForbiddenPathError,
   getTake,
   InvalidTakeError,
   listTakes,
   TalkNotFoundError,
 } from "./repo";
+import { reclaimExpiredUploads, reserveUpload } from "./quota";
 import { takePathname, userPrefix } from "./storage";
 import {
   fakeBlobStore,
@@ -437,6 +439,101 @@ describe("take repository", () => {
     expect(await getTake(db, "user-a", mine.id)).toEqual(mine);
     expect(await getTake(db, "user-b", mine.id)).toBeNull();
     expect(await getTake(db, "user-a", "nope")).toBeNull();
+  });
+
+  describe("upload grants", () => {
+    const grants = () => db.select().from(uploadGrants);
+    const reserve = (now?: Date) =>
+      reserveUpload(db, "user-a", path, 5000, now);
+    const save = (overrides: object = {}) =>
+      createTake(db, "user-a", takeInput("user-a", overrides));
+    const expire = () => db.update(uploadGrants).set({ state: "released" });
+
+    it("createTake marks the grant stored, at the file's real size", async () => {
+      await reserve();
+
+      await save();
+
+      expect(await grants()).toMatchObject([
+        { pathname: path, userId: "user-a", bytes: 10, state: "stored" },
+      ]);
+    });
+
+    it("createTake records an upload that has no grant", async () => {
+      await save();
+
+      expect(await grants()).toMatchObject([
+        { pathname: path, userId: "user-a", bytes: 10, state: "stored" },
+      ]);
+    });
+
+    it("createTake refuses an expired upload, and deletes it", async () => {
+      await reserve();
+      await expire();
+
+      await expect(save()).rejects.toThrow(
+        "That upload expired. Please try again.",
+      );
+
+      expect(await rows()).toEqual([]);
+      expect(await grants()).toMatchObject([{ state: "released" }]);
+      expect(store.blobs.has(path)).toBe(false);
+    });
+
+    it("createTake and reclaiming never both win", async () => {
+      await reserve(new Date("2020-01-01"));
+
+      const [saved] = await Promise.allSettled([
+        save(),
+        reclaimExpiredUploads(db, new Date()),
+      ]);
+
+      const kept = saved.status === "fulfilled";
+      expect(await rows()).toHaveLength(kept ? 1 : 0);
+      expect(store.blobs.has(path)).toBe(kept);
+      expect(await grants()).toMatchObject([
+        { state: kept ? "stored" : "released" },
+      ]);
+    });
+
+    it("deleteTake frees the space once the audio is gone", async () => {
+      await reserve();
+      await save();
+      vi.mocked(del).mockRejectedValueOnce(new Error("store down"));
+
+      await expect(deleteTake(db, "user-a", TAKE_ID)).rejects.toThrow();
+      expect(await grants()).toMatchObject([{ state: "stored" }]);
+
+      await deleteTake(db, "user-a", TAKE_ID);
+      expect(await grants()).toMatchObject([{ state: "released" }]);
+    });
+
+    it("keeps a refused upload's grant pending", async () => {
+      await reserve();
+
+      await expect(save({ durationMs: 3_600_000 })).rejects.toThrow(/too long/);
+
+      expect(store.blobs.has(path)).toBe(false);
+      expect(await grants()).toMatchObject([{ state: "pending" }]);
+    });
+
+    it("keeps a discarded upload's grant pending", async () => {
+      await reserve();
+
+      await discardUnsavedUpload(db, "user-a", TAKE_ID, "audio/webm");
+
+      expect(store.blobs.has(path)).toBe(false);
+      expect(await grants()).toMatchObject([{ state: "pending" }]);
+    });
+
+    it("discarding frees a stored upload that has lost its take", async () => {
+      await save();
+      await db.delete(takes);
+
+      await discardUnsavedUpload(db, "user-a", TAKE_ID, "audio/webm");
+
+      expect(await grants()).toMatchObject([{ state: "released" }]);
+    });
   });
 
   it("deleteTake removes blob and row", async () => {

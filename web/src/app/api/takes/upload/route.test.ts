@@ -10,7 +10,7 @@ import {
   testAuth,
 } from "@/auth/testing";
 import type { Db } from "@/db/client";
-import { user } from "@/db/schema";
+import { uploadGrants, user } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import { MAX_TAKE_BYTES, TAKE_MIME_TYPES } from "@/takes/limits";
 import { TAKE_ID } from "@/takes/testing";
@@ -57,18 +57,21 @@ describe("POST /api/takes/upload", () => {
       }),
     );
 
-  const requestToken = (pathname: string, sessionCookie = cookie) =>
-    send(
-      JSON.stringify({
-        type: "blob.generate-client-token",
-        payload: { pathname, clientPayload: null, multipart: false },
-      }),
-      sessionCookie,
-    );
+  const tokenRequest = (pathname: string, clientPayload: string | null) =>
+    JSON.stringify({
+      type: "blob.generate-client-token",
+      payload: { pathname, clientPayload, multipart: false },
+    });
+
+  const requestToken = (
+    pathname: string,
+    sessionCookie = cookie,
+    bytes = 5000,
+  ) => send(tokenRequest(pathname, JSON.stringify({ bytes })), sessionCookie);
 
   const ownPath = (name = `${TAKE_ID}.webm`) => `users/${userId}/takes/${name}`;
 
-  it("issues a token limited to that pathname, audio and 100 MB", async () => {
+  it("issues a token limited to that pathname, audio and size", async () => {
     const response = await requestToken(ownPath());
 
     expect(response.status).toBe(200);
@@ -77,7 +80,7 @@ describe("POST /api/takes/upload", () => {
     expect(payload).toMatchObject({
       pathname: ownPath(),
       allowedContentTypes: [...TAKE_MIME_TYPES],
-      maximumSizeInBytes: MAX_TAKE_BYTES,
+      maximumSizeInBytes: 5000,
       addRandomSuffix: false,
       allowOverwrite: false,
     });
@@ -92,6 +95,63 @@ describe("POST /api/takes/upload", () => {
     const { validUntil } = getPayloadFromClientToken(clientToken);
     expect(validUntil).toBeGreaterThanOrEqual(before + 10 * 60_000);
     expect(validUntil).toBeLessThanOrEqual(Date.now() + 10 * 60_000);
+  });
+
+  it("reserves the size asked for", async () => {
+    await requestToken(ownPath(), cookie, MAX_TAKE_BYTES);
+
+    expect(await db.select().from(uploadGrants)).toMatchObject([
+      {
+        pathname: ownPath(),
+        userId,
+        bytes: MAX_TAKE_BYTES,
+        state: "pending",
+      },
+    ]);
+  });
+
+  it.each([
+    null,
+    "",
+    "not json",
+    "null",
+    "5000",
+    "{}",
+    '{"bytes":"5000"}',
+    '{"bytes":10.5}',
+    '{"bytes":0}',
+    '{"bytes":-1}',
+    `{"bytes":${MAX_TAKE_BYTES + 1}}`,
+    '{"bytes":1e400}',
+  ])("answers 400 to the size %j", async (clientPayload) => {
+    const response = await send(tokenRequest(ownPath(), clientPayload));
+
+    expect(response.status).toBe(400);
+    expect(await db.select().from(uploadGrants)).toEqual([]);
+  });
+
+  it("answers 429, saying why, to an upload over a limit", async () => {
+    await db.insert(uploadGrants).values({
+      pathname: ownPath("earlier.webm"),
+      userId,
+      bytes: 150 * 1024 * 1024,
+      state: "stored",
+    });
+
+    const response = await requestToken(ownPath());
+
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({
+      error: expect.stringContaining("150 MB of recording space"),
+    });
+  });
+
+  it("reserves nothing for a request it refuses", async () => {
+    await requestToken(`users/other/takes/${TAKE_ID}.webm`);
+    await requestToken(ownPath(`${TAKE_ID}.html`));
+    await requestToken(ownPath(), "");
+
+    expect(await db.select().from(uploadGrants)).toEqual([]);
   });
 
   it("rejects when signed out", async () => {

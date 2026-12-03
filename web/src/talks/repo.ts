@@ -2,6 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { takes, talks, type Talk } from "@/db/schema";
+import { releaseUploads } from "@/takes/quota";
 import { deleteBlobs } from "@/takes/storage";
 import { talkInputSchema, type TalkInput } from "./schema";
 
@@ -80,7 +81,9 @@ export async function deleteTalk(
       .select({ pathname: takes.blobPathname })
       .from(takes)
       .where(and(eq(takes.talkId, talk.id), eq(takes.userId, userId)));
-    await deleteBlobs(audio.map((take) => take.pathname));
+    const pathnames = audio.map((take) => take.pathname);
+    await deleteBlobs(pathnames);
+    await releaseUploads(tx, pathnames);
     await tx.delete(talks).where(ownTalk(userId, talk.id));
   });
 }
