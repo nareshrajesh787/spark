@@ -5,42 +5,49 @@ known: **real** (exercised against the provisioned services), **local** (our cod
 on a laptop), **docs** (vendor documentation or `vercel pricing`), or
 **not verified**.
 
-## Status: the deployment gate is still open
+## Status: preview verified; GitHub not connected yet
 
-Nothing has been deployed. Vercel makes a new project's first deployment a
-**production** deployment, even with `vercel deploy --target=preview`
-([docs](https://vercel.com/docs/deployments/environments#first-deployment)), and
-this work was limited to previews. A failed or cancelled first deployment also
-counts, and deployments after it follow the usual rules.
+The deployment gate passed on a preview (2026-12-02). Nothing is live in
+production.
 
-The author chose a first deployment that fails on purpose: an empty folder whose
-`vercel.json` is `{"buildCommand":"exit 1"}`, deployed with
-`npx vercel@latest deploy --project spark`. It is recorded as a production
-deployment, but no domain serves anything. The agent's attempt was **refused by
-the Claude Code permission classifier**, so it has not run; the author has to run
-it or allow it. (The other choices, a public blank page or a real first
-production deployment, were not taken.)
+Vercel makes a new project's first deployment a **production** deployment, even
+with `vercel deploy --target=preview`
+([docs](https://vercel.com/docs/deployments/environments#first-deployment)). To
+get past that, the author ran one that fails on purpose (an empty folder with
+`{"buildCommand":"exit 1"}`, deployment `dpl_rkGLx48LFkds2z1vmaxn5VdJWqMR`,
+status Error). The production domain returns 404. Don't delete that deployment
+while it is the only production one, or the next deployment counts as first
+again.
 
-After it, check that `vercel ls spark` shows that one deployment as an error and
-that the production domain serves nothing. Then deploy a preview, work through
-[Still to verify](#still-to-verify), and only then connect the GitHub repository.
+The preview checked here is `dpl_HE4kz4NfKKUR6xEb1SbWcnbdAZMB`, built from a clean
+export of commit `99ad9b8` with `vercel deploy --target=preview`.
 
-`vercel.json` already sets `git.deploymentEnabled` to `{"main": false}`
-([docs](https://vercel.com/docs/project-configuration/git-configuration)), so
-that pushes to `main` don't deploy. It is not verified, and it only covers
-commits that contain it. `main` has no `vercel.json` today, so merge this one into
-`main` before connecting.
+### Connecting GitHub
+
+Not done. `main` on GitHub holds only documents and has no `vercel.json`, so
+nothing there stops a push to `main` from deploying to production. First get
+this `vercel.json`, with `git.deploymentEnabled: {"main": false}`
+([docs](https://vercel.com/docs/project-configuration/git-configuration)), onto
+`main`, for example by merging pull request #2. Then run
+`npx vercel@latest git connect https://github.com/nareshrajesh787/spark.git`
+and check with `vercel ls spark` that no production deployment appeared. The
+command may ask for the Vercel GitHub app to be installed in a browser; that is
+untested, as is whether the `main` setting holds.
+
+The repository is public. Keep Vercel's Git Fork Protection on: previews hold
+the real database and blob credentials.
 
 ## What exists
 
 | Thing | Value | Known |
 | --- | --- | --- |
 | Project | `spark`, team `naresh-rajeshs-projects` (Hobby), Node 24.x, Fluid compute, region `iad1` | real |
-| Production domain (nothing deployed) | `spark-orcin-one.vercel.app` | real |
-| Deployment Protection | Standard, with Vercel Authentication: previews are protected, the production domain is public | real setting, docs |
+| Production domain (nothing live) | `spark-orcin-one.vercel.app`, returns 404 | real |
+| Deployment Protection | Standard, with Vercel Authentication: previews are protected, the production domain is public. An anonymous request to a preview is redirected to Vercel login | real |
 | Database | Neon `spark-db`, plan `free_v3`, `iad1`, Postgres 18; migrations 0000–0003 applied | real |
 | Blob store | `spark-takes`, **private**, `iad1` | real |
 | Git | Not connected to Vercel; there are no automatic deployments | real |
+| Protection bypass | `vercel curl` created one automation bypass secret on the project. Revoke it under Settings, Deployment Protection, if unwanted; `vercel curl` makes a new one when next used | real |
 
 Preview and production share the one database and the one blob store.
 
@@ -54,8 +61,10 @@ Preview and production share the one database and the one blob store.
 | `BETTER_AUTH_URL` | unset: derived from `VERCEL_URL` | `https://spark-orcin-one.vercel.app` | manual |
 | `GEMINI_API_KEY` | no | no | deliberately not uploaded yet |
 
-To call a protected route on a preview you need `CRON_SECRET`; set a new preview
-value with `vercel env add CRON_SECRET preview --force` and redeploy.
+To call a `CRON_SECRET` route on a preview, set a new preview value with
+`vercel env add CRON_SECRET preview --force --sensitive`, keeping a copy, then
+deploy. Use `vercel curl <path> --deployment <url>` to get past Deployment
+Protection.
 
 ## Limits
 
@@ -102,50 +111,51 @@ usage is billed separately).
 
 ## Checks
 
+### On the preview deployment
+
+| Check | Result |
+| --- | --- |
+| Both services build and deploy on Hobby | Ready; build 57 s; Python 3.13; `vercel inspect` reports the acoustic function at 37.16 MB and web functions at about 1.35 MB |
+| `GET /acoustic/health` and `/acoustic/health/parselmouth` | 200; Praat 6.1.38 |
+| Workflow on Hobby | run `wrun_41M8WXS25V0GXD0G9NBFK061AN` completed in under 2 s, both steps completed, region `iad1`. Payloads are encrypted and were not decrypted; the second step fails on any bad answer, so completing means the acoustic service answered |
+| Service binding `ACOUSTIC_URL` | **kept**: the step reached the acoustic service through it. A plain fetch of the preview's own URL gets a 302 to Vercel login |
+| `BETTER_AUTH_URL` derived from `VERCEL_URL` | sign-up of `spark-e2e@example.com` 200 with a `Secure` session cookie; `/settings` 200; a foreign `Origin` 403 |
+| Upload token from the app, then direct upload of 300 kB | stored; the blob URL without credentials is 403 |
+| Playback route, full, middle and suffix ranges | 200 / 206, correct `Content-Range`, bytes identical, `private, no-store`; signed out 401 |
+| Account deletion through the settings form | 303 to `/sign-in?deleted=account`; blob gone, no user or take rows, a tombstone left |
+| `/api/cron/purge-signups` | 401 without the secret; 200 with it (`purged 0, swept 0, failed 0`) |
+| `/api/ping-workflow` | 401 without the secret |
+| Crons alongside services | the deployment record lists `/api/cron/purge-signups` at `17 3 * * *`; the project registers none until a production deployment |
+
+No deployed page saves a take yet, so the take row for playback was inserted
+directly into the database. The test account, its file and its tombstone were
+removed; the user, take and tombstone tables are empty.
+
+### Elsewhere
+
+**real** means the provisioned services driven by local code.
+
 | Check | Result | Known |
 | --- | --- | --- |
-| Parselmouth loads; `GET /acoustic/health/parselmouth` | 200, Praat 6.1.38 (`praat-parselmouth` 0.4.7, `numpy` 2.5.5, Python 3.13) | local (macOS) |
-| Python bundle size | Linux x86_64 dependencies unpack to about 98 MB, under both limits | local estimate |
-| Workflow, two steps, second calls the acoustic service | run completed with the expected output | local world, not Vercel |
-| `vercel.json` with the service binding | passes the published schema | local |
 | Migrations on Neon with the neon-serverless driver | 4 applied, all tables present | real |
-| Sign-up of `spark-e2e@example.com` | 200 | real database, local code |
-| Upload token, then direct client upload of 8 MiB (single part) | stored; `head` reports private, right size and type | real store |
-| Blob URL fetched without credentials | 403 | real |
-| Save a talk take (includes the `head` check) | saved | real |
-| Playback route: full, first bytes, middle, open-ended, suffix ranges | 200 / 206 with correct `Content-Range`, bytes identical; past the end 416; signed out 401 | real store, local route |
+| Upload of 8 MiB (single part), then save a talk take through `createTake` (includes the `head` check) | saved; `head` reports private, right size and type | real |
+| Playback of it: five forms of range, past the end | byte-identical; 416 past the end | real |
 | Store's own answer to `Range` | honours it and sends `Content-Range`, so the route's slicing fallback is not used | real |
-| Delete the account, which had one saved take and one orphan upload | folder listing empty, `head` finds nothing, no user or take rows | real |
-| `/api/cron/purge-signups` | 401 without or with a wrong secret; 200 with it, sweeping the aged tombstone (`purged 0, swept 1, failed 0`) | real database and store, local route |
-| `BETTER_AUTH_URL` derived on previews only | unit tests | local |
-
-The test account and its files were removed afterwards.
+| Delete an account with one saved take and one orphan upload | folder listing empty | real |
+| Cron sweep of an aged tombstone | `swept 1` | real |
+| Linux x86_64 Python dependencies, unpacked | about 98 MB, under both limits | local estimate |
 
 ## Still to verify
 
-On the first preview deployment:
-
-- Both services build and deploy; the Python function's reported size.
-- `GET /acoustic/health/parselmouth` returns 200 (`vercel curl`).
-- A workflow run completes on Hobby:
-  `vercel curl /api/ping-workflow --deployment <url> -- -X POST -H "authorization: Bearer $CRON_SECRET"`,
-  then `npx workflow inspect run <id> --backend vercel --project spark --team naresh-rajeshs-projects --env preview`.
-  Its output should hold `praatVersion`.
-- The `ACOUSTIC_URL` service binding is set and gets past Deployment Protection.
-  A step fetching the deployment's own public URL would be refused.
-- Sign-up and sign-in work at the deployment URL with the derived
-  `BETTER_AUTH_URL`. Only that URL is trusted, not other aliases of the preview.
-- Upload, playback with `Range` and deletion through the deployed app.
-- The cron endpoint answers 401 / 200.
-
-Only after a real production deployment:
-
-- The root `vercel.json` cron registers alongside services (`vercel crons ls`)
-  and its scheduled run returns 200. Vercel runs crons on production only.
-
-Not covered by any of the above: a take near 100 MB or 20 minutes (upload time,
-long playback within 300 s), multipart upload, a blob listing of more than one
-page, and the `FOR UPDATE` locking under concurrent requests on real Postgres.
+- Only after a real production deployment: the cron registers
+  (`vercel crons ls`) and its scheduled run returns 200.
+- Saving a take through the deployed app, once a page does it.
+- Sign-in on a preview opened through any address other than its `VERCEL_URL`:
+  only that one is trusted.
+- Connecting GitHub, and that pushes to `main` don't deploy.
+- A take near 100 MB or 20 minutes (upload time, long playback within 300 s),
+  multipart upload, a blob listing of more than one page, and the `FOR UPDATE`
+  locking under concurrent requests on real Postgres.
 
 ## Smoke test
 
