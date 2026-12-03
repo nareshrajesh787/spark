@@ -1,6 +1,7 @@
 import { Pool } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-serverless";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import { logSafely } from "../auth/log";
 import * as schema from "./schema";
 
 /** Any Postgres-backed Drizzle database: Neon in the app, PGlite in tests. */
@@ -21,7 +22,9 @@ export function getDb(): Db {
     if (!url) throw new Error("DATABASE_URL is not set");
     const pool = new Pool({ connectionString: url });
     // An unhandled "error" from a dropped idle connection would end the process.
-    pool.on("error", (error: Error) => console.error("Database pool", error));
+    pool.on("error", (error: Error) =>
+      logSafely("error", "Database pool", error),
+    );
     db = drizzle(pool, { schema });
   }
   return db;

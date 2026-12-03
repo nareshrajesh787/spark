@@ -1,8 +1,10 @@
-import { render, screen } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { redirect } from "next/navigation";
+import { expect, test, vi } from "vitest";
 import Home from "./page";
 
-test("renders the Spark name", () => {
-  render(<Home />);
-  expect(screen.getByText(/spark/i)).toBeInTheDocument();
+vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+
+test("sends visitors to their talks", () => {
+  Home();
+  expect(redirect).toHaveBeenCalledWith("/talks");
 });

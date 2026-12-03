@@ -1,7 +1,6 @@
+import { redirect } from "next/navigation";
+
+/** Signed-out visitors go on from `/talks` to sign-in. */
 export default function Home() {
-  return (
-    <main className="flex flex-1 items-center justify-center">
-      <h1 className="text-4xl font-semibold">Spark</h1>
-    </main>
-  );
+  redirect("/talks");
 }

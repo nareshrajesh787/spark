@@ -13,6 +13,12 @@ for (const path of ["/talks/new", TALK, "/settings"]) {
   });
 }
 
+test("signed-out visit to the home page ends at sign-in", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+});
+
 test("sign-up asks for a date of birth", async ({ page }) => {
   await page.goto("/sign-up");
   await expect(page.getByLabel("Date of birth")).toBeVisible();

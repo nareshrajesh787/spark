@@ -6,6 +6,10 @@ const port = process.env.E2E_PORT ?? "3100";
 // production: the tests create and delete accounts.
 const remote = process.env.E2E_BASE_URL;
 const baseURL = remote ?? `http://localhost:${port}`;
+const PRODUCTION_HOST = "spark-orcin-one.vercel.app";
+if (remote && new URL(remote).hostname === PRODUCTION_HOST) {
+  throw new Error(`E2E_BASE_URL must not be production (${PRODUCTION_HOST})`);
+}
 
 export default defineConfig({
   testDir: "./e2e",
