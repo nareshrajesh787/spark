@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Auth } from "@/auth/auth";
 import { fakeGoogle, GOOGLE } from "@/auth/google-testing";
@@ -118,6 +119,19 @@ describe("date-of-birth step after Google sign-in", () => {
       ]);
     },
   );
+
+  it("reports a failed save without the birth date", async () => {
+    await db.execute(
+      sql`alter table "user" add constraint no_writes check (birth_date is null)`,
+    );
+
+    const error = await saveBirthDate(form("1995-07-04")).catch(
+      (e: unknown) => e as Error,
+    );
+
+    expect(error).toMatchObject({ message: "Saving the birth date failed" });
+    expect(error).not.toHaveProperty("cause");
+  });
 
   it("requires a session", async () => {
     request.cookie = "";

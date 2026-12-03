@@ -13,9 +13,8 @@ export function fakeGoogle() {
     modulusLength: 2048,
   });
   const jwk = { ...publicKey.export({ format: "jwk" }), kid: "k1" };
-  vi.stubGlobal("fetch", async () => Response.json({ keys: [jwk] }));
 
-  return function idToken(claims: object = {}) {
+  function idToken(claims: object = {}) {
     const now = Math.floor(Date.now() / 1000);
     const signed = [
       base64url({ alg: "RS256", kid: "k1" }),
@@ -33,5 +32,27 @@ export function fakeGoogle() {
     ].join(".");
     const signature = sign("RSA-SHA256", Buffer.from(signed), privateKey);
     return `${signed}.${signature.toString("base64url")}`;
-  };
+  }
+
+  /** Claims for the ID token that the code exchange returns. */
+  let exchanged: object = {};
+  vi.stubGlobal("fetch", async (input: string | URL | Request) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (!url.startsWith("https://oauth2.googleapis.com/token")) {
+      return Response.json({ keys: [jwk] });
+    }
+    return Response.json({
+      token_type: "Bearer",
+      expires_in: 3600,
+      access_token: "plain-access",
+      refresh_token: "plain-refresh",
+      id_token: idToken(exchanged),
+    });
+  });
+
+  return Object.assign(idToken, {
+    onCodeExchange: (claims: object) => {
+      exchanged = claims;
+    },
+  });
 }

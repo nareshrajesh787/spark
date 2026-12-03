@@ -1,11 +1,11 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/db/client";
-import { account, session, user } from "@/db/schema";
+import { account, rateLimit, session, user } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import { auth, getAuth, googleCredentials, type Auth } from "./auth";
 import { fakeGoogle, GOOGLE } from "./google-testing";
-import { cookieFrom, post, signUpBody, testAuth } from "./testing";
+import { BASE_URL, cookieFrom, post, signUpBody, testAuth } from "./testing";
 
 const UNDERAGE = "Spark is for people 13 and older.";
 
@@ -95,6 +95,37 @@ describe("auth", () => {
     });
   });
 
+  it("refuses a sign-in from another origin", async () => {
+    await api.handler(post("/sign-up/email", signUpBody()));
+    const request = post(
+      "/sign-in/email",
+      { email: "sam@example.test", password: "correct-horse-battery" },
+      "unrelated=1",
+    );
+    request.headers.set("origin", "https://evil.example");
+
+    const response = await api.handler(request);
+
+    expect(response.status).toBe(403);
+    expect(response.headers.getSetCookie()).toEqual([]);
+  });
+
+  it("counts rate limits in the database, shared between instances", async () => {
+    const attempt = () =>
+      testAuth(db, { rateLimit: true }).handler(
+        post("/sign-in/email", {
+          email: "sam@example.test",
+          password: "wrong-password",
+        }),
+      );
+
+    const statuses = [];
+    for (let i = 0; i < 4; i++) statuses.push((await attempt()).status);
+
+    expect(statuses).toEqual([401, 401, 401, 429]);
+    expect(await db.select().from(rateLimit)).toMatchObject([{ count: 3 }]);
+  });
+
   describe("birth date after sign-up", () => {
     it.each([["1990-01-01"], ["2020-01-01"], [""], [null]])(
       "update-user cannot set it to %j",
@@ -154,6 +185,74 @@ describe("auth", () => {
       ]);
     });
 
+    it("stores OAuth tokens encrypted and never keeps the ID token", async () => {
+      const google = fakeGoogle();
+      api = testAuth(db, { google: GOOGLE });
+      // The redirect flow the sign-in button uses.
+      const signIn = async () => {
+        const started = await api.handler(
+          post("/sign-in/social", { provider: "google" }),
+        );
+        const { url } = (await started.json()) as { url: string };
+        const query = new URL(url).searchParams;
+        google.onCodeExchange({ nonce: query.get("nonce") ?? undefined });
+        const callback = new URL(`${BASE_URL}/api/auth/callback/google`);
+        callback.search = new URLSearchParams({
+          code: "the-code",
+          state: query.get("state")!,
+        }).toString();
+        return api.handler(
+          new Request(callback, {
+            headers: { cookie: cookieFrom(started.headers) },
+          }),
+        );
+      };
+
+      // The first sign-in creates the account row, the second updates it.
+      for (const attempt of ["create", "update"]) {
+        const response = await signIn();
+        expect(cookieFrom(response.headers), attempt).toContain(
+          "session_token=",
+        );
+        const rows = await db.select().from(account);
+        expect(rows, attempt).toHaveLength(1);
+        expect(rows[0]!.idToken, attempt).toBeNull();
+        for (const token of [rows[0]!.accessToken, rows[0]!.refreshToken]) {
+          expect(token, attempt).toBeTruthy();
+          expect(token, attempt).not.toContain("plain-");
+        }
+      }
+    });
+
+    it("still redirects a failed callback instead of erroring", async () => {
+      fakeGoogle();
+      api = testAuth(db, { google: GOOGLE });
+
+      const response = await api.handler(
+        new Request(`${BASE_URL}/api/auth/callback/google?code=x&state=bogus`),
+      );
+
+      expect(response.status).toBe(302);
+      expect(response.headers.get("location")).toContain("error");
+    });
+
+    it("keeps no ID token from a direct ID token sign-in", async () => {
+      const idToken = fakeGoogle();
+      api = testAuth(db, { google: GOOGLE });
+
+      const response = await api.handler(
+        post("/sign-in/social", {
+          provider: "google",
+          idToken: { token: idToken(), accessToken: "plain-access" },
+        }),
+      );
+
+      expect(response.status).toBe(200);
+      const [row] = await db.select().from(account);
+      expect(row!.idToken).toBeNull();
+      expect(row!.accessToken).not.toContain("plain-");
+    });
+
     it("cannot fill in the missing birth date through update-user", async () => {
       const signedIn = await signInWithGoogle();
 
@@ -181,6 +280,20 @@ describe("configuration", () => {
     expect(
       googleCredentials({ GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "s" }),
     ).toEqual({ clientId: "id", clientSecret: "s" });
+  });
+
+  it("needs BETTER_AUTH_URL in production", async () => {
+    vi.resetModules();
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("BETTER_AUTH_SECRET", "test-secret-Zq3v9Lm2Xk7Rt5Wp8Hs4Nd6Bf1");
+    vi.stubEnv("DATABASE_URL", "postgresql://u:p@db.example.test/spark");
+    vi.stubEnv("BETTER_AUTH_URL", "");
+    const fresh = await import("./auth");
+
+    expect(() => fresh.getAuth()).toThrow("BETTER_AUTH_URL is not set");
+
+    vi.stubEnv("BETTER_AUTH_URL", "https://spark.example.test");
+    expect(fresh.getAuth().options.baseURL).toBe("https://spark.example.test");
   });
 
   it("needs a secret only when used, not when imported", () => {

@@ -1,9 +1,11 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sql } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/db/client";
-import { user } from "@/db/schema";
+import { session, user } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import type { Auth } from "./auth";
+import { captureConsole } from "./console-testing";
 import { requireUser } from "./session";
 import { cookieFrom, post, signUpBody, testAuth } from "./testing";
 
@@ -32,6 +34,8 @@ describe("requireUser", () => {
     request.auth = auth;
     request.cookie = "";
   });
+
+  afterEach(() => vi.restoreAllMocks());
 
   const signUp = async () => {
     const response = await auth.handler(post("/sign-up/email", signUpBody()));
@@ -64,5 +68,18 @@ describe("requireUser", () => {
     await db.update(user).set({ birthDate: null });
 
     await expect(requireUser()).rejects.toThrow("redirect:/birth-date");
+  });
+
+  it("reports a database failure as a plain error that carries nothing", async () => {
+    await signUp();
+    const [{ token }] = await db.select().from(session);
+    await db.execute(sql`alter table "session" rename to "session_gone"`);
+    const output = captureConsole();
+
+    const error = await requireUser().catch((e: unknown) => e as Error);
+
+    expect(error).toMatchObject({ message: "Session lookup failed" });
+    expect(error).not.toHaveProperty("cause");
+    expect(output()).not.toContain(token);
   });
 });

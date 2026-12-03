@@ -1,5 +1,6 @@
 // drizzle-kit loads this file directly, so use relative imports only.
 import {
+  bigint,
   boolean,
   date,
   foreignKey,
@@ -91,6 +92,14 @@ export const verification = pgTable(
   },
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 );
+
+// Better Auth's request counters.
+export const rateLimit = pgTable("rate_limit", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  count: integer("count").notNull(),
+  lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+});
 
 export const talks = pgTable(
   "talks",

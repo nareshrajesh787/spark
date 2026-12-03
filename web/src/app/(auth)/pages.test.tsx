@@ -117,4 +117,51 @@ describe("auth pages", () => {
       ),
     );
   });
+
+  it.each(pages)(
+    "%s doesn't stay stuck when the request throws",
+    async (name, Page) => {
+      client.signUp.email.mockRejectedValue(new TypeError("offline"));
+      client.signIn.email.mockRejectedValue(new TypeError("offline"));
+      await show(Page);
+      const label = name === "sign-up" ? "Sign up" : "Sign in";
+
+      fireEvent.submit(screen.getByRole("form", { name: label }));
+
+      await waitFor(() =>
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          "Something went wrong. Try again.",
+        ),
+      );
+      expect(screen.getByRole("button", { name: label })).toBeEnabled();
+    },
+  );
+
+  it.each([
+    [
+      "returned",
+      () =>
+        client.signIn.social.mockResolvedValue({
+          error: { message: "Too many requests. Please try again later." },
+        }),
+      "Too many requests. Please try again later.",
+    ],
+    [
+      "thrown",
+      () => client.signIn.social.mockRejectedValue(new TypeError("offline")),
+      "Something went wrong. Try again.",
+    ],
+  ])("shows a %s Google sign-in error", async (_kind, arrange, message) => {
+    configureGoogle();
+    arrange();
+    await show(SignInPage);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Continue with Google" }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(message),
+    );
+  });
 });

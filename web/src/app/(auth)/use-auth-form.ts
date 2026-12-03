@@ -5,6 +5,8 @@ import { useState, type FormEvent } from "react";
 
 type Result = { error: { message?: string } | null };
 
+export const GENERIC_ERROR = "Something went wrong. Try again.";
+
 /** Submit handling shared by the sign-in and sign-up forms. */
 export function useAuthForm(
   send: (field: (name: string) => string) => Promise<Result>,
@@ -18,9 +20,15 @@ export function useAuthForm(
     const data = new FormData(event.currentTarget);
     setError(null);
     setPending(true);
-    const result = await send((name) => String(data.get(name) ?? ""));
-    if (result.error) {
-      setError(result.error.message ?? "Something went wrong. Try again.");
+    try {
+      const result = await send((name) => String(data.get(name) ?? ""));
+      if (result.error) {
+        setError(result.error.message || GENERIC_ERROR);
+        setPending(false);
+        return;
+      }
+    } catch {
+      setError(GENERIC_ERROR);
       setPending(false);
       return;
     }

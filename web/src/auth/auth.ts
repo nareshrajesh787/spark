@@ -10,6 +10,7 @@ import {
   parseBirthDate,
   UNDERAGE_MESSAGE,
 } from "./age";
+import { logSafely } from "./log";
 
 export type GoogleCredentials = { clientId: string; clientSecret: string };
 
@@ -21,6 +22,8 @@ export type AuthConfig = {
   /** Google sign-in is off when absent. */
   google?: GoogleCredentials;
   now?: () => Date;
+  /** Forces rate limiting on or off. By default it runs in production only. */
+  rateLimit?: boolean;
 };
 
 const badRequest = (message: string) =>
@@ -32,6 +35,7 @@ export function createAuth({
   baseURL,
   google,
   now = () => new Date(),
+  rateLimit,
 }: AuthConfig) {
   /** The 13+ rule, applied to a birth date from outside. */
   const assertAllowedBirthDate = (value: unknown) => {
@@ -41,11 +45,27 @@ export function createAuth({
     if (!isOldEnough(birthDate, today)) throw badRequest(UNDERAGE_MESSAGE);
   };
 
-  return betterAuth({
+  // Postgres rejects some of these, and a name never needs any.
+  const assertPlainName = (name: unknown) => {
+    if (typeof name === "string" && /\p{Cc}/u.test(name)) {
+      throw badRequest("Name can't contain control characters.");
+    }
+  };
+
+  const server = betterAuth({
     secret,
     baseURL,
     database: drizzleAdapter(db, { provider: "pg", schema, transaction: true }),
     emailAndPassword: { enabled: true },
+    logger: { log: logSafely },
+    // Without this, unexpected errors are printed whole, past the logger.
+    // They reach `handler` below instead.
+    onAPIError: { throw: true },
+    // Set explicitly: Better Auth turns the check off under `NODE_ENV=test`.
+    advanced: { disableOriginCheck: false },
+    // Counted in the database, so all serverless instances share the limits.
+    rateLimit: { storage: "database", enabled: rateLimit },
+    account: { encryptOAuthTokens: true },
     socialProviders: google ? { google } : {},
     user: {
       additionalFields: {
@@ -62,10 +82,16 @@ export function createAuth({
       }),
     },
     databaseHooks: {
+      // ID tokens are signed profile data that nothing reads back.
+      account: {
+        create: { before: async () => ({ data: { idToken: null } }) },
+        update: { before: async () => ({ data: { idToken: null } }) },
+      },
       user: {
         // Backstop for every other way Better Auth can create a user.
         create: {
           before: async (user) => {
+            assertPlainName(user.name);
             if (user.birthDate != null) assertAllowedBirthDate(user.birthDate);
           },
         },
@@ -73,6 +99,7 @@ export function createAuth({
         // it directly, once (see `birth-date.ts`).
         update: {
           before: async (changes) => {
+            assertPlainName(changes.name);
             if (changes.birthDate !== undefined) {
               throw badRequest("Date of birth can't be changed.");
             }
@@ -83,6 +110,18 @@ export function createAuth({
     // Must stay last: it copies the other plugins' cookies into Next.js.
     plugins: [nextCookies()],
   });
+
+  /** Better Auth's request handler, with nothing unexpected escaping it. */
+  const handler = async (request: Request) => {
+    try {
+      return await server.handler(request);
+    } catch (error) {
+      logSafely("error", "Request failed", error);
+      return new Response(null, { status: 500 });
+    }
+  };
+
+  return { ...server, handler, fetch: handler };
 }
 
 export type Auth = ReturnType<typeof createAuth>;
@@ -105,10 +144,15 @@ export function getAuth(): Auth {
   if (!instance) {
     const secret = process.env.BETTER_AUTH_SECRET;
     if (!secret) throw new Error("BETTER_AUTH_SECRET is not set");
+    const baseURL = process.env.BETTER_AUTH_URL || undefined;
+    // Otherwise the trusted origin would come from each request's headers.
+    if (!baseURL && process.env.NODE_ENV === "production") {
+      throw new Error("BETTER_AUTH_URL is not set");
+    }
     instance = createAuth({
       db: getDb(),
       secret,
-      baseURL: process.env.BETTER_AUTH_URL || undefined,
+      baseURL,
       google: googleCredentials(process.env),
     });
   }

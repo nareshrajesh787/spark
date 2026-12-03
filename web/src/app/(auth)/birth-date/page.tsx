@@ -1,14 +1,14 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { INVALID_BIRTH_DATE_MESSAGE } from "@/auth/age";
-import { getAuth } from "@/auth/auth";
+import { readSession } from "@/auth/session";
 import { saveBirthDate } from "./actions";
 
 export default async function BirthDatePage({
   searchParams,
 }: PageProps<"/birth-date">) {
   const requestHeaders = await headers();
-  const session = await getAuth().api.getSession({ headers: requestHeaders });
+  const session = await readSession(requestHeaders);
   if (!session) redirect("/sign-in");
   if (session.user.birthDate) redirect("/talks");
   const { error } = await searchParams;
