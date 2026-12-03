@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { logSafely } from "@/auth/log";
-import { currentUser } from "@/auth/session";
+import { currentUser, SIGNED_OUT } from "@/auth/session";
 import { getDb } from "@/db/client";
 import { isUploadSize } from "./limits";
 import { checkUpload } from "./quota";
@@ -20,16 +20,13 @@ export type SaveTakeResult =
   /** `error` is ready to show. */
   | { ok: false; error: string; signedOut?: true };
 
-const SIGNED_OUT =
-  "You’ve been signed out. Sign in in another tab, then try again.";
-
 /**
  * Saves an uploaded recording as the signed-in user's take. Safe to call again
  * with the same input.
  */
 export async function saveTake(input: TakeInput): Promise<SaveTakeResult> {
   // Not `requireUser()`: its redirect would take the unsaved recording with it.
-  const user = await currentUser(await headers());
+  const user = await currentUser(await headers(), { keepCookies: true });
   if (!user) return { ok: false, signedOut: true, error: SIGNED_OUT };
   try {
     const take = await createTake(getDb(), user.id, input);
@@ -54,7 +51,7 @@ export async function uploadAllowance(
   bytes: number,
 ): Promise<{ message: string | null }> {
   // As in `saveTake`: no redirect behind the recording screen.
-  const user = await currentUser(await headers());
+  const user = await currentUser(await headers(), { keepCookies: true });
   if (!user || !isUploadSize(bytes)) return { message: null };
   try {
     const refused = await checkUpload(getDb(), user.id, bytes);
@@ -75,7 +72,7 @@ export async function discardUpload(
 ): Promise<void> {
   // As in `saveTake`: this runs behind the recording screen, which a redirect
   // would throw away.
-  const user = await currentUser(await headers());
+  const user = await currentUser(await headers(), { keepCookies: true });
   if (!user) return;
   try {
     await discardUnsavedUpload(getDb(), user.id, takeId, mimeType);
@@ -95,7 +92,7 @@ export type RemoveTakeResult = {
  */
 export async function removeTake(takeId: string): Promise<RemoveTakeResult> {
   // As in `saveTake`: the talk page may be holding an unsaved recording.
-  const user = await currentUser(await headers());
+  const user = await currentUser(await headers(), { keepCookies: true });
   if (!user) return { error: SIGNED_OUT };
   try {
     await deleteTake(

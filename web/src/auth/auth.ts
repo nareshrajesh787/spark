@@ -1,4 +1,4 @@
-import { betterAuth } from "better-auth";
+import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
@@ -53,7 +53,7 @@ export function createAuth({
     }
   };
 
-  const server = betterAuth({
+  const options = {
     secret,
     baseURL,
     database: drizzleAdapter(db, { provider: "pg", schema, transaction: true }),
@@ -65,7 +65,7 @@ export function createAuth({
     // Set explicitly: Better Auth turns the check off under `NODE_ENV=test`.
     advanced: { disableOriginCheck: false },
     // Counted in the database, so all serverless instances share the limits.
-    rateLimit: { storage: "database", enabled: rateLimit },
+    rateLimit: { storage: "database" as const, enabled: rateLimit },
     account: { encryptOAuthTokens: true },
     socialProviders: google ? { google } : {},
     user: {
@@ -108,9 +108,27 @@ export function createAuth({
         },
       },
     },
+  } satisfies BetterAuthOptions;
+
+  const server = betterAuth({
+    ...options,
     // Must stay last: it copies the other plugins' cookies into Next.js.
     plugins: [nextCookies()],
   });
+
+  /** The same server without `nextCookies()`, made when first needed. */
+  let reader: ReturnType<typeof betterAuth<typeof options>> | undefined;
+
+  /**
+   * `api.getSession` that leaves cookies alone, for server actions: writing one
+   * there makes Next.js render the page again, and a page whose session has
+   * gone then redirects, taking anything unsaved with it. Doesn't extend the
+   * session either, as the browser would not hear of it.
+   */
+  const peekSession = (headers: Headers) => {
+    reader ??= betterAuth(options);
+    return reader.api.getSession({ headers, query: { disableRefresh: true } });
+  };
 
   /** Better Auth's request handler, with nothing unexpected escaping it. */
   const handler = async (request: Request) => {
@@ -122,7 +140,7 @@ export function createAuth({
     }
   };
 
-  return { ...server, handler, fetch: handler };
+  return { ...server, handler, fetch: handler, peekSession };
 }
 
 export type Auth = ReturnType<typeof createAuth>;
