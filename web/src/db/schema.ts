@@ -16,11 +16,87 @@ import { TALK_TYPES } from "../talks/schema";
 const createdAt = () =>
   timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
+const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
+
+const updatedAt = () =>
+  timestamptz("updated_at")
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+// `user`, `session`, `account` and `verification` are Better Auth's tables. The
+// export and property names are what its Drizzle adapter looks up.
+export const user = pgTable("user", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
+  // Null only between a first Google sign-in and the date-of-birth step.
+  birthDate: date("birth_date", { mode: "string" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** Owner column: deleting the user deletes the row. */
+const userId = () =>
+  text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" });
+
+export const session = pgTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    userId: userId(),
+    token: text("token").notNull().unique(),
+    expiresAt: timestamptz("expires_at").notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index("session_user_id_idx").on(table.userId)],
+);
+
+export const account = pgTable(
+  "account",
+  {
+    id: text("id").primaryKey(),
+    userId: userId(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamptz("access_token_expires_at"),
+    refreshTokenExpiresAt: timestamptz("refresh_token_expires_at"),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index("account_user_id_idx").on(table.userId)],
+);
+
+export const verification = pgTable(
+  "verification",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamptz("expires_at").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index("verification_identifier_idx").on(table.identifier)],
+);
+
 export const talks = pgTable(
   "talks",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    userId: text("user_id").notNull(),
+    userId: userId(),
     title: text("title").notNull(),
     description: text("description").notNull().default(""),
     type: text("type", { enum: TALK_TYPES }).notNull().default("presentation"),
@@ -32,10 +108,7 @@ export const talks = pgTable(
     talkDate: date("talk_date", { mode: "string" }),
     hasQa: boolean("has_qa").notNull().default(true),
     createdAt: createdAt(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
+    updatedAt: updatedAt(),
   },
   (table) => [
     index("talks_user_id_idx").on(table.userId),
@@ -51,7 +124,7 @@ export const takes = pgTable(
   "takes",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    userId: text("user_id").notNull(),
+    userId: userId(),
     talkId: uuid("talk_id"),
     kind: text("kind", { enum: TAKE_KINDS }).notNull(),
     blobPathname: text("blob_pathname").notNull().unique(),
@@ -75,3 +148,4 @@ export const takes = pgTable(
 
 export type Talk = typeof talks.$inferSelect;
 export type Take = typeof takes.$inferSelect;
+export type User = typeof user.$inferSelect;

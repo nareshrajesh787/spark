@@ -1,0 +1,120 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import SignInPage from "./sign-in/page";
+import SignUpPage from "./sign-up/page";
+
+const client = vi.hoisted(() => ({
+  signUp: { email: vi.fn() },
+  signIn: { email: vi.fn(), social: vi.fn() },
+}));
+
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+
+vi.mock("@/auth/auth-client", () => ({ authClient: client }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/server", () => ({ connection: async () => {} }));
+
+const UNDERAGE = "Spark is for people 13 and older.";
+
+type Page = typeof SignInPage | typeof SignUpPage;
+
+const pages = [
+  ["sign-in", SignInPage],
+  ["sign-up", SignUpPage],
+] as const;
+
+const show = async (Page: Page, searchParams: Record<string, string> = {}) =>
+  render(
+    await (Page as typeof SignUpPage)({
+      params: Promise.resolve({}),
+      searchParams: Promise.resolve(searchParams),
+    } as never),
+  );
+
+const configureGoogle = () => {
+  vi.stubEnv("GOOGLE_CLIENT_ID", "id");
+  vi.stubEnv("GOOGLE_CLIENT_SECRET", "secret");
+};
+
+describe("auth pages", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetAllMocks();
+  });
+
+  it.each(pages)("%s hides Google without credentials", async (_name, Page) => {
+    vi.stubEnv("GOOGLE_CLIENT_ID", "");
+    await show(Page);
+
+    expect(screen.queryByRole("button", { name: /google/i })).toBeNull();
+  });
+
+  it.each(pages)("%s offers Google when configured", async (_name, Page) => {
+    configureGoogle();
+    client.signIn.social.mockResolvedValue({ error: null });
+    await show(Page);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Continue with Google" }),
+    );
+
+    expect(client.signIn.social).toHaveBeenCalledWith({
+      provider: "google",
+      callbackURL: "/talks",
+      errorCallbackURL: "/sign-in",
+    });
+  });
+
+  it("sign-up sends the date of birth and shows the server's refusal", async () => {
+    client.signUp.email.mockResolvedValue({ error: { message: UNDERAGE } });
+    await show(SignUpPage);
+    const fill = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+    fill("Name", "Sam");
+    fill("Email", "sam@example.test");
+    fill("Password", "correct-horse-battery");
+    fill("Date of birth", "2020-01-01");
+    fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(UNDERAGE),
+    );
+    expect(client.signUp.email).toHaveBeenCalledWith({
+      name: "Sam",
+      email: "sam@example.test",
+      password: "correct-horse-battery",
+      birthDate: "2020-01-01",
+    });
+  });
+
+  it("sign-up explains why an under-13 Google account was removed", async () => {
+    await show(SignUpPage, { error: "underage" });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(UNDERAGE);
+  });
+
+  it("goes to the talks page after signing up", async () => {
+    client.signUp.email.mockResolvedValue({ error: null });
+    await show(SignUpPage);
+
+    fireEvent.submit(screen.getByRole("form", { name: "Sign up" }));
+
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/talks"));
+  });
+
+  it("sign-in shows a refused password", async () => {
+    client.signIn.email.mockResolvedValue({
+      error: { message: "Invalid email or password" },
+    });
+    await show(SignInPage);
+
+    fireEvent.submit(screen.getByRole("form", { name: "Sign in" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Invalid email or password",
+      ),
+    );
+  });
+});

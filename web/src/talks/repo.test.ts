@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { takes, talks } from "@/db/schema";
+import { takes, talks, user } from "@/db/schema";
+import { eq } from "drizzle-orm";
 import { createTestDb } from "@/db/test-db";
 import { createTalk, deleteTalkRow, getTalk, listTalks } from "./repo";
 import { talkInputSchema } from "./schema";
@@ -23,6 +24,13 @@ describe("talk repository", () => {
 
   beforeEach(async () => {
     db = await createTestDb();
+    await db.insert(user).values(
+      ["user-a", "user-b"].map((id) => ({
+        id,
+        name: id,
+        email: `${id}@example.test`,
+      })),
+    );
   });
 
   it("createTalk then listTalks returns it", async () => {
@@ -159,5 +167,29 @@ describe("talk repository", () => {
     await db.insert(takes).values(take);
 
     await expect(db.insert(takes).values(take)).rejects.toThrow();
+  });
+
+  it("rejects a talk for a user that doesn't exist", async () => {
+    await expect(createTalk(db, "nobody", input())).rejects.toMatchObject({
+      cause: { constraint: "talks_user_id_user_id_fk" },
+    });
+  });
+
+  it("deleting a user removes their talks and takes, and no one else's", async () => {
+    const mine = await createTalk(db, "user-a", input());
+    const theirs = await createTalk(db, "user-b", input());
+    await db
+      .insert(takes)
+      .values([
+        takeFor("user-a", mine.id, "one"),
+        { ...takeFor("user-a", "", "loose"), talkId: null },
+        takeFor("user-b", theirs.id, "two"),
+      ]);
+
+    await db.delete(user).where(eq(user.id, "user-a"));
+
+    expect(await db.select().from(talks)).toEqual([theirs]);
+    const remaining = await db.select().from(takes);
+    expect(remaining.map((take) => take.userId)).toEqual(["user-b"]);
   });
 });

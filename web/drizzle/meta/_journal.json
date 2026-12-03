@@ -8,6 +8,13 @@
       "when": 1796262880087,
       "tag": "0000_talks_and_takes",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796263090554,
+      "tag": "0001_auth_tables",
+      "breakpoints": true
     }
   ]
 }
