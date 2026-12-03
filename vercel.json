@@ -18,5 +18,6 @@
     { "source": "/acoustic/(.*)", "destination": { "service": "acoustic" } },
     { "source": "/(.*)", "destination": { "service": "web" } }
   ],
+  "git": { "deploymentEnabled": { "main": false } },
   "crons": [{ "path": "/api/cron/purge-signups", "schedule": "17 3 * * *" }]
 }

@@ -13,18 +13,23 @@ Nothing has been deployed. Vercel makes a new project's first deployment a
 this work was limited to previews. A failed or cancelled first deployment also
 counts, and deployments after it follow the usual rules.
 
-Options for the author:
+The author chose a first deployment that fails on purpose: an empty folder whose
+`vercel.json` is `{"buildCommand":"exit 1"}`, deployed with
+`npx vercel@latest deploy --project spark`. It is recorded as a production
+deployment, but no domain serves anything. The agent's attempt was **refused by
+the Claude Code permission classifier**, so it has not run; the author has to run
+it or allow it. (The other choices, a public blank page or a real first
+production deployment, were not taken.)
 
-1. **A first deployment that fails on purpose** (an empty folder whose build
-   command is `exit 1`, deployed to project `spark`). It is recorded as a
-   production deployment, but no domain serves anything. Recommended.
-2. A first deployment of a blank static page. The production domain would be
-   public and show only that page.
-3. A real first production deployment. Not advised: sign-up would be public
-   before upload quotas and daily limits exist (Plan 2).
+After it, check that `vercel ls spark` shows that one deployment as an error and
+that the production domain serves nothing. Then deploy a preview, work through
+[Still to verify](#still-to-verify), and only then connect the GitHub repository.
 
-Then run `npx vercel@latest deploy` (a preview) and work through
-[Still to verify](#still-to-verify).
+`vercel.json` already sets `git.deploymentEnabled` to `{"main": false}`
+([docs](https://vercel.com/docs/project-configuration/git-configuration)), so
+that pushes to `main` don't deploy. It is not verified, and it only covers
+commits that contain it. `main` has no `vercel.json` today, so merge this one into
+`main` before connecting.
 
 ## What exists
 
