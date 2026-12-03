@@ -198,6 +198,15 @@ Only built if the phase 2 ranking check (5.6) produces results worth showing. A 
 
 ---
 
+### 4.10 Added features (author-approved 2026-12-02)
+
+- **Try without an account:** a visitor sees a finished sample talk with its full feedback report, then can record one 60-second take with no sign-up. Tight per-visitor limits and the global spend cap apply; the demo recording is deleted shortly after and the 13+ notice is shown.
+- **Nail your opening:** a drill that loops the first ~30 seconds of a talk and compares attempts side by side.
+- **Progress reel:** the first and latest take of the same moment played back to back. Private; shared only if the user explicitly chooses.
+- **Question predictor:** likely audience questions generated from the talk's script, goals and audience, with an option to practise answering one. A lighter step toward the live Q&A judge.
+
+---
+
 ## 5. AI and scoring system
 
 ### 5.1 Pipeline per take
@@ -362,6 +371,9 @@ Decided by the author:
 - Approach A (web app on Vercel + small Python acoustic service).
 - No fixed deadline; Vercel free tier; model spend ≈ $5/month; low-cost model providers preferred.
 - Human-judged validation is an optional phase 2 stretch using public competition rankings.
+
+- Google sign-in comes later; email sign-in ships first.
+- Added: demo without an account, nail your opening, progress reel, question predictor (4.10).
 
 Designer's calls (author to check):
 - 1–5 dimension levels with labels, no single overall score (4.6).
