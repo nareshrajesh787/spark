@@ -1,7 +1,7 @@
 // An in-memory stand-in for the private blob store. Tests only.
 import { BlobNotFoundError } from "@vercel/blob";
 import type { Db } from "@/db/client";
-import { user } from "@/db/schema";
+import { uploadGrants, user } from "@/db/schema";
 import { MAX_TAKE_BYTES } from "./limits";
 import { takePathname } from "./paths";
 
@@ -107,6 +107,16 @@ export const seedUsers = (db: Db, ...ids: string[]) =>
   db
     .insert(user)
     .values(ids.map((id) => ({ id, name: id, email: `${id}@example.test` })));
+
+/** The pending grant that comes with an upload token. */
+export const grantUpload = (db: Db, userId: string, overrides: object = {}) =>
+  db.insert(uploadGrants).values({
+    pathname: takePathname(userId, TAKE_ID, "audio/webm"),
+    userId,
+    bytes: 5000,
+    state: "pending",
+    ...overrides,
+  });
 
 /** Valid `createTake` input for a take that belongs to no talk. */
 export const takeInput = (userId: string, overrides: object = {}) => ({

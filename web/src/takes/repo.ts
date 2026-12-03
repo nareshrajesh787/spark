@@ -12,6 +12,7 @@ import {
   TAKE_MIME_TYPES,
 } from "./limits";
 import { isTakeId, isUnderUserPrefix, takePathname } from "./paths";
+import { releaseUploads, storeUpload } from "./quota";
 import { deleteBlobs, statBlob } from "./storage";
 
 export type { Take };
@@ -77,8 +78,11 @@ async function findByPathname(db: Db, userId: string, pathname: string) {
   return take;
 }
 
-/** Checks the uploaded file itself, rather than what the client says of it. */
-async function assertStoredAudio(pathname: string, mimeType: string) {
+/**
+ * Checks the uploaded file itself, rather than what the client says of it, and
+ * returns its size.
+ */
+async function checkStoredAudio(pathname: string, mimeType: string) {
   const blob = await statBlob(pathname);
   if (!blob) {
     throw new InvalidTakeError("The upload didn't arrive. Please try again.");
@@ -93,6 +97,7 @@ async function assertStoredAudio(pathname: string, mimeType: string) {
     throw new InvalidTakeError();
   }
   if (blob.contentType !== mimeType) throw new UnusableUploadError();
+  return blob.size;
 }
 
 /** Best effort: the sender still needs to hear why the take was refused. */
@@ -101,6 +106,7 @@ async function discardUpload(db: Db, userId: string, pathname: string) {
     // Never a saved take's audio, including one saved while we were checking.
     if (await findByPathname(db, userId, pathname)) return;
     await deleteBlobs([pathname]);
+    await releaseUploads(db, [pathname]);
   } catch (error) {
     logSafely("error", "Deleting a refused upload failed", error);
   }
@@ -145,28 +151,53 @@ export async function createTake(
     if (talkId !== null && !(await getTalk(db, userId, talkId))) {
       throw new TalkNotFoundError();
     }
-    await assertStoredAudio(blobPathname, mimeType);
+    const bytes = await checkStoredAudio(blobPathname, mimeType);
+    return await insertTake(
+      db,
+      {
+        id: takeId,
+        userId,
+        talkId,
+        kind,
+        blobPathname,
+        mimeType,
+        durationMs,
+      },
+      bytes,
+    );
   } catch (error) {
     if (error instanceof UnusableUploadError) {
       await discardUpload(db, userId, blobPathname);
     }
     throw error;
   }
+}
 
-  const [created] = await db
-    .insert(takes)
-    .values({
-      id: takeId,
-      userId,
-      talkId,
-      kind,
-      blobPathname,
-      mimeType,
-      durationMs,
-    })
-    // A concurrent retry may have saved it first.
-    .onConflictDoNothing()
-    .returning();
+/** Saves the row and counts its file as stored, or neither. */
+async function insertTake(
+  db: Db,
+  values: typeof takes.$inferInsert & { id: string },
+  bytes: number,
+): Promise<Take> {
+  const { userId, blobPathname } = values;
+  const created = await db.transaction(async (tx) => {
+    // Inserted before `storeUpload` takes the upload lock: the insert may wait
+    // for a talk or account being deleted, which mustn't stall other uploads.
+    const [row] = await tx
+      .insert(takes)
+      .values(values)
+      // A concurrent retry may have saved it first.
+      .onConflictDoNothing()
+      .returning();
+    if (!row) return row;
+    // Throwing undoes the insert.
+    const outcome = await storeUpload(tx, userId, blobPathname, bytes);
+    if (outcome === "expired") {
+      throw new UnusableUploadError("That upload expired. Please try again.");
+    }
+    if (outcome === "too-large") throw new UnusableUploadError();
+    return row;
+  });
   const take = created ?? (await findByPathname(db, userId, blobPathname));
   // The conflict was on the id: it names some other take.
   if (!take) throw new InvalidTakeError();
@@ -222,5 +253,6 @@ export async function deleteTake(
   const take = await getTake(db, userId, takeId);
   if (!take) return;
   await deleteBlobs([take.blobPathname]);
+  await releaseUploads(db, [take.blobPathname]);
   await db.delete(takes).where(ownTake(userId, take.id));
 }

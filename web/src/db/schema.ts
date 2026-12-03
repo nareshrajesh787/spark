@@ -135,6 +135,27 @@ export const deletedUsers = pgTable("deleted_users", {
   deletedAt: timestamptz("deleted_at").notNull().defaultNow(),
 });
 
+export const UPLOAD_GRANT_STATES = ["pending", "stored", "released"] as const;
+
+/**
+ * One row for each upload allowed, which the storage and daily limits count.
+ * See `takes/quota.ts`. No foreign key: daily counts outlive deleted accounts.
+ */
+export const uploadGrants = pgTable(
+  "upload_grants",
+  {
+    pathname: text("pathname").primaryKey(),
+    userId: text("user_id").notNull(),
+    bytes: bigint("bytes", { mode: "number" }).notNull(),
+    state: text("state", { enum: UPLOAD_GRANT_STATES }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("upload_grants_user_id_idx").on(table.userId),
+    index("upload_grants_created_at_idx").on(table.createdAt),
+  ],
+);
+
 export const TAKE_KINDS = ["talk", "practice", "onboarding"] as const;
 export const TAKE_STATUSES = ["uploaded"] as const;
 

@@ -6,10 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { captureConsole } from "@/auth/console-testing";
 import { cookieFrom, post, signUpBody, testAuth } from "@/auth/testing";
 import type { Db } from "@/db/client";
-import { takes, user } from "@/db/schema";
+import { takes, uploadGrants, user } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
-import { discardUpload, removeTake, saveTake } from "./actions";
-import { fakeBlobStore, TAKE_ID, takeInput } from "./testing";
+import {
+  discardUpload,
+  removeTake,
+  saveTake,
+  uploadAllowance,
+} from "./actions";
+import { fakeBlobStore, grantUpload, TAKE_ID, takeInput } from "./testing";
 
 const request = vi.hoisted(() => ({
   cookie: "",
@@ -51,6 +56,7 @@ describe("saveTake", () => {
     request.cookie = cookieFrom(response.headers);
     [{ id: userId }] = await db.select().from(user);
     input = takeInput(userId);
+    await grantUpload(db, userId);
     const store = fakeBlobStore();
     store.put(input.blobPathname);
     vi.mocked(head)
@@ -261,5 +267,71 @@ describe("discardUpload", () => {
     captureConsole();
 
     await expect(discardUpload(TAKE_ID, "audio/webm")).resolves.toBeUndefined();
+  });
+});
+
+describe("uploadAllowance", () => {
+  const MB = 1024 * 1024;
+  let db: Db;
+  let userId: string;
+
+  const fill = (owner: string, bytes: number) =>
+    db.insert(uploadGrants).values({
+      pathname: `users/${owner}/takes/x.webm`,
+      userId: owner,
+      bytes,
+      state: "stored",
+    });
+
+  beforeEach(async () => {
+    db = await createTestDb();
+    const auth = testAuth(db);
+    Object.assign(request, { auth, db });
+    const response = await auth.handler(post("/sign-up/email", signUpBody()));
+    request.cookie = cookieFrom(response.headers);
+    [{ id: userId }] = await db.select().from(user);
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("says why the signed-in user couldn't upload that much", async () => {
+    await fill(userId, 100 * MB);
+
+    expect(await uploadAllowance(60 * MB)).toEqual({
+      message: expect.stringContaining("150 MB of recording space"),
+    });
+    expect(await uploadAllowance(50 * MB)).toEqual({ message: null });
+    expect(await db.select().from(uploadGrants)).toHaveLength(1);
+  });
+
+  it("goes by the user's own uploads", async () => {
+    await fill("other", 100 * MB);
+
+    expect(await uploadAllowance(60 * MB)).toEqual({ message: null });
+  });
+
+  it("tells a visitor who is signed out nothing, without redirecting", async () => {
+    await fill(userId, 150 * MB);
+    request.cookie = "";
+
+    expect(await uploadAllowance(1)).toEqual({ message: null });
+  });
+
+  it.each(["5", 0, -1, 1.5, NaN, 100 * MB + 1, undefined])(
+    "ignores the size %j",
+    async (bytes) => {
+      await fill(userId, 150 * MB);
+
+      expect(await uploadAllowance(bytes as never)).toEqual({ message: null });
+    },
+  );
+
+  it("says nothing, and logs safely, when the database fails", async () => {
+    await db.execute(sql`alter table "upload_grants" rename to "gone"`);
+    const output = captureConsole();
+
+    expect(await uploadAllowance(1)).toEqual({ message: null });
+    expect(output()).toContain("Checking the upload allowance failed");
+    expect(output()).not.toContain(userId);
   });
 });

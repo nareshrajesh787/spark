@@ -11,5 +11,9 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./vitest.setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
+    // Each database test migrates a fresh PGlite, which on a busy machine can
+    // take far longer than the defaults allow.
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
   },
 });

@@ -2,7 +2,7 @@
 import { upload } from "@vercel/blob/client";
 import { unstable_rethrow } from "next/navigation";
 import type { RecordedFile } from "@/recording/RecordPanel";
-import { discardUpload, saveTake } from "./actions";
+import { discardUpload, saveTake, uploadAllowance } from "./actions";
 import { isTakeMimeType, MAX_TAKE_BYTES } from "./limits";
 import { takePathname } from "./paths";
 
@@ -126,18 +126,22 @@ export async function saveRecording(
         contentType: mimeType,
         handleUploadUrl: "/api/takes/upload",
         multipart: blob.size > MULTIPART_BYTES,
+        // The upload is allowed only if this much space is free.
+        clientPayload: JSON.stringify({ bytes: blob.size }),
         abortSignal: signal,
         onUploadProgress: ({ percentage }) => onProgress?.(percentage),
       });
     } catch {
       const unsure: PendingTake = { ...current, stage: "unsure" };
       // The reply may have been lost, or the upload refused for being signed
-      // out; saving tells which.
+      // out or over a limit; saving, then asking, tells which.
       if (!signal?.aborted) {
         try {
           const result = await save(unsure.takeId);
           if (result.ok) return { ok: true };
           if (result.signedOut) return signedOut(result.error, unsure);
+          const { message } = await uploadAllowance(blob.size);
+          if (message) return failed(message, unsure);
         } catch (error) {
           unstable_rethrow(error);
         }

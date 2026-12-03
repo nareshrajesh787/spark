@@ -2,7 +2,7 @@
 import { del, head } from "@vercel/blob";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/db/client";
-import { takes, talks, user } from "@/db/schema";
+import { takes, talks, uploadGrants, user } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@/db/test-db";
 import { createTake, TalkNotFoundError } from "@/takes/repo";
@@ -192,6 +192,31 @@ describe("talk repository", () => {
       expect(await db.select().from(takes)).toMatchObject([
         { talkId: kept.id },
       ]);
+    });
+
+    it("deleteTalk releases the uploads of its takes, and no others", async () => {
+      const doomed = await talkWithTakes("user-a", "one");
+      await talkWithTakes("user-a", "two");
+      await db.insert(uploadGrants).values(
+        ["one", "two"].map((name) => ({
+          pathname: `users/user-a/takes/${name}.webm`,
+          userId: "user-a",
+          bytes: 10,
+          state: "stored" as const,
+          createdAt: new Date("2020-01-01"),
+        })),
+      );
+      const states = async () =>
+        (
+          await db.select().from(uploadGrants).orderBy(uploadGrants.pathname)
+        ).map((grant) => grant.state);
+      vi.mocked(del).mockRejectedValueOnce(new Error("store down"));
+
+      await expect(deleteTalk(db, "user-a", doomed.id)).rejects.toThrow();
+      expect(await states()).toEqual(["stored", "stored"]);
+
+      await deleteTalk(db, "user-a", doomed.id);
+      expect(await states()).toEqual(["released", "stored"]);
     });
 
     it("keeps the rows when the blob store fails, so it can be retried", async () => {
