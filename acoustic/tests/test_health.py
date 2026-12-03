@@ -6,6 +6,6 @@ client = TestClient(app)
 
 
 def test_health_ok():
-    response = client.get("/health")
+    response = client.get("/acoustic/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}

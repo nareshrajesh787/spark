@@ -13,6 +13,7 @@ __pycache__/
 
 # env and secrets
 .env*
+!.env.example
 
 # test output
 playwright-report/

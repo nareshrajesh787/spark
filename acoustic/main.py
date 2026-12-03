@@ -1,8 +1,13 @@
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 
-app = FastAPI()
+# Vercel forwards the original request path, so routes live under the rewrite prefix.
+router = APIRouter(prefix="/acoustic")
 
 
-@app.get("/health")
+@router.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+app = FastAPI()
+app.include_router(router)
