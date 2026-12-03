@@ -321,7 +321,7 @@ Used to choose models and to catch regressions when prompts change.
 - The **recording screen** is the signature moment: calm, focused, live waveform/level, clear timer and time-limit cues.
 - The **feedback report** reads like a coach's note first and a data sheet second.
 - Timelines (pace, pitch, pauses) aligned to the transcript and playable.
-- Light and dark themes; mobile-first layouts that scale up to desktop.
+- Light and dark themes. Phone and desktop get distinct layouts: see [2026-12-03-spark-desktop-design.md](2026-12-03-spark-desktop-design.md).
 - Purposeful motion (results arriving step by step, level changes), never gratuitous.
 
 ## 9. Phasing
