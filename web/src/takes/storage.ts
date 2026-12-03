@@ -6,10 +6,48 @@ export { takePathname, userPrefix } from "./paths";
 
 const PRIVATE_HOST = ".private.blob.vercel-storage.com";
 
+/** Longest wait for the store to answer. */
+export const STORE_TIMEOUT_MS = 10_000;
+
+/**
+ * A store call with a deadline. The SDK retries failures up to ten times with
+ * growing pauses and takes no option for fewer, so the call is both aborted,
+ * which ends the retries, and no longer waited for.
+ */
+async function withDeadline<T>(
+  call: (abortSignal: AbortSignal) => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  const controller = new AbortController();
+  // No reason given: the SDK stops retrying only for an `AbortError`.
+  const abort = () => controller.abort();
+  if (signal?.aborted) abort();
+  // Left in place afterwards, so it can still stop a download.
+  else signal?.addEventListener("abort", abort, { once: true });
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      abort();
+      reject(new Error("The blob store didn't answer in time"));
+    }, STORE_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([call(controller.signal), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** What the store holds at a pathname, or null when nothing is there. */
 export async function statBlob(pathname: string) {
   try {
-    const { size, contentType, url, pathname: found } = await head(pathname);
+    const {
+      size,
+      contentType,
+      url,
+      pathname: found,
+    } = await withDeadline((abortSignal) => head(pathname, { abortSignal }));
     return {
       pathname: found,
       size,
@@ -23,9 +61,9 @@ export async function statBlob(pathname: string) {
 }
 
 export async function deleteBlobs(pathnames: string[]): Promise<void> {
-  if (pathnames.length > 0) {
-    await del(pathnames.length === 1 ? pathnames[0]! : pathnames);
-  }
+  if (pathnames.length === 0) return;
+  const target = pathnames.length === 1 ? pathnames[0]! : pathnames;
+  await withDeadline((abortSignal) => del(target, { abortSignal }));
 }
 
 /** Inclusive byte positions. */
@@ -42,11 +80,11 @@ export async function streamBlob(
   // A compressed response would put the byte positions out.
   const headers: Record<string, string> = { "accept-encoding": "identity" };
   if (range) headers.range = `bytes=${range.start}-${range.end}`;
-  const result = await get(pathname, {
-    access: "private",
-    headers,
-    abortSignal: signal,
-  });
+  // The deadline covers the wait for a response, not the download after it.
+  const result = await withDeadline(
+    (abortSignal) => get(pathname, { access: "private", headers, abortSignal }),
+    signal,
+  );
   if (!result || result.statusCode !== 200) return null;
   if (!range) return result.stream;
 

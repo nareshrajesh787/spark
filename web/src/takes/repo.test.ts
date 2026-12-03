@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { del, get, head } from "@vercel/blob";
+import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { captureConsole } from "@/auth/console-testing";
 import type { Db } from "@/db/client";
 import { takes } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
@@ -233,6 +235,7 @@ describe("take repository", () => {
 
     await expect(attempt(limit + 1001)).rejects.toThrow(/too long/);
     expect(await rows()).toHaveLength(0);
+    store.put(path);
     await expect(attempt(limit + 1000)).resolves.toMatchObject({ kind });
   });
 
@@ -258,6 +261,122 @@ describe("take repository", () => {
       InvalidTakeError,
     );
     expect(await rows()).toHaveLength(0);
+  });
+
+  describe("refused uploads", () => {
+    const refuse = async (overrides: object = {}) =>
+      expect(
+        createTake(db, "user-a", takeInput("user-a", overrides)),
+      ).rejects.toThrow(InvalidTakeError);
+
+    const expectDeleted = () => {
+      expect(del).toHaveBeenCalledExactlyOnceWith(path, expect.anything());
+      expect(store.blobs.has(path)).toBe(false);
+    };
+
+    it("deletes a recording that is too long", async () => {
+      await refuse({ durationMs: 3_600_000 });
+
+      expectDeleted();
+    });
+
+    it("deletes a file over 100 MB", async () => {
+      store.putOversize(path);
+
+      await refuse();
+
+      expectDeleted();
+    });
+
+    it("deletes a file with another content type", async () => {
+      store.put(path, "text/html");
+
+      await refuse();
+
+      expectDeleted();
+    });
+
+    it.each([
+      ["another user's", async () => (await talkFor("user-b")).id],
+      ["a missing", async () => OTHER_TAKE_ID],
+    ])("deletes a recording for %s talk", async (_name, talkId) => {
+      await refuse({ kind: "talk", talkId: await talkId() });
+
+      expectDeleted();
+    });
+
+    it("still says why when the delete fails", async () => {
+      vi.mocked(del).mockRejectedValue(new Error(`no ${path}`));
+      const output = captureConsole();
+
+      await expect(
+        createTake(
+          db,
+          "user-a",
+          takeInput("user-a", { durationMs: 3_600_000 }),
+        ),
+      ).rejects.toThrow(/too long/);
+      expect(output()).toContain("Deleting a refused upload failed");
+      expect(output()).not.toContain(path);
+    });
+
+    it("never deletes a saved take's audio on a bad retry", async () => {
+      const saved = await createTake(db, "user-a", takeInput("user-a"));
+
+      for (const overrides of [
+        { durationMs: 3_600_000 },
+        { kind: "talk", talkId: OTHER_TAKE_ID },
+      ]) {
+        await expect(
+          createTake(db, "user-a", takeInput("user-a", overrides)),
+        ).resolves.toEqual(saved);
+      }
+      store.put(path, "text/html");
+      await createTake(db, "user-a", takeInput("user-a"));
+
+      expect(del).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        "another user's pathname",
+        { blobPathname: `users/user-b/takes/${TAKE_ID}.webm` },
+      ],
+      [
+        "a pathname for another take",
+        { takeId: OTHER_TAKE_ID, durationMs: 3_600_000 },
+      ],
+      ["malformed input", { kind: "talk", talkId: null }],
+    ])("deletes nothing for %s", async (_name, overrides) => {
+      await refuse(overrides);
+
+      expect(del).not.toHaveBeenCalled();
+    });
+
+    it("deletes nothing when the upload didn't arrive", async () => {
+      store.blobs.clear();
+
+      await refuse();
+
+      expect(del).not.toHaveBeenCalled();
+    });
+
+    it("deletes nothing when the store or database fails", async () => {
+      vi.mocked(head).mockRejectedValueOnce(new Error("store down"));
+      await expect(
+        createTake(db, "user-a", takeInput("user-a")),
+      ).rejects.toThrow("store down");
+      await db.execute(sql`alter table "talks" rename to "talks_gone"`);
+      await expect(
+        createTake(
+          db,
+          "user-a",
+          takeInput("user-a", { kind: "talk", talkId: OTHER_TAKE_ID }),
+        ),
+      ).rejects.not.toThrow(InvalidTakeError);
+
+      expect(del).not.toHaveBeenCalled();
+    });
   });
 
   it("passes on a blob store failure without saving", async () => {
@@ -325,7 +444,7 @@ describe("take repository", () => {
 
     await deleteTake(db, "user-a", TAKE_ID);
 
-    expect(del).toHaveBeenCalledExactlyOnceWith(path);
+    expect(del).toHaveBeenCalledExactlyOnceWith(path, expect.anything());
     expect(await rows()).toHaveLength(0);
   });
 

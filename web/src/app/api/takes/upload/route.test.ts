@@ -84,6 +84,16 @@ describe("POST /api/takes/upload", () => {
     expect(payload).not.toHaveProperty("onUploadCompleted");
   });
 
+  it("issues a token that expires in ten minutes", async () => {
+    const before = Date.now();
+
+    const { clientToken } = await (await requestToken(ownPath())).json();
+
+    const { validUntil } = getPayloadFromClientToken(clientToken);
+    expect(validUntil).toBeGreaterThanOrEqual(before + 10 * 60_000);
+    expect(validUntil).toBeLessThanOrEqual(Date.now() + 10 * 60_000);
+  });
+
   it("rejects when signed out", async () => {
     const response = await requestToken(ownPath(), "");
 

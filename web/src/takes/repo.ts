@@ -1,5 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
+import { logSafely } from "@/auth/log";
 import type { Db } from "@/db/client";
 import { TAKE_KINDS, takes, type Take } from "@/db/schema";
 import { getTalk } from "@/talks/repo";
@@ -26,7 +27,15 @@ export class ForbiddenPathError extends InvalidTakeError {
   override name = "ForbiddenPathError";
 }
 
-export class TalkNotFoundError extends InvalidTakeError {
+/**
+ * The upload can never become a take, so it is deleted: a recording with no row
+ * would be one its owner can't see or delete.
+ */
+export class UnusableUploadError extends InvalidTakeError {
+  override name = "UnusableUploadError";
+}
+
+export class TalkNotFoundError extends UnusableUploadError {
   override name = "TalkNotFoundError";
   constructor() {
     super("That talk no longer exists.");
@@ -74,15 +83,25 @@ async function assertStoredAudio(pathname: string, mimeType: string) {
     throw new InvalidTakeError("The upload didn't arrive. Please try again.");
   }
   if (blob.size > MAX_TAKE_BYTES) {
-    throw new InvalidTakeError("That file is too large. The limit is 100 MB.");
+    throw new UnusableUploadError(
+      "That file is too large. The limit is 100 MB.",
+    );
   }
   if (blob.size === 0) throw new InvalidTakeError("That file is empty.");
-  if (
-    !blob.isPrivate ||
-    blob.pathname !== pathname ||
-    blob.contentType !== mimeType
-  ) {
+  if (!blob.isPrivate || blob.pathname !== pathname) {
     throw new InvalidTakeError();
+  }
+  if (blob.contentType !== mimeType) throw new UnusableUploadError();
+}
+
+/** Best effort: the sender still needs to hear why the take was refused. */
+async function discardUpload(db: Db, userId: string, pathname: string) {
+  try {
+    // Never a saved take's audio, including one saved while we were checking.
+    if (await findByPathname(db, userId, pathname)) return;
+    await deleteBlobs([pathname]);
+  } catch (error) {
+    logSafely("error", "Deleting a refused upload failed", error);
   }
 }
 
@@ -115,16 +134,23 @@ export async function createTake(
   const saved = await findByPathname(db, userId, blobPathname);
   if (saved) return saved;
 
-  const limit = MAX_TAKE_MS[kind];
-  if (durationMs > limit + DURATION_TOLERANCE_MS) {
-    throw new InvalidTakeError(
-      `That recording is too long. The limit is ${limit / 60_000} minutes.`,
-    );
+  try {
+    const limit = MAX_TAKE_MS[kind];
+    if (durationMs > limit + DURATION_TOLERANCE_MS) {
+      throw new UnusableUploadError(
+        `That recording is too long. The limit is ${limit / 60_000} minutes.`,
+      );
+    }
+    if (talkId !== null && !(await getTalk(db, userId, talkId))) {
+      throw new TalkNotFoundError();
+    }
+    await assertStoredAudio(blobPathname, mimeType);
+  } catch (error) {
+    if (error instanceof UnusableUploadError) {
+      await discardUpload(db, userId, blobPathname);
+    }
+    throw error;
   }
-  if (talkId !== null && !(await getTalk(db, userId, talkId))) {
-    throw new TalkNotFoundError();
-  }
-  await assertStoredAudio(blobPathname, mimeType);
 
   const [created] = await db
     .insert(takes)

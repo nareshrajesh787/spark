@@ -20,6 +20,9 @@ const bodySchema = z.object({
   }),
 });
 
+/** Long enough to start an upload; a leaked token is soon useless. */
+const TOKEN_LIFETIME_MS = 10 * 60_000;
+
 const EXTENSIONS: string[] = Object.values(TAKE_EXTENSIONS);
 
 /** `takes/{id}.{extension}`, within a user's folder. */
@@ -61,6 +64,7 @@ export async function POST(request: Request): Promise<Response> {
         onBeforeGenerateToken: async () => ({
           allowedContentTypes: [...TAKE_MIME_TYPES],
           maximumSizeInBytes: MAX_TAKE_BYTES,
+          validUntil: Date.now() + TOKEN_LIFETIME_MS,
           addRandomSuffix: false,
           allowOverwrite: false,
         }),
