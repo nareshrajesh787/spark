@@ -112,7 +112,8 @@ describe("deleting many blobs", () => {
   it("lists only the user's folder, following every page", async () => {
     vi.mocked(list)
       .mockResolvedValueOnce(page(["users/a/1", "users/a/2"], "next"))
-      .mockResolvedValueOnce(page(["users/a/3"]));
+      .mockResolvedValueOnce(page(["users/a/3"]))
+      .mockResolvedValueOnce(page([]));
 
     await deleteUserBlobs("a");
 
@@ -121,12 +122,21 @@ describe("deleting many blobs", () => {
     ).toMatchObject([
       { prefix: "users/a/", cursor: undefined },
       { prefix: "users/a/", cursor: "next" },
+      // And once more from the start, to see that nothing is left.
+      { prefix: "users/a/", cursor: undefined },
     ]);
     expect(vi.mocked(del).mock.calls.flatMap(([batch]) => batch)).toEqual([
       "users/a/1",
       "users/a/2",
       "users/a/3",
     ]);
+  });
+
+  it("gives up, and says so, if the folder never empties", async () => {
+    vi.mocked(list).mockResolvedValue(page(["users/a/1"]));
+
+    await expect(deleteUserBlobs("a")).rejects.toThrow("still holds files");
+    expect(vi.mocked(del).mock.calls.length).toBeLessThanOrEqual(20);
   });
 
   it("refuses a user id that could name another folder", async () => {

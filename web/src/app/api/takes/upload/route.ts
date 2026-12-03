@@ -6,6 +6,7 @@ import {
   MAX_TAKE_BYTES,
   TAKE_EXTENSIONS,
   TAKE_MIME_TYPES,
+  UPLOAD_TOKEN_LIFETIME_MS,
 } from "@/takes/limits";
 import { isTakeId, isUnderUserPrefix, userPrefix } from "@/takes/paths";
 
@@ -19,9 +20,6 @@ const bodySchema = z.object({
     multipart: z.boolean(),
   }),
 });
-
-/** Long enough to start an upload; a leaked token is soon useless. */
-const TOKEN_LIFETIME_MS = 10 * 60_000;
 
 const EXTENSIONS: string[] = Object.values(TAKE_EXTENSIONS);
 
@@ -64,7 +62,8 @@ export async function POST(request: Request): Promise<Response> {
         onBeforeGenerateToken: async () => ({
           allowedContentTypes: [...TAKE_MIME_TYPES],
           maximumSizeInBytes: MAX_TAKE_BYTES,
-          validUntil: Date.now() + TOKEN_LIFETIME_MS,
+          // Long enough to start an upload; a leaked token is soon useless.
+          validUntil: Date.now() + UPLOAD_TOKEN_LIFETIME_MS,
           addRandomSuffix: false,
           allowOverwrite: false,
         }),

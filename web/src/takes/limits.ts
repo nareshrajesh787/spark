@@ -4,6 +4,9 @@ import { PRACTICE_MAX_MS, TALK_MAX_MS } from "@/recording/limits";
 /** Largest audio file Spark stores. Check `blob.size` before uploading. */
 export const MAX_TAKE_BYTES = 100 * 1024 * 1024;
 
+/** How long an upload token can be used to start an upload. */
+export const UPLOAD_TOKEN_LIFETIME_MS = 10 * 60_000;
+
 /** The audio types Spark stores, with the file extension of each. */
 export const TAKE_EXTENSIONS = {
   "audio/webm": "webm",

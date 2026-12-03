@@ -44,6 +44,19 @@ describe("DeleteTalkButton", () => {
     expect(data.get("talkId")).toBe("talk-1");
   });
 
+  it("forgets an earlier failure after cancelling", async () => {
+    vi.mocked(removeTalk).mockResolvedValue({ error: "No luck. Try again." });
+    open();
+    fireEvent.click(button("Yes, delete it"));
+    await screen.findByRole("alert");
+    await waitFor(() => expect(button("Cancel")).toBeEnabled());
+
+    fireEvent.click(button("Cancel"));
+    open();
+
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("shows why a deletion failed", async () => {
     vi.mocked(removeTalk).mockResolvedValue({ error: "No luck. Try again." });
     open();

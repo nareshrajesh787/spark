@@ -10,6 +10,9 @@ const PRIVATE_HOST = ".private.blob.vercel-storage.com";
 /** Pathnames per delete call, so each call fits well inside the deadline. */
 const DELETE_BATCH = 100;
 
+/** Times a folder is gone through before giving up on emptying it. */
+const MAX_SWEEPS = 10;
+
 /** Longest wait for the store to answer. */
 export const STORE_TIMEOUT_MS = 10_000;
 
@@ -75,26 +78,35 @@ export async function deleteBlobs(pathnames: string[]): Promise<void> {
 
 /**
  * Deletes everything in the user's folder, including uploads that never became
- * takes. Returns only once every page has been deleted; after a failure,
- * calling it again carries on.
+ * takes. Returns only once a listing from the start comes back empty: deleting
+ * while paging may make the store's cursor skip files, so the folder is gone
+ * through again until none are left. After a failure, calling it again carries
+ * on.
  */
 export async function deleteUserBlobs(userId: string): Promise<void> {
   const prefix = userPrefix(userId);
-  let cursor: string | undefined;
-  do {
-    const page = await withDeadline((abortSignal) =>
-      list({ prefix, cursor, abortSignal }),
-    );
-    const pathnames = page.blobs.map((blob) => blob.pathname);
-    if (!pathnames.every((pathname) => pathname.startsWith(prefix))) {
-      throw new Error("The blob store listed files outside the folder");
+  const listFrom = (cursor?: string) =>
+    withDeadline((abortSignal) => list({ prefix, cursor, abortSignal }));
+
+  for (let sweep = 0; ; sweep++) {
+    let page = await listFrom();
+    if (page.blobs.length === 0 && !page.hasMore) return;
+    if (sweep === MAX_SWEEPS) {
+      throw new Error("The folder still holds files after repeated deletion");
     }
-    await deleteBlobs(pathnames);
-    if (page.hasMore && !page.cursor) {
-      throw new Error("The blob store gave no cursor for the next page");
+    for (;;) {
+      const pathnames = page.blobs.map((blob) => blob.pathname);
+      if (!pathnames.every((pathname) => pathname.startsWith(prefix))) {
+        throw new Error("The blob store listed files outside the folder");
+      }
+      await deleteBlobs(pathnames);
+      if (!page.hasMore) break;
+      if (!page.cursor) {
+        throw new Error("The blob store gave no cursor for the next page");
+      }
+      page = await listFrom(page.cursor);
     }
-    cursor = page.hasMore ? page.cursor : undefined;
-  } while (cursor);
+  }
 }
 
 /** Inclusive byte positions. */

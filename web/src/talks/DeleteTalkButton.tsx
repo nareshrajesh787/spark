@@ -10,11 +10,6 @@ import { removeTalk, type RemoveTalkState } from "./actions";
  */
 export function DeleteTalkButton({ talkId }: { talkId: string }) {
   const [step, setStep] = useState<"idle" | "confirming" | "cancelled">("idle");
-  const [state, action, pending] = useActionState<RemoveTalkState, FormData>(
-    removeTalk,
-    {},
-  );
-  const questionId = useId();
 
   if (step !== "confirming") {
     return (
@@ -32,6 +27,23 @@ export function DeleteTalkButton({ talkId }: { talkId: string }) {
     );
   }
 
+  return <Confirmation talkId={talkId} onCancel={() => setStep("cancelled")} />;
+}
+
+/** Holds the attempt's outcome, so cancelling forgets an earlier failure. */
+function Confirmation({
+  talkId,
+  onCancel,
+}: {
+  talkId: string;
+  onCancel: () => void;
+}) {
+  const [state, action, pending] = useActionState<RemoveTalkState, FormData>(
+    removeTalk,
+    {},
+  );
+  const questionId = useId();
+
   return (
     <div
       role="group"
@@ -41,7 +53,8 @@ export function DeleteTalkButton({ talkId }: { talkId: string }) {
       <p id={questionId} className="font-semibold">
         Delete this talk and all its recordings? This can’t be undone.
       </p>
-      {state.error && (
+      {/* Removed while retrying, so a repeated failure is announced again. */}
+      {!pending && state.error && (
         <p role="alert" className="text-sm font-semibold text-danger">
           {state.error}
         </p>
@@ -57,7 +70,7 @@ export function DeleteTalkButton({ talkId }: { talkId: string }) {
           size="sm"
           autoFocus
           disabled={pending}
-          onClick={() => setStep("cancelled")}
+          onClick={onCancel}
         >
           Cancel
         </Button>

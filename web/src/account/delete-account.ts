@@ -1,8 +1,9 @@
 // Server only.
-import { and, eq, isNull, lt, or } from "drizzle-orm";
+import { and, asc, eq, isNull, lt, or } from "drizzle-orm";
 import { logSafely } from "@/auth/log";
 import type { Db } from "@/db/client";
-import { user, verification } from "@/db/schema";
+import { deletedUsers, user, verification } from "@/db/schema";
+import { UPLOAD_TOKEN_LIFETIME_MS } from "@/takes/limits";
 import { deleteUserBlobs, userPrefix } from "@/takes/storage";
 
 /**
@@ -10,16 +11,19 @@ import { deleteUserBlobs, userPrefix } from "@/takes/storage";
  *
  * 1. Everything in their blob folder. If that fails, this throws with the user
  *    row still there, so they stay signed in and can try again.
- * 2. The user row, which takes their talks, takes, sessions and sign-in
- *    methods with it (all cascade), and their verification records.
+ * 2. In one transaction: the user row, which takes their talks, takes, sessions
+ *    and sign-in methods with it (all cascade), and their verification records.
+ *    A tombstone with the id is left behind.
  * 3. The folder again, for uploads that arrived meanwhile.
+ * 4. Later, `sweepDeletedAccounts` goes through the folder once more and drops
+ *    the tombstone. That covers a failure in step 3 (logged, not thrown: the
+ *    account is gone, so its owner has nothing left to retry), a commit in step
+ *    2 whose answer was lost, and uploads that finish late.
  *
- * Residual window: an upload token already issued stays valid for up to 10
- * minutes (see `/api/takes/upload`), and an upload started with one can finish
- * after step 3. Such a file is private, has no row and is never served, but it
- * stays in the store until this is run again for the same id. The same goes for
- * a failure in step 3, which is logged with the folder rather than thrown: the
- * account is gone by then, so its owner has nothing left to retry.
+ * Residual window: an upload token already issued can start an upload for up to
+ * 10 minutes (see `/api/takes/upload`). One still running when the tombstone's
+ * sweep happens, at least 70 minutes after deletion, would leave a file: it is
+ * private, has no row and is never served, but nothing removes it.
  */
 export async function deleteAccount(db: Db, userId: string): Promise<void> {
   await deleteUserBlobs(userId);
@@ -39,6 +43,7 @@ export async function deleteAccount(db: Db, userId: string): Promise<void> {
         ),
       );
     await tx.delete(user).where(eq(user.id, userId));
+    await tx.insert(deletedUsers).values({ userId });
   });
   try {
     await deleteUserBlobs(userId);
@@ -49,6 +54,36 @@ export async function deleteAccount(db: Db, userId: string): Promise<void> {
       error,
     );
   }
+}
+
+/** The upload token's lifetime, and an hour for a slow upload to finish. */
+export const TOMBSTONE_AGE_MS = UPLOAD_TOKEN_LIFETIME_MS + 60 * 60_000;
+
+/**
+ * Sweeps the folders of accounts deleted long enough ago, removing a tombstone
+ * only once its folder is empty. Failures are logged and left for next time.
+ */
+export async function sweepDeletedAccounts(
+  db: Db,
+  now: Date,
+): Promise<{ swept: number; failed: number }> {
+  const cutoff = new Date(now.getTime() - TOMBSTONE_AGE_MS);
+  const due = await db
+    .select({ userId: deletedUsers.userId })
+    .from(deletedUsers)
+    .where(lt(deletedUsers.deletedAt, cutoff))
+    .orderBy(asc(deletedUsers.deletedAt));
+  let swept = 0;
+  for (const { userId } of due) {
+    try {
+      await deleteUserBlobs(userId);
+      await db.delete(deletedUsers).where(eq(deletedUsers.userId, userId));
+      swept++;
+    } catch (error) {
+      logSafely("error", `Sweeping users/${userId}/ failed`, error);
+    }
+  }
+  return { swept, failed: due.length - swept };
 }
 
 /** How long a first Google sign-in has to give a date of birth. */

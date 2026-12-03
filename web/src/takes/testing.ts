@@ -14,7 +14,12 @@ type Stored = { bytes: Uint8Array; contentType: string; size?: number };
 
 export function fakeBlobStore() {
   const blobs = new Map<string, Stored>();
-  const options = { honoursRange: true, pageSize: 1000 };
+  const options = {
+    honoursRange: true,
+    pageSize: 1000,
+    /** Pages by position instead, so deleting between pages skips some. */
+    offsetCursors: false,
+  };
 
   const metadata = (pathname: string, stored: Stored) => ({
     pathname,
@@ -68,20 +73,26 @@ export function fakeBlobStore() {
         blob: metadata(pathname, stored),
       };
     },
-    /** Pages by pathname, so deleting between pages skips nothing. */
+    /** Pages by pathname by default, so deleting between pages skips nothing. */
     list: async ({
       prefix = "",
       cursor = "",
     }: { prefix?: string; cursor?: string } = {}) => {
+      const offset = options.offsetCursors ? Number(cursor) : 0;
+      const after = options.offsetCursors ? "" : cursor;
       const found = [...blobs]
-        .filter(([path]) => path.startsWith(prefix) && path > cursor)
-        .sort(([a], [b]) => (a < b ? -1 : 1));
+        .filter(([path]) => path.startsWith(prefix) && path > after)
+        .sort(([a], [b]) => (a < b ? -1 : 1))
+        .slice(offset);
       const page = found.slice(0, options.pageSize);
       const hasMore = found.length > page.length;
+      const next = options.offsetCursors
+        ? String(offset + page.length)
+        : page.at(-1)?.[0];
       return {
         blobs: page.map(([path, stored]) => metadata(path, stored)),
         hasMore,
-        cursor: hasMore ? page.at(-1)![0] : undefined,
+        cursor: hasMore ? next : undefined,
       };
     },
     del: async (pathname: string | string[]) => {

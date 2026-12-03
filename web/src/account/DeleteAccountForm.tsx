@@ -18,7 +18,16 @@ export function DeleteAccountForm() {
   return (
     <form action={action} className="flex flex-col items-start gap-4">
       <div className="w-full">
-        <Field label="Type “delete” to confirm" error={state.confirmationError}>
+        <Field
+          label="Type “delete” to confirm"
+          // Errors are removed while sending, so repeats are announced again.
+          error={
+            !pending &&
+            state.confirmationError && (
+              <span role="alert">{state.confirmationError}</span>
+            )
+          }
+        >
           <input
             ref={input}
             name="confirmation"
@@ -29,7 +38,7 @@ export function DeleteAccountForm() {
           />
         </Field>
       </div>
-      {state.error && (
+      {!pending && state.error && (
         <p role="alert" className="text-sm font-semibold text-danger">
           {state.error}
         </p>

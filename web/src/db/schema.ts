@@ -126,6 +126,15 @@ export const talks = pgTable(
   ],
 );
 
+/**
+ * Accounts deleted lately, whose blob folders are swept once more after any
+ * upload still under way has had time to land. No foreign key: the user is gone.
+ */
+export const deletedUsers = pgTable("deleted_users", {
+  userId: text("user_id").primaryKey(),
+  deletedAt: timestamptz("deleted_at").notNull().defaultNow(),
+});
+
 export const TAKE_KINDS = ["talk", "practice", "onboarding"] as const;
 export const TAKE_STATUSES = ["uploaded"] as const;
 

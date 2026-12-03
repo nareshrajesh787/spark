@@ -1,15 +1,23 @@
 // @vitest-environment node
+import { del, list } from "@vercel/blob";
 import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { captureConsole } from "@/auth/console-testing";
+import { deleteAccount } from "@/account/delete-account";
 import type { Db } from "@/db/client";
-import { user } from "@/db/schema";
+import { deletedUsers, user } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
+import { fakeBlobStore, type FakeBlobStore } from "@/takes/testing";
 import { GET } from "./route";
 
 const request = vi.hoisted(() => ({ db: undefined as unknown }));
 
 vi.mock("@/db/client", () => ({ getDb: () => request.db }));
+vi.mock("@vercel/blob", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@vercel/blob")>()),
+  del: vi.fn(),
+  list: vi.fn(),
+}));
 
 const SECRET = "cron-secret-for-tests";
 
@@ -22,8 +30,14 @@ const call = (authorization?: string) =>
 
 describe("purge-signups cron route", () => {
   let db: Db;
+  let store: FakeBlobStore;
 
   beforeEach(async () => {
+    store = fakeBlobStore();
+    vi.mocked(del).mockReset().mockImplementation(store.del);
+    vi.mocked(list)
+      .mockReset()
+      .mockImplementation(store.list as never);
     db = await createTestDb();
     request.db = db;
     await db.insert(user).values({
@@ -36,6 +50,7 @@ describe("purge-signups cron route", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
@@ -44,8 +59,49 @@ describe("purge-signups cron route", () => {
     const response = await call(`Bearer ${SECRET}`);
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ purged: 1 });
+    expect(await response.json()).toEqual({ purged: 1, swept: 0, failed: 0 });
     expect(await db.select().from(user)).toEqual([]);
+  });
+
+  /** An account deleted 90 minutes ago, then a file that arrived late. */
+  async function lateUploadAfterDeletion() {
+    await deleteAccount(db, "old");
+    store.put("users/old/takes/late.webm");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 90 * 60_000);
+  }
+
+  it("sweeps up after a deleted account and drops its tombstone", async () => {
+    await lateUploadAfterDeletion();
+
+    const response = await call(`Bearer ${SECRET}`);
+
+    expect(await response.json()).toEqual({ purged: 0, swept: 1, failed: 0 });
+    expect(store.blobs.size).toBe(0);
+    expect(await db.select().from(deletedUsers)).toEqual([]);
+  });
+
+  it("reports a sweep that failed, keeping its tombstone", async () => {
+    await lateUploadAfterDeletion();
+    vi.mocked(del).mockRejectedValue(new Error("down"));
+    captureConsole();
+
+    const response = await call(`Bearer ${SECRET}`);
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({ swept: 0, failed: 1 });
+    expect(await db.select().from(deletedUsers)).toHaveLength(1);
+  });
+
+  it("still sweeps when purging fails", async () => {
+    await lateUploadAfterDeletion();
+    await db.execute(sql`alter table "user" rename to "gone"`);
+    captureConsole();
+
+    const response = await call(`Bearer ${SECRET}`);
+
+    expect(response.status).toBe(500);
+    expect(store.blobs.size).toBe(0);
   });
 
   it.each([

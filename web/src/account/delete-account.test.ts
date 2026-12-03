@@ -1,12 +1,13 @@
 // @vitest-environment node
 import { del, list } from "@vercel/blob";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { captureConsole } from "@/auth/console-testing";
 import { post, signUpBody, testAuth } from "@/auth/testing";
 import type { Db } from "@/db/client";
 import {
   account,
+  deletedUsers,
   session,
   takes,
   talks,
@@ -15,7 +16,12 @@ import {
 } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import { fakeBlobStore, type FakeBlobStore } from "@/takes/testing";
-import { deleteAccount, purgeAbandonedSignUps } from "./delete-account";
+import {
+  deleteAccount,
+  purgeAbandonedSignUps,
+  sweepDeletedAccounts,
+  TOMBSTONE_AGE_MS,
+} from "./delete-account";
 
 vi.mock("@vercel/blob", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@vercel/blob")>()),
@@ -162,14 +168,42 @@ describe("deleteAccount", () => {
     expect(blobsOf(mine.id)).toEqual([]);
   });
 
-  it("sweeps again for an upload that lands during the deletion", async () => {
-    const late = `users/${mine.id}/takes/late.webm`;
-    vi.mocked(list).mockImplementationOnce((async (call: never) => {
+  /** Runs `then` once, after the store first reports an empty folder. */
+  const afterFirstSweep = (then: () => void) => {
+    let done = false;
+    vi.mocked(list).mockImplementation((async (call: never) => {
       const page = await store.list(call);
-      // Arrives after the first sweep has looked.
-      store.put(late);
+      if (!done && page.blobs.length === 0) {
+        done = true;
+        then();
+      }
       return page;
     }) as never);
+  };
+
+  it("leaves nothing behind when cursors are positions", async () => {
+    for (let i = 0; i < 9; i++) store.put(`users/${mine.id}/takes/${i}.webm`);
+    expect(blobsOf(mine.id)).toHaveLength(10);
+    Object.assign(store.options, { pageSize: 2, offsetCursors: true });
+
+    await deleteAccount(db, mine.id);
+
+    expect(blobsOf(mine.id)).toEqual([]);
+    expect(await counts(mine.id)).toEqual(NONE);
+  });
+
+  it("keeps the user row if the folder won't empty", async () => {
+    vi.mocked(del).mockResolvedValue();
+
+    await expect(deleteAccount(db, mine.id)).rejects.toThrow("still holds");
+
+    expect(await counts(mine.id)).toEqual(ALL);
+    expect(await db.select().from(deletedUsers)).toEqual([]);
+  });
+
+  it("sweeps again for an upload that lands during the deletion", async () => {
+    const late = `users/${mine.id}/takes/late.webm`;
+    afterFirstSweep(() => store.put(late));
 
     await deleteAccount(db, mine.id);
 
@@ -177,9 +211,9 @@ describe("deleteAccount", () => {
   });
 
   it("finishes, and records the folder, if only the second sweep fails", async () => {
-    vi.mocked(list)
-      .mockImplementationOnce(store.list as never)
-      .mockRejectedValueOnce(new Error("down"));
+    afterFirstSweep(() =>
+      vi.mocked(list).mockRejectedValueOnce(new Error("down")),
+    );
     const output = captureConsole();
 
     await deleteAccount(db, mine.id);
@@ -187,6 +221,24 @@ describe("deleteAccount", () => {
     expect(await counts(mine.id)).toEqual(NONE);
     expect(output()).toContain(`users/${mine.id}/`);
     expect(output()).not.toContain(mine.email);
+    expect(await db.select().from(deletedUsers)).toHaveLength(1);
+  });
+
+  it("leaves a tombstone holding only the id and the time", async () => {
+    await deleteAccount(db, mine.id);
+
+    expect(await db.select().from(deletedUsers)).toStrictEqual([
+      { userId: mine.id, deletedAt: expect.any(Date) },
+    ]);
+  });
+
+  it("writes the tombstone only if the user row goes too", async () => {
+    await db.execute(sql`alter table "verification" rename to "gone"`);
+
+    await expect(deleteAccount(db, mine.id)).rejects.toThrow();
+
+    expect(await db.select().from(deletedUsers)).toEqual([]);
+    expect(await db.select().from(user)).toHaveLength(2);
   });
 
   it("can run again after the account is gone, sweeping what remains", async () => {
@@ -197,6 +249,70 @@ describe("deleteAccount", () => {
 
     expect(blobsOf(mine.id)).toEqual([]);
     expect(await counts(theirs.id)).toEqual(ALL);
+  });
+});
+
+describe("sweepDeletedAccounts", () => {
+  const NOW = new Date("2026-12-02T12:00:00Z");
+  const ago = (ms: number) => new Date(NOW.getTime() - ms);
+
+  let db: Db;
+  let store: FakeBlobStore;
+
+  const tombstone = async (userId: string, deletedAt: Date) => {
+    await db.insert(deletedUsers).values({ userId, deletedAt });
+    store.put(`users/${userId}/takes/late.webm`);
+  };
+
+  const remaining = async () =>
+    (await db.select().from(deletedUsers)).map((row) => row.userId).sort();
+
+  beforeEach(async () => {
+    db = await createTestDb();
+    store = fakeBlobStore();
+    vi.mocked(del).mockReset().mockImplementation(store.del);
+    vi.mocked(list)
+      .mockReset()
+      .mockImplementation(store.list as never);
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("waits out the upload token's lifetime and an hour more", () => {
+    expect(TOMBSTONE_AGE_MS).toBe(70 * 60_000);
+  });
+
+  it("sweeps only old enough tombstones, then removes them", async () => {
+    await tombstone("old", ago(TOMBSTONE_AGE_MS + 1));
+    await tombstone("recent", ago(TOMBSTONE_AGE_MS - 1000));
+
+    expect(await sweepDeletedAccounts(db, NOW)).toEqual({
+      swept: 1,
+      failed: 0,
+    });
+
+    expect([...store.blobs.keys()]).toEqual(["users/recent/takes/late.webm"]);
+    expect(await remaining()).toEqual(["recent"]);
+  });
+
+  it("keeps a tombstone whose sweep failed, and carries on", async () => {
+    await tombstone("broken", ago(TOMBSTONE_AGE_MS * 3));
+    await tombstone("fine", ago(TOMBSTONE_AGE_MS * 2));
+    vi.mocked(del).mockRejectedValueOnce(new Error("down"));
+    const output = captureConsole();
+
+    expect(await sweepDeletedAccounts(db, NOW)).toEqual({
+      swept: 1,
+      failed: 1,
+    });
+
+    expect(await remaining()).toEqual(["broken"]);
+    expect(output()).toContain("users/broken/");
+
+    await sweepDeletedAccounts(db, NOW);
+
+    expect(await remaining()).toEqual([]);
+    expect(store.blobs.size).toBe(0);
   });
 });
 

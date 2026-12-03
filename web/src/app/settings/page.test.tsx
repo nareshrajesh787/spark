@@ -65,6 +65,9 @@ describe("settings page", () => {
       "Type “delete” to confirm.",
     );
     expect(confirmation()).toHaveFocus();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Type “delete” to confirm.",
+    );
   });
 
   it("announces a failed deletion", async () => {
