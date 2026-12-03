@@ -85,9 +85,9 @@ acoustic/
 **Interfaces:**
 - Produces: `pnpm --dir web test` (Vitest), `pnpm --dir web e2e` (Playwright), `pnpm --dir web lint`, `pnpm --dir web typecheck`; `uv run --directory acoustic pytest`; acoustic `GET /health → {"status":"ok"}`.
 
-- [ ] **Step 1:** `pnpm create next-app@latest web --ts --app --tailwind --eslint --src-dir --import-alias "@/*" --use-pnpm`. Enable `"strict": true` (default). Add scripts `typecheck: tsc --noEmit`, `test: vitest run`, `e2e: playwright test`.
+- [ ] **Step 1:** `pnpm create next-app@latest web --ts --app --tailwind --eslint --src-dir --import-alias "@/*" --use-pnpm`. Enable `"strict": true` (default). Add scripts `typecheck: tsc --noEmit`, `test: vitest run`, `e2e: playwright test`. Add `prettier` as a dev dependency (the `.claude/hooks/format-lint.sh` hook runs `web/node_modules/.bin/prettier` and `eslint`). Pin `typescript` to the newest version that `typescript-eslint` supports — as of 2026-12-02 that is **6.x**; TS 7 crashes typescript-eslint.
 - [ ] **Step 2:** Add Vitest (jsdom env, `@testing-library/react`, `@testing-library/jest-dom`) and a smoke test `web/src/app/page.test.tsx` → `renders the Spark name` asserting `screen.getByText(/spark/i)`. Run `pnpm --dir web test` → FAIL (page has default content), then replace `app/page.tsx` with a minimal page containing "Spark" → PASS.
-- [ ] **Step 3:** Python service: `uv init --app acoustic`, Python 3.13, deps `fastapi`, dev deps `pytest`, `httpx`. Test `acoustic/tests/test_health.py::test_health_ok` asserts `GET /health` returns 200 and `{"status": "ok"}`. Run `uv run --directory acoustic pytest` → FAIL, implement `main.py` (`app = FastAPI()`), → PASS.
+- [ ] **Step 3:** Python service: `uv init --app acoustic`, Python 3.13, deps `fastapi`, dev deps `pytest`, `httpx`, `ruff` (the format/lint hook runs `acoustic/.venv/bin/ruff`). Test `acoustic/tests/test_health.py::test_health_ok` asserts `GET /health` returns 200 and `{"status": "ok"}`. Run `uv run --directory acoustic pytest` → FAIL, implement `main.py` (`app = FastAPI()`), → PASS.
 - [ ] **Step 4:** Root `vercel.json`:
 
 ```json
