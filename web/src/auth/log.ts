@@ -19,10 +19,19 @@ function redact(value: unknown, depth = 0): unknown {
   );
 }
 
-export function logSafely(level: Level, message: string, ...args: unknown[]) {
+/** The message as text. Callers don't always pass a string. */
+function describeMessage(message: unknown) {
+  if (message instanceof Error) {
+    return `Error ${JSON.stringify(describeError(message))}`;
+  }
+  if (typeof message !== "string") return "[non-text message]";
   // Some callers pass an error's message instead of the error.
-  const text = message.includes("Failed query")
-    ? "Database query failed"
-    : message;
-  console[level](`[auth] ${text}`, ...args.map((arg) => redact(arg)));
+  return message.includes("Failed query") ? "Database query failed" : message;
+}
+
+export function logSafely(level: Level, message: unknown, ...args: unknown[]) {
+  console[level](
+    `[auth] ${describeMessage(message)}`,
+    ...args.map((arg) => redact(arg)),
+  );
 }

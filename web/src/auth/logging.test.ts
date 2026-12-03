@@ -6,6 +6,7 @@ import { session } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import type { Auth } from "./auth";
 import { captureConsole } from "./console-testing";
+import { logSafely } from "./log";
 import { BASE_URL, cookieFrom, post, signUpBody, testAuth } from "./testing";
 
 const PRIVATE = [
@@ -61,6 +62,30 @@ describe("what auth logs when the database fails", () => {
     expect(output()).not.toBe("");
     expectNothingPrivate(output());
     expect(output()).not.toMatch(/[0-9a-f]{32}:[0-9a-f]{64}/);
+  });
+
+  it("redacts an error passed where the message belongs", () => {
+    const output = captureConsole();
+    // What Better Auth's list-sessions endpoint passes.
+    const error = new Error(
+      "Failed query: select from session\nparams: sam@example.test",
+      { cause: { code: "42P01" } },
+    );
+
+    logSafely("error", error);
+
+    expect(output()).toContain("42P01");
+    expectNothingPrivate(output());
+  });
+
+  it("drops any other message that isn't text", () => {
+    const output = captureConsole();
+
+    logSafely("error", { email: "sam@example.test" });
+    logSafely("warn", undefined);
+
+    expect(output()).toContain("[auth]");
+    expectNothingPrivate(output());
   });
 
   it("survives errors thrown outside any endpoint", async () => {
