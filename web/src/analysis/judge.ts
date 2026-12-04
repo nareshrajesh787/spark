@@ -3,10 +3,11 @@
 import { z } from "zod";
 import type { TalkType } from "../talks/schema";
 import { clockSeconds } from "../talks/time";
+import type { DimensionJudgment, Judgment } from "./judgments";
 import { DATA_RULE, takeBlocks } from "./prompt";
 import { InvalidOutputError } from "./providers/errors";
 import type { LanguageModel } from "./providers/model";
-import { PRESETS, RUBRIC_VERSION, type Dimension, type Level } from "./rubrics";
+import { PRESETS, RUBRIC_VERSION, type Level } from "./rubrics";
 import type { Acoustics, Alignment, Measures, Span, Word } from "./types";
 
 export type JudgeInput = {
@@ -25,17 +26,7 @@ export type JudgeInput = {
   alignment: Alignment | null;
 };
 
-export type DimensionJudgment = {
-  name: Dimension;
-  level: Level;
-  evidence: string;
-  moments: Span[];
-};
-
-export type Judgment = {
-  rubricVersion: string;
-  dimensions: DimensionJudgment[];
-};
+export type { DimensionJudgment, Judgment };
 
 export const MIN_WORDS = 20;
 

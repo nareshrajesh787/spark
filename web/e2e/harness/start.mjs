@@ -67,7 +67,7 @@ await client.close();
 const env = Object.fromEntries(
   Object.entries(process.env).filter(
     ([name]) =>
-      !/^(DATABASE_|PG|POSTGRES|BLOB_|VERCEL|NEXT_PUBLIC_|BETTER_AUTH|GOOGLE_|GEMINI_|CRON_)/.test(
+      !/^(DATABASE_|PG|POSTGRES|BLOB_|VERCEL|NEXT_PUBLIC_|BETTER_AUTH|GOOGLE_|GEMINI_|CRON_|ANALYSIS_|ASSEMBLYAI_|ACOUSTIC_)/.test(
         name,
       ),
   ),

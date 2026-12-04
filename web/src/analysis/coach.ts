@@ -9,6 +9,7 @@ import {
   type JudgeInput,
   type Judgment,
 } from "./judge";
+import type { Coaching } from "./judgments";
 import { dataBlock, DATA_RULE, takeBlocks } from "./prompt";
 import type { LanguageModel } from "./providers/model";
 import { DIMENSIONS, LEVEL_LABELS, PRESETS } from "./rubrics";
@@ -20,11 +21,7 @@ export type CoachInput = JudgeInput & {
   daysUntilTalk?: number | null;
 };
 
-export type Coaching = {
-  fixes: { title: string; why: string; how: string; moment: Span }[];
-  strengths: { text: string; moment: Span }[];
-  otherIssues: string[];
-};
+export type { Coaching };
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 

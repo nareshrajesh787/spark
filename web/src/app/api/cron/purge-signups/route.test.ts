@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { captureConsole } from "@/auth/console-testing";
 import { deleteAccount } from "@/account/delete-account";
 import type { Db } from "@/db/client";
-import { deletedUsers, uploadGrants, user } from "@/db/schema";
+import { analysisCharges, deletedUsers, uploadGrants, user } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import { fakeBlobStore, type FakeBlobStore } from "@/takes/testing";
 import { GET } from "./route";
@@ -65,6 +65,8 @@ describe("purge-signups cron route", () => {
       failed: 0,
       reclaimed: 0,
       unreclaimed: 0,
+      transcriptsRemoved: 0,
+      transcriptsFailed: 0,
     });
     expect(await db.select().from(user)).toEqual([]);
   });
@@ -153,6 +155,42 @@ describe("purge-signups cron route", () => {
     expect(response.status).toBe(500);
     expect(output()).toContain("Reclaiming expired uploads failed");
     expect(await db.select().from(user)).toEqual([]);
+  });
+
+  /** A transcript left at the provider by a take since deleted. */
+  const orphanedTranscript = () =>
+    db.insert(analysisCharges).values({
+      id: "gone:1",
+      analysisId: crypto.randomUUID(),
+      takeId: crypto.randomUUID(),
+      userId: "someone",
+      reservedUsd: 0.1,
+      providerJobId: "job-1",
+    });
+
+  it("removes transcripts left at the provider", async () => {
+    await orphanedTranscript();
+    vi.stubEnv("ASSEMBLYAI_API_KEY", "test-key");
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("{}"));
+
+    const response = await call(`Bearer ${SECRET}`);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ transcriptsRemoved: 1 });
+    expect(fetch.mock.calls[0]![1]).toMatchObject({ method: "DELETE" });
+  });
+
+  it("reports a transcript it couldn't remove", async () => {
+    await orphanedTranscript();
+    vi.stubEnv("ASSEMBLYAI_API_KEY", "");
+    captureConsole();
+
+    const response = await call(`Bearer ${SECRET}`);
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({ transcriptsFailed: 1 });
   });
 
   it("still sweeps when purging fails", async () => {
