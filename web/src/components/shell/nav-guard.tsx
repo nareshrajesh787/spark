@@ -59,7 +59,8 @@ export function NavGuardProvider({ children }: { children: React.ReactNode }) {
     setHolds((holds) => holds.filter((held) => held.key !== key));
   }, []);
   const intercept = (to: Destination) => {
-    if (!held) return false;
+    // The page already open stays as it is, so nothing would be lost.
+    if (!held || to.href === window.location.pathname) return false;
     setDestination(to);
     return true;
   };

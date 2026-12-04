@@ -70,6 +70,16 @@ describe("navigation guard", () => {
     testRouter.replace.mockReset();
   });
 
+  it("doesn't ask about a link to the page already open", () => {
+    window.history.replaceState(null, "", "/settings");
+    render(<Screen recorder />);
+
+    fireEvent.click(link());
+
+    expect(question()).toBeNull();
+    window.history.replaceState(null, "", "/");
+  });
+
   it("follows a link when nothing is held", () => {
     render(<Screen />);
 
