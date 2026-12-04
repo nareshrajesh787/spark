@@ -24,11 +24,9 @@ export of commit `99ad9b8` with `vercel deploy --target=preview`.
 
 ### Connecting GitHub
 
-Not done yet. Decided 2026-12-03: pushes to `main` deploy to production
-automatically; unfinished work stays on branches. After pull request #2 is merged,
-run `npx vercel@latest git connect https://github.com/nareshrajesh787/spark.git`
-and check the production deployment with `vercel ls spark`. The command may ask
-for the Vercel GitHub app to be installed in a browser; that is untested.
+Connected on 2026-12-03 after pull request #2 merged. The next push to `main`
+is the first automatic production deployment; check its log for
+"Production migration: the database is up to date."
 
 The repository is public. Keep Vercel's Git Fork Protection on: previews hold
 the real database and blob credentials.

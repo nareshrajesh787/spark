@@ -667,7 +667,9 @@ describe("TalkScreen on a wide window", () => {
       await click("Show comparison");
     };
     const view = () => screen.queryByRole("region", { name: "Compare takes" });
-    const audios = () => document.querySelectorAll("audio");
+    /** Players of saved takes; the unsaved one has its own tests. */
+    const audios = () =>
+      document.querySelectorAll('audio:not([aria-label="Unsaved recording"])');
     const pressR = (target: Element = document.body) =>
       act(async () => {
         fireEvent.keyDown(target, { key: "r" });
