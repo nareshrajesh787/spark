@@ -29,9 +29,21 @@ export const BackIcon = () => (
   </Icon>
 );
 
-export const PlayIcon = () => (
-  <Icon size={18}>
+export const PlayIcon = ({ size = 18 }: { size?: number }) => (
+  <Icon size={size}>
     <path fill="currentColor" d="M5 3.5v13l11-6.5z" />
+  </Icon>
+);
+
+export const StopIcon = ({ size = 18 }: { size?: number }) => (
+  <Icon size={size}>
+    <rect fill="currentColor" x="4" y="4" width="12" height="12" rx="2.5" />
+  </Icon>
+);
+
+export const CheckIcon = () => (
+  <Icon size={14}>
+    <path {...stroke} strokeWidth={2.6} d="m4 10.5 4 4 8-9" />
   </Icon>
 );
 

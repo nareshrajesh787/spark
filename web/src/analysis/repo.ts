@@ -140,3 +140,31 @@ export async function getAnalysis(
   const row = await findAnalysis(db, userId, takeId);
   return row && toView(row, now);
 }
+
+/** The status of each analysed take of the user's talk, by take id. */
+export async function listAnalysisStatuses(
+  db: Db,
+  userId: string,
+  talkId: string,
+): Promise<Map<string, AnalysisStatus>> {
+  if (!z.guid().safeParse(talkId).success) return new Map();
+  const rows = await db
+    .select({ takeId: analyses.takeId, status: analyses.status })
+    .from(analyses)
+    .innerJoin(
+      takes,
+      and(eq(takes.id, analyses.takeId), eq(takes.userId, analyses.userId)),
+    )
+    .where(and(eq(analyses.userId, userId), eq(takes.talkId, talkId)));
+  return new Map(rows.map((row) => [row.takeId, row.status]));
+}
+
+/** Whether any of the user's takes has been analysed. */
+export async function hasAnalyses(db: Db, userId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: analyses.id })
+    .from(analyses)
+    .where(eq(analyses.userId, userId))
+    .limit(1);
+  return rows.length > 0;
+}

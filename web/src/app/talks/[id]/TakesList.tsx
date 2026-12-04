@@ -18,6 +18,8 @@ import { formatTakeDate } from "@/talks/countdown";
 import { clockSeconds } from "@/talks/time";
 import { useToday } from "@/talks/use-today";
 import { takeName } from "@/takes/take-name";
+import { isUnderWay, rowLabel } from "./analysis/format";
+import type { AnalysisStatus } from "./analysis/types";
 
 /** What the browser is told about a take. Never where its audio is stored. */
 export type TakeSummary = {
@@ -25,6 +27,17 @@ export type TakeSummary = {
   durationMs: number;
   /** ISO timestamp. */
   createdAt: string;
+  /** Where its analysis has got to; absent while analysis is switched off. */
+  analysis?: AnalysisStatus | null;
+};
+
+/** What the list offers for feedback, when analysis is on. */
+export type FeedbackControls = {
+  statusOf: (take: TakeSummary) => AnalysisStatus | null;
+  openId: string | null;
+  /** It couldn't be shown just now. */
+  blocked: boolean;
+  onToggle: (id: string) => void;
 };
 
 /** A talk's takes, given oldest first and shown newest first. */
@@ -34,6 +47,7 @@ export function TakesList({
   silenced = false,
   onCompare,
   compareRef,
+  feedback,
 }: {
   takes: TakeSummary[];
   /** Announced, with focus moved to the list. */
@@ -44,6 +58,7 @@ export function TakesList({
   onCompare?: (ids: [string, string]) => void;
   /** The button that begins comparing, to give focus back to. */
   compareRef?: Ref<HTMLButtonElement>;
+  feedback?: FeedbackControls;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [notice, setNotice] = useState(savedNotice);
@@ -166,6 +181,7 @@ export function TakesList({
                 }
                 onPlay={(play) => setPlaying(play ? take.id : null)}
                 onDeleted={onDeleted}
+                feedback={feedback}
               />
             ))
             .reverse()}
@@ -183,9 +199,11 @@ function TakeRow({
   pick,
   onPlay,
   onDeleted,
+  feedback,
 }: {
   take: TakeSummary;
   name: string;
+  feedback?: FeedbackControls;
   playing: boolean;
   silenced: boolean;
   /** Choosing it for comparison, while that is under way. */
@@ -257,6 +275,8 @@ function TakeRow({
         </button>
       </div>
 
+      {feedback && <FeedbackButton take={take} name={name} {...feedback} />}
+
       {playing && (
         <>
           <audio
@@ -287,6 +307,47 @@ function TakeRow({
         />
       )}
     </li>
+  );
+}
+
+function FeedbackButton({
+  take,
+  name,
+  statusOf,
+  openId,
+  blocked,
+  onToggle,
+}: FeedbackControls & { take: TakeSummary; name: string }) {
+  const status = statusOf(take);
+  const open = openId === take.id;
+  const label = rowLabel(status);
+  return (
+    <button
+      type="button"
+      data-feedback={take.id}
+      aria-label={`${label}, ${name}`}
+      aria-expanded={open}
+      aria-disabled={blocked || undefined}
+      title={blocked ? "Available when you finish recording" : undefined}
+      onClick={() => {
+        if (!blocked) onToggle(take.id);
+      }}
+      className={cx(
+        "flex min-h-control-sm cursor-pointer items-center justify-center gap-2.5 rounded-md border-2 px-4 text-sm font-bold ease-out",
+        "aria-disabled:cursor-not-allowed aria-disabled:opacity-55",
+        status === "done"
+          ? "border-transparent bg-coral text-oncoral hover:brightness-95"
+          : "border-control hover:bg-ink/10",
+      )}
+    >
+      {isUnderWay(status) && (
+        <span
+          aria-hidden="true"
+          className="size-4 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none"
+        />
+      )}
+      {label}
+    </button>
   );
 }
 

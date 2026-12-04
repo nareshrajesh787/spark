@@ -10,8 +10,9 @@
 import { and, asc, eq, gt, gte, lt, sql, sum } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { analysisCharges } from "@/db/schema";
+import { DAILY_ANALYSES } from "./allowance";
 
-export const DAILY_ANALYSES = 10;
+export { DAILY_ANALYSES };
 const DEFAULT_CAP_USD = 5;
 const DAY_MS = 24 * 60 * 60_000;
 /** Sums of fractions of a cent are not exact. */
