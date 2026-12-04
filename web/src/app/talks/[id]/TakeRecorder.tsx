@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useEffectEvent,
   useId,
@@ -29,6 +30,30 @@ import type { TalkSummary } from "./TalkScreen";
 import { useUnloadWarning } from "@/components/shell/use-unload-warning";
 
 const LOSE = "Leave without saving? This recording will be lost.";
+
+/** Lets a take be heard before it is saved. It never leaves the browser. */
+function UnsavedPlayer({ blob }: { blob: Blob }) {
+  const load = useCallback(
+    (player: HTMLAudioElement) => {
+      const url = URL.createObjectURL(blob);
+      player.src = url;
+      return () => URL.revokeObjectURL(url);
+    },
+    [blob],
+  );
+  return (
+    <div className="flex w-full flex-col gap-1.5 text-sm font-semibold">
+      <span aria-hidden="true">Listen before saving</span>
+      <audio
+        ref={load}
+        controls
+        preload="metadata"
+        aria-label="Unsaved recording"
+        className="w-full"
+      />
+    </div>
+  );
+}
 
 /**
  * Record or choose a file, then save it as a take. A screen of its own on a
@@ -317,6 +342,7 @@ export function TakeRecorder({
         actions={
           take && (
             <div className="flex w-full flex-col gap-3">
+              <UnsavedPlayer blob={take.blob} />
               {saving && (
                 <label className="flex flex-col gap-1.5 text-sm font-semibold">
                   {take.stage === "uploaded"

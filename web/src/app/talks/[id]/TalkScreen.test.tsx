@@ -385,4 +385,24 @@ describe("TalkScreen", () => {
     expect(guarded()).toBe(true);
     expect(button("Try saving again")).toBeEnabled();
   });
+
+  it("plays an unsaved take back before it is saved", async () => {
+    const created = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:mine");
+    const revoked = vi.spyOn(URL, "revokeObjectURL");
+    show();
+    await record();
+
+    const player = screen.getByLabelText("Unsaved recording");
+    expect(player).toHaveAttribute("src", "blob:mine");
+    expect(player).toHaveAttribute("controls");
+    expect(saveTake).not.toHaveBeenCalled();
+
+    await click("Record again");
+    await click("Discard and record");
+    expect(screen.queryByLabelText("Unsaved recording")).toBeNull();
+    expect(revoked).toHaveBeenCalledWith("blob:mine");
+    expect(created).toHaveBeenCalledTimes(1);
+  });
 });
