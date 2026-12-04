@@ -495,6 +495,17 @@ describe("the analysis of a take", () => {
       expect(charge!.unknown).toBe(true);
     });
 
+    it("logs which provider refused a run, and with what status", async () => {
+      const output = captureConsole();
+      fakes.deps.languageModel = () =>
+        fakeModel([new ProviderError("gemini", "http", false, 402)]);
+      const { ref } = await seedTake(fakes);
+
+      await analyzeTake(ref);
+
+      expect(output()).toContain("judging-failed: gemini: http (HTTP 402)");
+    });
+
     it("lets the owner retry a failed run without paying for transcription again", async () => {
       fakes.deps.languageModel = () =>
         fakeModel([new ProviderError("gemini", "http", false, 400)]);

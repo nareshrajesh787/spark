@@ -163,6 +163,13 @@ const proceed = async (
   values: Parameters<typeof saveRun>[2],
 ): Promise<StepResult> => ((await save(deps, ref, values)) ? "next" : "stop");
 
+/**
+ * A provider's refusal, for the logs. The message holds only the provider, the
+ * kind of failure and the HTTP status, never what was sent or received.
+ */
+const logRefusal = (code: FailureCode, error: ProviderError) =>
+  logSafely("error", `Analysis step ${code}: ${error.message}`);
+
 /** Measures the audio on our own service, which costs nothing per take. */
 export async function listenStep(deps: Deps, ref: Ref): Promise<StepResult> {
   const found = await current(deps, ref);
@@ -354,6 +361,7 @@ export async function submitStep(deps: Deps, ref: Ref): Promise<StepResult> {
     });
   } catch (error) {
     if (!(error instanceof ProviderError)) throw error;
+    logRefusal("transcription-rejected", error);
     if (error.retryable) {
       // Refused before any job was made.
       await resolveCharge(deps.db, chargeId(ref), {
@@ -423,6 +431,7 @@ export async function pollStep(
     result = await deps.transcriber().poll(providerJobId);
   } catch (error) {
     if (!(error instanceof ProviderError)) throw error;
+    logRefusal("transcription-failed", error);
     if (error.retryable) return again(deps, ref, "transcription-unavailable");
     // A job that failed or is gone is no use to a retry.
     const spent = error.code === "transcription-failed" || error.status === 404;
@@ -574,6 +583,7 @@ async function modelFailure(
   if (error instanceof NotEnoughSpeechError) return noSpeech(deps, ref);
   if (error instanceof InvalidOutputError) return fail(deps, ref, code);
   if (error instanceof ProviderError) {
+    logRefusal(code, error);
     return error.retryable
       ? again(deps, ref, code, 30_000)
       : fail(deps, ref, code);
