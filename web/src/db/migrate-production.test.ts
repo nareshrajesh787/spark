@@ -6,7 +6,8 @@ import { migrate as neonMigrate } from "drizzle-orm/neon-serverless/migrator";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -212,8 +213,11 @@ describe("openNeon", () => {
 
 describe("the build", () => {
   // Only these variables, so nothing from the shell can point it at a database.
-  const run = (env: Record<string, string>) =>
-    spawnSync(process.execPath, ["scripts/migrate-production.mjs"], {
+  const run = (
+    env: Record<string, string>,
+    script = "scripts/migrate-production.mjs",
+  ) =>
+    spawnSync(process.execPath, [script], {
       cwd: web,
       env: {
         PATH: process.env.PATH ?? "",
@@ -239,6 +243,21 @@ describe("the build", () => {
     });
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("skipped");
+  });
+
+  // Skipping the step silently would deploy code ahead of its tables.
+  it("runs when reached through a symbolic link", () => {
+    const dir = mkdtempSync(`${tmpdir()}/spark-migrate-`);
+    try {
+      symlinkSync(web, `${dir}/web`);
+      const result = run(
+        { VERCEL_ENV: "production" },
+        `${dir}/web/scripts/migrate-production.mjs`,
+      );
+      expect(result.status).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("stops in production without a database", () => {

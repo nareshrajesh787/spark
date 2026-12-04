@@ -2,6 +2,7 @@
 // in `drizzle/` to the production database; every other build does nothing.
 // A failure stops the build, so the old deployment stays up. Drizzle applies
 // the pending migrations in one transaction and skips those already applied.
+import { realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const migrationsFolder = fileURLToPath(new URL("../drizzle", import.meta.url));
@@ -80,7 +81,9 @@ export async function migrateProduction({
   return "migrated";
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+// Node names a module by its real path, but `argv` keeps any symbolic link.
+const script = process.argv[1];
+if (script && import.meta.url === pathToFileURL(realpathSync(script)).href) {
   try {
     await migrateProduction({ env: process.env });
   } catch (error) {
