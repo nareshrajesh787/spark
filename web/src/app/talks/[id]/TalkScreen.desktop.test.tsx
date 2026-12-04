@@ -767,14 +767,123 @@ describe("TalkScreen on a wide window", () => {
       expect(audios()).toHaveLength(0);
     });
 
-    it("leaves a player that stays in sight when the window narrows", async () => {
+    it("closes an open player once as the window narrows", async () => {
       showTakes();
       await click("Play Baseline");
 
       await widen(false);
 
+      expect(audios()).toHaveLength(0);
+      expect(button("Play Baseline")).not.toHaveAttribute("aria-disabled");
+      await click("Play Baseline");
+      expect(audios()).toHaveLength(1);
+      await widen(true);
       expect(audios()).toHaveLength(1);
     });
+
+    it("focuses the comparison's heading on every open, the same pair too", async () => {
+      showTakes();
+      const heading = () =>
+        screen.getByRole("heading", { name: "Compare takes" });
+      await compare();
+      expect(heading()).toHaveFocus();
+
+      await click("Compare takes");
+      for (const name of ["Compare Baseline", "Compare Take 2"]) {
+        await act(async () => {
+          fireEvent.click(screen.getByRole("checkbox", { name }));
+        });
+      }
+      button("Show comparison").focus();
+      await click("Show comparison");
+
+      expect(heading()).toHaveFocus();
+    });
+
+    it.each([
+      ["a take's player", () => click("Play Baseline"), "Baseline recording"],
+      ["a compared player", compare, "Take 2 recording"],
+    ])("moves focus from %s to the record button", async (_, open, label) => {
+      showTakes();
+      await open();
+      const player = screen.getByLabelText<HTMLAudioElement>(label);
+      // jsdom does not count a player's controls as focusable.
+      player.tabIndex = 0;
+      player.focus();
+
+      await pressR(player);
+
+      expect(button("Stop recording")).toHaveFocus();
+    });
+
+    it("brings Stop into view when a comparison opens during a recording", async () => {
+      const scroll = vi.fn();
+      Element.prototype.scrollIntoView = scroll;
+      try {
+        showTakes();
+        await click("Start recording");
+        scroll.mockClear();
+
+        await compare();
+
+        expect(scroll.mock.contexts.at(-1)).toBe(button("Stop recording"));
+      } finally {
+        delete (Element.prototype as Partial<Element>).scrollIntoView;
+      }
+    });
+
+    it.each([
+      ["while the save is still under way", false],
+      ["after the save has failed", true],
+    ])(
+      "asks before a file read %s replaces an uploaded take",
+      async (_, failFirst) => {
+        let fail = () => {};
+        vi.mocked(saveTake).mockReturnValue(
+          new Promise(
+            (__, reject) => (fail = () => reject(new Error("offline"))),
+          ),
+        );
+        let ready = () => {};
+        URL.createObjectURL = vi.fn(() => "blob:fake");
+        URL.revokeObjectURL = vi.fn();
+        vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(
+          function (this: HTMLMediaElement) {
+            if (!this.getAttribute("src")) return;
+            Object.defineProperty(this, "duration", { get: () => 10 });
+            ready = () => this.dispatchEvent(new Event("loadedmetadata"));
+          },
+        );
+        showTakes();
+        const choose = (name: string) =>
+          act(async () => {
+            fireEvent.change(screen.getByLabelText(/upload an audio file/i), {
+              target: {
+                files: [new File(["x"], name, { type: "audio/mpeg" })],
+              },
+            });
+          });
+        // A take from a file, which another file would replace unasked.
+        await choose("first.mp3");
+        await act(async () => ready());
+        await choose("late.mp3");
+        await click("Save take");
+
+        if (failFirst) {
+          await act(async () => fail());
+          await act(async () => ready());
+        } else {
+          await act(async () => ready());
+          await act(async () => fail());
+        }
+
+        expect(button("Try saving again")).toBeVisible();
+        expect(discardUpload).not.toHaveBeenCalled();
+        await click("Replace it");
+        // The upload the replaced take left behind is not stranded.
+        expect(discardUpload).toHaveBeenCalledOnce();
+      },
+    );
 
     it("has no shortcut on a narrow window", async () => {
       const { getUserMedia } = installFakeRecording();

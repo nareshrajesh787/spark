@@ -9,6 +9,7 @@ import {
   useTransition,
   type Ref,
 } from "react";
+import { useIsDesktop } from "@/components/shell/use-is-desktop";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
 import { CloseIcon, PlayIcon, TrashIcon } from "@/components/ui/icons";
@@ -58,6 +59,13 @@ export function TakesList({
     .map((take) => take.id)
     .filter((id) => picking?.includes(id));
   if (silenced && playing) setPlaying(null);
+  const isDesktop = useIsDesktop();
+  const [wasDesktop, setWasDesktop] = useState(isDesktop);
+  if (wasDesktop !== isDesktop) {
+    setWasDesktop(isDesktop);
+    // Once, as the window narrows; playing is still possible afterwards.
+    if (!isDesktop) setPlaying(null);
+  }
   const [given, setGiven] = useState(savedNotice);
   if (given !== savedNotice) {
     setGiven(savedNotice);
