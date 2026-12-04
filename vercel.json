@@ -1,0 +1,22 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "web": {
+      "root": "web/",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "acoustic",
+          "format": "url",
+          "env": "ACOUSTIC_URL"
+        }
+      ]
+    },
+    "acoustic": { "root": "acoustic/", "entrypoint": "main:app" }
+  },
+  "rewrites": [
+    { "source": "/acoustic/(.*)", "destination": { "service": "acoustic" } },
+    { "source": "/(.*)", "destination": { "service": "web" } }
+  ],
+  "crons": [{ "path": "/api/cron/purge-signups", "schedule": "17 3 * * *" }]
+}

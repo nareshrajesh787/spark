@@ -1,0 +1,320 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { useIsDesktop } from "@/components/shell/use-is-desktop";
+import { BackLink } from "@/components/ui/BackLink";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { cx } from "@/components/ui/cx";
+import { takeName } from "@/takes/take-name";
+import { DeleteTalkButton } from "@/talks/DeleteTalkButton";
+import { TALK_TYPE_LABELS, timeLimitLabel } from "@/talks/labels";
+import type { TalkType } from "@/talks/schema";
+import { TalkCountdown } from "@/talks/TalkCountdown";
+import { BackGuardProvider } from "@/components/shell/back-guard";
+import { CompareTakes, type NamedTake } from "./CompareTakes";
+import { PrivacyNote } from "./PrivacyNote";
+import { ScriptPanel } from "./ScriptPanel";
+import { TakeRecorder } from "./TakeRecorder";
+import { TakesList, type TakeSummary } from "./TakesList";
+
+export type TalkSummary = {
+  id: string;
+  title: string;
+  type: TalkType;
+  description: string;
+  audience: string;
+  script: string;
+  goals: string[];
+  timeLimitMinSec: number | null;
+  timeLimitMaxSec: number | null;
+  talkDate: string | null;
+  hasQa: boolean;
+};
+
+type TalkScreenProps = {
+  userId: string;
+  talk: TalkSummary;
+  takes: TakeSummary[];
+};
+
+export function TalkScreen(props: TalkScreenProps) {
+  return (
+    <BackGuardProvider>
+      <TalkWorkspace {...props} />
+    </BackGuardProvider>
+  );
+}
+
+/**
+ * The talk page. On a wide window the script sits beside the recorder; on a
+ * narrow one the recorder is a screen of its own, opened from the page.
+ */
+function TalkWorkspace({ userId, talk, takes }: TalkScreenProps) {
+  const router = useRouter();
+  const isDesktop = useIsDesktop();
+  /** The recorder is to stay, and fills a narrow window. */
+  const [recording, setRecording] = useState(false);
+  /** The recorder has something that unmounting it would lose. */
+  const [engaged, setEngaged] = useState(false);
+  /** The script is open for editing, or has changes not yet saved. */
+  const [script, setScript] = useState({ editing: false, unsaved: false });
+  /** Set on coming back from the recording screen, or on saving. */
+  const [returned, setReturned] = useState<"left" | "saved" | null>(null);
+  /** Counts openings of the recording screen. */
+  const [visit, setVisit] = useState(0);
+  /** The microphone has been asked for, or is recording. */
+  const [micLive, setMicLive] = useState(false);
+  /** The ids of the two takes being compared, on a wide window. */
+  const [compared, setCompared] = useState<[string, string] | null>(null);
+  /** Counts the times a comparison has been asked for. */
+  const [openings, setOpenings] = useState(0);
+  const compareButton = useRef<HTMLButtonElement>(null);
+  const recordButton = useRef<HTMLButtonElement>(null);
+  const first = takes.length === 0;
+  /** A narrow window showing the recording screen: the rest steps aside. */
+  const away = recording && !isDesktop;
+  const limit = timeLimitLabel(talk.timeLimitMinSec, talk.timeLimitMaxSec);
+
+  const pair = takes.flatMap((take, index): NamedTake[] =>
+    compared?.includes(take.id) ? [{ ...take, name: takeName(index) }] : [],
+  );
+  const comparing: [NamedTake, NamedTake] | null =
+    isDesktop && pair.length === 2 ? [pair[0]!, pair[1]!] : null;
+  // Over for good once the window is narrow or one of the takes has gone.
+  if (compared && !comparing) setCompared(null);
+
+  function openComparison(ids: [string, string]) {
+    setCompared(ids);
+    setOpenings((count) => count + 1);
+  }
+
+  function closeComparison() {
+    // Closed first, so focus doesn't leave with it.
+    flushSync(() => setCompared(null));
+    compareButton.current?.focus();
+  }
+
+  useEffect(() => {
+    if (!recording && returned === "left") recordButton.current?.focus();
+  }, [recording, returned]);
+
+  function onEngagedChange(next: boolean) {
+    setEngaged(next);
+    if (next) {
+      setRecording(true);
+      setReturned(null);
+    } else if (isDesktop) {
+      // A narrow window's screen stays until it is left.
+      setRecording(false);
+    }
+  }
+
+  return (
+    <main
+      className={cx(
+        "mx-auto flex w-full flex-1 flex-col outline-none max-lg:max-w-xl lg:max-w-6xl lg:gap-5 lg:px-8 lg:py-6",
+        !away && "max-lg:pb-8 sm:max-lg:pt-6",
+      )}
+    >
+      {!away && (
+        <header
+          data-surface="narrow-block"
+          className="flex flex-col max-lg:rounded-b-xl max-lg:bg-block max-lg:px-gutter max-lg:pt-3 max-lg:pb-6 max-lg:text-onblock sm:max-lg:rounded-xl"
+        >
+          <BackLink href="/talks" label="Talks" />
+          <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-end lg:justify-between lg:gap-x-6 lg:gap-y-3">
+            <h1 className="mt-4 mb-4 min-w-0 text-4xl wrap-anywhere lg:m-0 lg:text-3xl">
+              {talk.title}
+            </h1>
+            <ul
+              aria-label="About this talk"
+              className="mb-6 flex min-w-0 flex-wrap gap-2 lg:mb-1"
+            >
+              {[
+                talk.talkDate && <TalkCountdown date={talk.talkDate} />,
+                talk.audience,
+                TALK_TYPE_LABELS[talk.type],
+                limit,
+                talk.hasQa && "Q&A",
+              ].map(
+                (fact, index) =>
+                  fact && (
+                    <li key={index} className="max-w-full">
+                      <Badge className="max-w-full">
+                        <span className="truncate lg:max-w-60">{fact}</span>
+                      </Badge>
+                    </li>
+                  ),
+              )}
+            </ul>
+          </div>
+          {first && <PrivacyNote className="mb-4 lg:hidden" />}
+          <Button
+            ref={recordButton}
+            size="lg"
+            className="lg:hidden"
+            onClick={() => {
+              setReturned(null);
+              setVisit((visit) => visit + 1);
+              setRecording(true);
+            }}
+          >
+            Record a take
+          </Button>
+        </header>
+      )}
+
+      {comparing && (
+        <CompareTakes
+          // Fresh each time it is asked for, so it takes focus again.
+          key={openings}
+          takes={comparing}
+          limitSec={{ min: talk.timeLimitMinSec, max: talk.timeLimitMaxSec }}
+          silenced={micLive}
+          onClose={closeComparison}
+        />
+      )}
+
+      <div className="flex flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_23rem] lg:items-start lg:gap-5">
+        {/* Kept when narrow, only hidden, so nothing typed here is lost. */}
+        {/* An editor left open stays in sight, with any question it asks. */}
+        <div
+          className={cx(
+            "flex min-w-0 flex-col gap-4",
+            script.editing ? "max-lg:px-4 max-lg:pt-5" : "max-lg:hidden",
+          )}
+        >
+          <ScriptPanel talk={talk} onStateChange={setScript} />
+          <div className="contents max-lg:hidden">
+            <DeskNotes talk={talk} />
+          </div>
+        </div>
+
+        <div
+          className={cx(
+            "flex min-w-0 flex-1 flex-col lg:gap-5",
+            !away && "max-lg:gap-6 max-lg:px-4 max-lg:pt-5",
+          )}
+        >
+          {/* One place at every width, so resizing never remounts it. */}
+          {(isDesktop || recording) && (
+            <TakeRecorder
+              inline={isDesktop}
+              userId={userId}
+              talk={talk}
+              takeName={takeName(takes.length)}
+              first={first}
+              onEngagedChange={onEngagedChange}
+              onMicChange={setMicLive}
+              revealKey={openings}
+              onLeave={() => {
+                setReturned("left");
+                setRecording(false);
+              }}
+              onSaved={() => {
+                router.refresh();
+                setReturned("saved");
+                setRecording(false);
+              }}
+            />
+          )}
+          {/* Fresh after each visit to the recording screen: nothing playing. */}
+          <div
+            key={visit}
+            hidden={away}
+            className="flex flex-1 flex-col gap-6 lg:gap-5"
+          >
+            <TakesList
+              takes={takes}
+              savedNotice={returned === "saved" ? "Take saved." : ""}
+              silenced={micLive || away}
+              onCompare={isDesktop ? openComparison : undefined}
+              compareRef={compareButton}
+            />
+            <TalkNotes talk={talk} />
+            <div className="mt-auto flex flex-col gap-4 px-2 sm:mt-4 lg:mt-0 lg:px-0">
+              {!first && <PrivacyNote className="text-muted" />}
+              {(isDesktop && engaged) || script.unsaved ? (
+                // Deleting the talk would take the unsaved work with it.
+                <p className="text-xs text-muted">
+                  {isDesktop && engaged
+                    ? "Save or discard your recording to delete this talk."
+                    : "Save or cancel your script changes to delete this talk."}
+                </p>
+              ) : (
+                <DeleteTalkButton talkId={talk.id} />
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+/** What was written at setup besides the script, open beneath it. */
+function DeskNotes({ talk }: { talk: TalkSummary }) {
+  const { description, audience, goals } = talk;
+  if (!description && !audience && goals.length === 0) return null;
+  return (
+    <section
+      aria-label="Your notes"
+      className="flex flex-col gap-4 rounded-lg bg-surf p-5 wrap-anywhere"
+    >
+      <h2 className="text-xl">Your notes</h2>
+      <NoteFields talk={talk} />
+    </section>
+  );
+}
+
+function NoteFields({ talk }: { talk: TalkSummary }) {
+  const { description, audience, goals } = talk;
+  return (
+    <>
+      {description && (
+        <p className="max-w-prose whitespace-pre-wrap">{description}</p>
+      )}
+      {audience && (
+        <div>
+          <h3 className="mb-2 text-base">Audience</h3>
+          <p>{audience}</p>
+        </div>
+      )}
+      {goals.length > 0 && (
+        <div>
+          <h3 className="mb-2 text-base">Goals</h3>
+          <ul className="list-disc pl-5">
+            {goals.map((goal, index) => (
+              <li key={index}>{goal}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** What was written at setup, folded away. */
+function TalkNotes({ talk }: { talk: TalkSummary }) {
+  const { description, audience, goals, script } = talk;
+  if (!description && !audience && !script && goals.length === 0) return null;
+  return (
+    <details className="rounded-lg bg-surf px-4 lg:hidden">
+      <summary className="flex min-h-control-md cursor-pointer items-center rounded-md font-display text-lg font-extrabold">
+        Your notes
+      </summary>
+      <div className="flex flex-col gap-4 pb-4 wrap-anywhere">
+        <NoteFields talk={talk} />
+        {script && (
+          <div>
+            <h3 className="mb-2 text-base">Script or outline</h3>
+            <p className="whitespace-pre-wrap">{script}</p>
+          </div>
+        )}
+      </div>
+    </details>
+  );
+}

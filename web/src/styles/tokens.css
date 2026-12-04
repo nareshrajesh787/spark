@@ -1,0 +1,132 @@
+/* The palette switch: change this one line to restyle every colour. */
+@import "./palettes/deep-cobalt.css";
+
+/* Themes follow the system; data-theme="light" or "dark" overrides it. */
+:root {
+  color-scheme: light dark;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* Secondary buttons are block-coloured, set by the nearest surface. */
+:root,
+[data-theme],
+[data-surface="surface"] {
+  --secondary: var(--block);
+  --onsecondary: var(--onblock);
+}
+
+/*
+ * On colour blocks the ink-coloured focus ring and muted text would vanish, and
+ * a block-coloured button would too, so it inverts. Keep this after the rule
+ * above: the two have equal specificity.
+ */
+[data-surface="block"] {
+  --secondary: var(--surf);
+  --onsecondary: var(--ink);
+  --focus: var(--coral);
+  --muted: var(--onblock);
+}
+
+/* A block only where the layout is narrow; on wide screens it sits plain. */
+@media (width < 64rem) {
+  [data-surface="narrow-block"] {
+    --secondary: var(--surf);
+    --onsecondary: var(--ink);
+    --focus: var(--coral);
+    --muted: var(--onblock);
+  }
+}
+
+/* Motion durations */
+:root {
+  --duration-fast: 120ms;
+  --duration-base: 220ms;
+  --duration-slow: 420ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+  }
+}
+
+/* Colour utilities (bg-surf, text-muted...). Tailwind's palette is removed. */
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentcolor;
+  --color-bg: var(--bg);
+  --color-surf: var(--surf);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-secondary: var(--secondary);
+  --color-onsecondary: var(--onsecondary);
+  --color-coral: var(--coral);
+  --color-oncoral: var(--oncoral);
+  --color-block: var(--block);
+  --color-onblock: var(--onblock);
+  --color-line: var(--line);
+  --color-control: var(--control);
+  --color-focus: var(--focus);
+  --color-danger: var(--danger);
+  --color-ondanger: var(--ondanger);
+
+  /* The variables are set by next/font in the root layout. */
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+
+  --default-transition-duration: var(--duration-fast);
+}
+
+@theme {
+  /* Type scale */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.4;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.25;
+  --text-2xl: 1.875rem;
+  --text-2xl--line-height: 1.1;
+  --text-2xl--letter-spacing: -0.02em;
+  --text-3xl: 2.125rem;
+  --text-3xl--line-height: 1.02;
+  --text-3xl--letter-spacing: -0.02em;
+  --text-4xl: 2.875rem;
+  --text-4xl--line-height: 1.02;
+  --text-4xl--letter-spacing: -0.02em;
+  --text-5xl: 3.5rem;
+  --text-5xl--line-height: 1.02;
+  --text-5xl--letter-spacing: -0.02em;
+
+  /* Spacing: a 4px step, plus named sizes for the page and chunky controls */
+  --spacing: 0.25rem;
+  --spacing-gutter: 1.5rem;
+  --spacing-control-sm: 2.75rem; /* smallest touch target: 44px */
+  --spacing-control-md: 3.125rem;
+  --spacing-control-lg: 3.625rem;
+
+  /* Radius */
+  --radius-*: initial;
+  --radius-sm: 0.3125rem; /* time segments */
+  --radius-md: 0.875rem; /* inputs, icon buttons */
+  --radius-lg: 1.125rem; /* buttons, cards */
+  --radius-xl: 2.25rem; /* hero blocks */
+
+  /* Motion */
+  --ease-*: initial;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+}

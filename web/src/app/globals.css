@@ -1,0 +1,159 @@
+@import "tailwindcss";
+@import "../styles/tokens.css";
+
+@layer base {
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    text-wrap: balance;
+  }
+
+  ::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  /* Applied by Field to whatever input, select or textarea it wraps. */
+  .field-control:where(
+    :not([type="checkbox"], [type="radio"], [type="range"])
+  ) {
+    width: 100%;
+    min-height: var(--spacing-control-sm);
+    padding: 0.625rem 0.875rem;
+    border: 2px solid var(--control);
+    border-radius: var(--radius-md);
+    background: var(--surf);
+    color: var(--ink);
+    font-size: var(--text-base);
+    font-weight: 400;
+  }
+
+  textarea.field-control {
+    line-height: var(--text-base--line-height);
+    resize: vertical;
+  }
+
+  /* Without this, iOS draws date inputs wider than their column. */
+  input[type="date"].field-control {
+    appearance: none;
+    min-width: 0;
+  }
+
+  .file-input {
+    max-width: 100%;
+    min-width: 0;
+    border-radius: var(--radius-md);
+    font-size: var(--text-xs);
+    font-weight: 400;
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  .file-input::file-selector-button {
+    min-height: var(--spacing-control-sm);
+    margin-right: 0.75rem;
+    padding: 0 1rem;
+    border: 2px solid var(--control);
+    border-radius: var(--radius-md);
+    background: var(--surf);
+    color: var(--ink);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .file-input[aria-disabled="true"] {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .progress {
+    appearance: none;
+    width: 100%;
+    height: 0.875rem;
+    overflow: hidden;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--line);
+  }
+
+  .progress::-webkit-progress-bar {
+    background: var(--line);
+  }
+
+  .progress::-webkit-progress-value {
+    background: var(--ink);
+  }
+
+  .progress::-moz-progress-bar {
+    background: var(--ink);
+  }
+
+  /* An on/off switch drawn on a checkbox. */
+  .switch {
+    appearance: none;
+    flex: none;
+    width: 3.25rem;
+    height: 2rem;
+    padding: 0.1875rem;
+    border: 2px solid var(--control);
+    border-radius: 99rem;
+    background: var(--surf);
+    cursor: pointer;
+  }
+
+  .switch::before {
+    content: "";
+    display: block;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 99rem;
+    background: var(--control);
+    transition: translate var(--duration-fast);
+  }
+
+  .switch:checked {
+    border-color: var(--block);
+    background: var(--block);
+  }
+
+  .switch:checked::before {
+    background: var(--coral);
+    translate: 1.25rem 0;
+  }
+
+  /* Fields keep a surface background, even on a colour block. */
+  .field-control::placeholder {
+    color: var(--placeholder);
+  }
+
+  .field-control[aria-invalid="true"] {
+    border-color: var(--danger);
+  }
+}

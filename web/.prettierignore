@@ -1,0 +1,9 @@
+pnpm-lock.yaml
+.next/
+next-env.d.ts
+AGENTS.md
+playwright-report/
+test-results/
+coverage/
+src/app/.well-known/
+.e2e-app/
