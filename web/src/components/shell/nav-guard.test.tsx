@@ -19,17 +19,19 @@ type State = {
   recorder?: boolean;
   editor?: boolean;
   recorderQuestion?: string;
+  editorQuestion?: string;
 };
 
 const Screen = ({
   recorder = false,
   editor = false,
   recorderQuestion = LOSE,
+  editorQuestion = DISCARD,
 }: State) => (
   <WithRouter>
     <NavGuardProvider>
       <Holder held={recorder} question={recorderQuestion} />
-      <Holder held={editor} question={DISCARD} />
+      <Holder held={editor} question={editorQuestion} />
       <GuardedLink href="/settings">Settings</GuardedLink>
       <GuardedLink href={{ pathname: "/talks", query: { sort: "new" } }}>
         Sorted
@@ -227,6 +229,20 @@ describe("navigation guard", () => {
     expect(question()).toHaveAccessibleName(LOSE);
     press("Leave");
     expect(testRouter.push).toHaveBeenCalledOnce();
+  });
+
+  it("asks whether to leave without saving once, naming all that would go", () => {
+    const script = "Leave without saving? Your script changes will be lost.";
+    const { rerender } = render(<Screen recorder editorQuestion={script} />);
+    rerender(<Screen recorder editor editorQuestion={script} />);
+    fireEvent.click(link());
+
+    expect(question()).toHaveAccessibleName(
+      `${LOSE} Your script changes will be lost.`,
+    );
+    // Whatever is left asks in full.
+    rerender(<Screen editor editorQuestion={script} />);
+    expect(question()).toHaveAccessibleName(script);
   });
 
   it("asks them in the order they were held, not where they sit", () => {

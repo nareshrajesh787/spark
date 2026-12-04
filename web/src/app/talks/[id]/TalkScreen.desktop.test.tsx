@@ -360,6 +360,7 @@ describe("TalkScreen on a wide window", () => {
           await record();
           await edit();
         },
+        "Leave without saving? This recording will be lost. Your script changes will be lost.",
       ],
       [
         "script first",
@@ -367,21 +368,19 @@ describe("TalkScreen on a wide window", () => {
           await edit();
           await record();
         },
+        "Leave without saving? Your script changes will be lost. This recording will be lost.",
       ],
-    ])("names both when a link would lose both (%s)", async (_, dirty) => {
-      show();
-      await dirty();
+    ])(
+      "names both when a link would lose both (%s)",
+      async (_, dirty, asked) => {
+        show();
+        await dirty();
 
-      await follow();
+        await follow();
 
-      const dialog = screen.getByRole("alertdialog");
-      expect(dialog).toHaveAccessibleName(
-        expect.stringContaining(LOSE) as unknown as string,
-      );
-      expect(dialog).toHaveAccessibleName(
-        expect.stringContaining(LOSE_SCRIPT) as unknown as string,
-      );
-    });
+        expect(screen.getByRole("alertdialog")).toHaveAccessibleName(asked);
+      },
+    );
 
     it("asks again about a new recording made after one was given up", async () => {
       show();

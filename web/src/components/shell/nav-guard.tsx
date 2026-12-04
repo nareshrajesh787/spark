@@ -17,6 +17,9 @@ import { hasBackEntry } from "./back-entry";
 
 type Hold = { key: string; question: string };
 
+/** How most questions begin. Asked together, they say it once. */
+const LEAD = "Leave without saving? ";
+
 type Destination = {
   /** The link that was clicked, to give focus back to. */
   link: HTMLAnchorElement;
@@ -160,9 +163,12 @@ function LeaveQuestion({
         }}
         className="pointer-events-auto flex w-full max-w-md flex-col items-center gap-3 rounded-lg border-2 border-control bg-surf p-5 text-center text-ink"
       >
-        {holds.map(({ key, question }) => (
+        {holds.map(({ key, question }, index) => (
           <p key={key} id={id + key} className="font-semibold">
-            {question}
+            {question.startsWith(LEAD) &&
+            holds.slice(0, index).some((h) => h.question.startsWith(LEAD))
+              ? question.slice(LEAD.length)
+              : question}
           </p>
         ))}
         <div className="flex flex-wrap justify-center gap-3">
