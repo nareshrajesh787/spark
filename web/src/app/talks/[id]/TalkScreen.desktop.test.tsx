@@ -398,6 +398,76 @@ describe("TalkScreen on a wide window", () => {
       expect(window.history.back).not.toHaveBeenCalled();
     });
 
+    /** A promise to settle in a later step, so "saving" is rendered first. */
+    const later = <T,>(value: T) => {
+      let settle = () => {};
+      const promise = new Promise<T>(
+        (resolve) => (settle = () => resolve(value)),
+      );
+      return { promise, arrive: () => act(async () => settle()) };
+    };
+    const failed = { ok: false as const, error: "Not saved." };
+
+    /** Gives up the script, then has saving it fail. */
+    const giveUpScriptThenFailToSaveIt = async () => {
+      const save = later(failed);
+      vi.mocked(saveScript).mockReturnValue(save.promise);
+      show();
+      await record();
+      await edit();
+      await pressBack();
+      await click("Leave and discard");
+      expect(screen.getByText(LOSE)).toBeVisible();
+      await click("Save script");
+      await save.arrive();
+      expect(screen.getByText("Not saved.")).toBeVisible();
+    };
+
+    it("asks again about a take whose save failed after it was given up", async () => {
+      // A save that throws keeps the take's id, as most failures do.
+      let fail = () => {};
+      vi.mocked(saveTake).mockReturnValue(
+        new Promise((_, reject) => (fail = () => reject(new Error("offline")))),
+      );
+      show();
+      await edit();
+      await record();
+      await pressBack();
+      await click("Leave and discard");
+      expect(screen.getByText(LOSE_SCRIPT)).toBeVisible();
+      await click("Save take");
+      await act(async () => fail());
+
+      await click("Leave and discard");
+
+      expect(screen.getByText(LOSE)).toBeVisible();
+      expect(button("Try saving again")).toBeVisible();
+      expect(discardUpload).not.toHaveBeenCalled();
+      expect(window.history.back).not.toHaveBeenCalled();
+    });
+
+    it("asks again about a script whose save failed after it was given up", async () => {
+      await giveUpScriptThenFailToSaveIt();
+
+      await click("Leave and discard");
+
+      expect(screen.getByText(LOSE_SCRIPT)).toBeVisible();
+      expect(box()).toHaveValue("new words");
+      expect(button("Save take")).toBeVisible();
+      expect(window.history.back).not.toHaveBeenCalled();
+    });
+
+    it("keeps that script when a narrow window's recording is given up", async () => {
+      await giveUpScriptThenFailToSaveIt();
+      await widen(false);
+
+      await click("Leave and discard");
+
+      expect(button("Record a take")).toBeVisible();
+      expect(box()).toHaveValue("new words");
+      expect(window.history.back).not.toHaveBeenCalled();
+    });
+
     it("leaves from a narrow window once both are given up", async () => {
       show();
       await record();
