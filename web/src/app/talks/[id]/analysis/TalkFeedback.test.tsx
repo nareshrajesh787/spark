@@ -315,7 +315,7 @@ describe("finished feedback", () => {
     expect(played).toHaveLength(1);
   });
 
-  it("marks up the transcript with what the coach and the measures found", async () => {
+  it("puts the coach's notes and the measures into the transcript", async () => {
     const base = finished();
     const word = (text: string, startMs: number) => ({
       text,
@@ -344,15 +344,10 @@ describe("finished feedback", () => {
     ];
     const view = await open();
     const transcript = view.getByText("Transcript").closest("details")!;
-    const marked = (tone: string) =>
-      [...transcript.querySelectorAll(`ol mark[data-tone="${tone}"]`)].map(
-        (mark) => mark.textContent!.trim(),
-      );
-
-    // "So" counts too: the long stop after it sets it off.
-    expect(marked("filler")).toEqual(["um", "So"]);
-    expect(marked("praise")).toEqual(["Rivers", "matter."]);
-    expect(marked("fix")).toEqual(["fund banks."]);
+    // Only fillers are highlighted. "So" is one: the long stop sets it off.
+    expect(
+      [...transcript.querySelectorAll("mark")].map((mark) => mark.textContent),
+    ).toEqual(["um", "So"]);
     expect(transcript).toHaveTextContent(
       "What worked: Your first line landed.",
     );

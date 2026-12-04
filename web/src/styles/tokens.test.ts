@@ -23,9 +23,6 @@ const ROLES = [
   "focus",
   "danger",
   "ondanger",
-  "praise",
-  "caution",
-  "slip",
 ];
 
 function parsePalette(name: string): Record<Theme, Record<string, string>> {
@@ -70,9 +67,6 @@ const TEXT_PAIRS = [
   ["danger", "bg"],
   ["danger", "surf"],
   ["ondanger", "danger"],
-  ["ink", "praise"],
-  ["ink", "caution"],
-  ["ink", "slip"],
 ];
 
 // WCAG 1.4.11: control borders and focus rings against what they sit on.

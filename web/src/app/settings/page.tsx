@@ -5,6 +5,7 @@ import { analysisEnabled } from "@/analysis/enabled";
 import { requireUser } from "@/auth/session";
 import { Card } from "@/components/ui/Card";
 import { Bloom } from "@/components/ui/Bloom";
+import { ThemeSetting } from "@/theme/ThemeSetting";
 import { SENT_FOR_FEEDBACK } from "../talks/[id]/PrivacyNote";
 
 export default async function SettingsPage() {
@@ -40,8 +41,8 @@ export default async function SettingsPage() {
 
       <Card
         tone="block"
-        // As tall as the two cards beside it, with the promise at its foot.
-        className="lg:col-start-2 lg:row-span-2 lg:row-start-2 lg:flex lg:flex-col lg:justify-between lg:gap-8 lg:self-stretch lg:rounded-xl lg:p-8"
+        // As tall as the cards beside it, with the promise at its foot.
+        className="lg:col-start-2 lg:row-span-3 lg:row-start-2 lg:flex lg:flex-col lg:justify-between lg:gap-8 lg:self-stretch lg:rounded-xl lg:p-8"
       >
         <div className="max-lg:hidden">
           <Bloom weight="mark" size={48} />
@@ -56,6 +57,11 @@ export default async function SettingsPage() {
             <p className="mt-3">{SENT_FOR_FEEDBACK}</p>
           )}
         </div>
+      </Card>
+
+      <Card>
+        <h2 className="mb-3 text-xl">Appearance</h2>
+        <ThemeSetting />
       </Card>
 
       <Card>

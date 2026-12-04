@@ -1,4 +1,4 @@
-// The take written out, marked up the way a coach would mark a script.
+// The take written out, with the coach's notes where they happened.
 import { findFillers } from "@/analysis/fillers";
 import type { Coaching } from "@/analysis/judgments";
 import { PRESETS } from "@/analysis/rubrics";
@@ -9,22 +9,14 @@ import type { TalkType } from "@/talks/schema";
 import { transcriptLines, type Line } from "./format";
 import { MomentChip } from "./moments";
 
-type Tone = "filler" | "praise" | "fix";
-
-const TONES: Record<Tone, { label: string; className: string }> = {
-  praise: { label: "What worked", className: "bg-praise" },
-  fix: { label: "To fix", className: "bg-caution" },
-  // Underlined too, so it doesn't rest on colour.
-  filler: {
-    label: "Filler words",
-    className: "bg-slip underline decoration-wavy underline-offset-4",
+/** How each note is set: like the card it came from, further up. */
+const NOTES = {
+  praise: { label: "What worked", className: "border-coral" },
+  fix: {
+    label: "To fix",
+    className: "border-transparent bg-block text-onblock",
   },
 };
-
-/** A longer stretch is described by its note, not painted over. */
-const MOST_PAINTED_MS = 30_000;
-/** Shorter pauses between sentences are just breathing. */
-const NOTABLE_PAUSE_MS = 700;
 
 type Note = { tone: "praise" | "fix"; text: string; moment: Span };
 
@@ -83,27 +75,18 @@ export function Transcript({
       moment,
     })) ?? []),
   ].sort((a, b) => a.moment.startMs - b.moment.startMs);
-  const painted = notes.filter(
-    ({ moment }) => moment.endMs - moment.startMs <= MOST_PAINTED_MS,
-  );
   const pace = measures ? paceNotes(lines, measures, type) : new Map();
-  const pauses = (measures?.pauses ?? []).filter(
-    (p) =>
-      p.placement === "mid-phrase" || p.endMs - p.startMs >= NOTABLE_PAUSE_MS,
+  // Only stops mid-sentence: pauses between sentences are good, and many.
+  const stops = (measures?.pauses ?? []).filter(
+    (p) => p.placement === "mid-phrase",
   );
 
-  const toneOf = (word: Word): Tone | null => {
-    if (fillers.has(word)) return "filler";
-    // A fix outranks praise where the two overlap.
-    const here = painted.filter((n) => within(middle(word), n.moment));
-    return here.find((n) => n.tone === "fix")?.tone ?? here[0]?.tone ?? null;
-  };
-  /** The pause that follows a word, if one worth marking does. */
-  const pauseAfter = (word: Word) => {
+  /** The stop that follows a word, if one does. */
+  const stopAfter = (word: Word) => {
     const next = words[words.indexOf(word) + 1];
     return (
       next &&
-      pauses.find((p) =>
+      stops.find((p) =>
         within(middle(p), { startMs: word.endMs, endMs: next.startMs }),
       )
     );
@@ -115,30 +98,23 @@ export function Transcript({
         Transcript
       </Summary>
       <p className="pb-3 text-sm text-muted">
-        Written by a machine, so expect the odd slip.
+        Written by a machine, so expect the odd slip. Filler words are in
+        orange.
       </p>
-      <ul aria-label="What the colours mean" className="flex flex-wrap gap-2">
-        {Object.entries(TONES).map(([tone, { label, className }]) => (
-          <li key={tone} className="text-sm font-semibold">
-            <mark className={cx("rounded-sm px-2 py-0.5 text-ink", className)}>
-              {label}
-            </mark>
-          </li>
-        ))}
-        <li className="rounded-full border-2 border-control px-2 text-sm font-semibold">
-          Pauses
-        </li>
-      </ul>
-      <ol className="flex flex-col gap-4 py-5">
+      <ol className="flex flex-col gap-4 pb-5">
         {lines.map((line, index) => {
-          /** Neighbouring words of one tone share a mark. */
-          const runs: { tone: Tone | null; words: Word[] }[] = [];
+          /** Neighbouring fillers share a mark. */
+          const runs: { filler: boolean; words: Word[] }[] = [];
           for (const word of line.words) {
-            const tone = toneOf(word);
+            const filler = fillers.has(word);
             const last = runs.at(-1);
-            if (last && last.tone === tone && !pauseAfter(last.words.at(-1)!)) {
+            if (
+              last &&
+              last.filler === filler &&
+              !stopAfter(last.words.at(-1)!)
+            )
               last.words.push(word);
-            } else runs.push({ tone, words: [word] });
+            else runs.push({ filler, words: [word] });
           }
           return (
             <li key={line.startMs} className="flex items-start gap-3">
@@ -149,41 +125,24 @@ export function Transcript({
                     {pace.get(index)}
                   </p>
                 )}
-                <p className="max-w-prose leading-8 wrap-anywhere">
-                  {runs.map(({ tone, words: run }, i) => {
+                <p className="max-w-prose leading-7 wrap-anywhere">
+                  {runs.map(({ filler, words: run }, i) => {
                     const text = run.map((word) => word.text).join(" ");
-                    const pause = pauseAfter(run.at(-1)!);
+                    const stop = stopAfter(run.at(-1)!);
                     return (
                       <span key={i}>
-                        {tone ? (
-                          <mark
-                            data-tone={tone}
-                            className={cx(
-                              "rounded-sm box-decoration-clone px-1 py-0.5 text-ink",
-                              TONES[tone].className,
-                            )}
-                          >
+                        {filler ? (
+                          <mark className="rounded-sm bg-coral box-decoration-clone px-1 text-oncoral">
                             {text}
                           </mark>
                         ) : (
                           text
                         )}{" "}
-                        {pause && (
+                        {stop && (
                           <>
-                            <span
-                              className={cx(
-                                "rounded-full border-2 px-2 text-xs font-semibold whitespace-nowrap tabular-nums",
-                                pause.placement === "mid-phrase"
-                                  ? "border-transparent bg-caution"
-                                  : "border-control",
-                              )}
-                            >
-                              {pause.placement === "mid-phrase"
-                                ? "stopped"
-                                : "pause"}{" "}
-                              {((pause.endMs - pause.startMs) / 1000).toFixed(
-                                1,
-                              )}{" "}
+                            <span className="rounded-full border-2 border-control px-2 text-xs font-semibold whitespace-nowrap tabular-nums">
+                              stopped{" "}
+                              {((stop.endMs - stop.startMs) / 1000).toFixed(1)}{" "}
                               s
                             </span>{" "}
                           </>
@@ -197,12 +156,13 @@ export function Transcript({
                   .map((note, i) => (
                     <p
                       key={i}
+                      data-note={note.tone}
                       className={cx(
-                        "max-w-prose rounded-md px-3 py-2 text-sm wrap-anywhere",
-                        TONES[note.tone].className,
+                        "max-w-prose rounded-md border-2 px-3 py-2 text-sm wrap-anywhere",
+                        NOTES[note.tone].className,
                       )}
                     >
-                      <strong>{TONES[note.tone].label}:</strong> {note.text}
+                      <strong>{NOTES[note.tone].label}:</strong> {note.text}
                     </p>
                   ))}
               </div>

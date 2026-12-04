@@ -82,9 +82,6 @@
   --color-focus: var(--focus);
   --color-danger: var(--danger);
   --color-ondanger: var(--ondanger);
-  --color-praise: var(--praise);
-  --color-caution: var(--caution);
-  --color-slip: var(--slip);
 
   /* The variables are set by next/font in the root layout. */
   --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;

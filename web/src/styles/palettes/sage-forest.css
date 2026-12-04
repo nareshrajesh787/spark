@@ -18,9 +18,5 @@
   --control: light-dark(#5a7a62, #6a8f73); /* input and control borders */
   --focus: light-dark(#14301f, #ff9b78);
   --danger: light-dark(#9e1b32, #ffa6b4);
-  /* Highlighter marks on the transcript, behind ink-coloured text. */
-  --praise: light-dark(#b9ead0, #1d5443);
-  --caution: light-dark(#ffe29b, #5e480c);
-  --slip: light-dark(#ffc9b8, #773223);
   --ondanger: light-dark(#ffffff, #101c14);
 }
