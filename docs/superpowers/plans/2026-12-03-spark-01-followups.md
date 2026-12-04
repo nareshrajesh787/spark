@@ -10,7 +10,8 @@ the site is publicly reachable from the first merge.
 - Measure recording length on the server and reject over-limit audio before any paid model call (Plan 2).
 - Per-user daily limits on upload tokens and stored bytes, plus the global spend cap (Plan 2).
 - Stop exposing the acoustic service publicly: use the service binding or signed requests (Plan 2).
-- Delete the temporary ping workflow and its route.
+- Done (2026-12-03): delete the temporary ping workflow and its route.
+- Done (2026-12-03): production builds apply database migrations (see `docs/platform-notes.md`).
 - Separate preview and production database and audio storage.
 - Confirm the daily clean-up cron registers on a production deploy and returns 200 with `CRON_SECRET`.
 
@@ -30,7 +31,7 @@ the site is publicly reachable from the first merge.
 
 - Real iPhone Safari check: recording, screen lock, swipe-back.
 - Email verification and password reset; require a recent sign-in to delete the account.
-- Security headers (`frame-ancestors` / CSP).
+- Done (2026-12-03): security headers, with `frame-ancestors` as the only CSP directive. A wider CSP is still open.
 - Privacy copy should allow for the database backup window; account deletion does not revoke the Google grant.
 - Accessibility: loading buttons use native `disabled`; focus during pending submits; static spinner under reduced motion.
 - View the sage palette in a browser; confirm the danger colours.

@@ -40,7 +40,7 @@ the real database and blob credentials.
 | Project | `spark`, team `naresh-rajeshs-projects` (Hobby), Node 24.x, Fluid compute, region `iad1` | real |
 | Production domain (nothing live) | `spark-orcin-one.vercel.app`, returns 404 | real |
 | Deployment Protection | Standard, with Vercel Authentication: previews are protected, the production domain is public. An anonymous request to a preview is redirected to Vercel login | real |
-| Database | Neon `spark-db`, plan `free_v3`, `iad1`, Postgres 18; migrations 0000–0003 applied | real |
+| Database | Neon `spark-db`, plan `free_v3`, `iad1`, Postgres 18; migrations 0000–0003 applied when checked (later ones: see [Migrations](#migrations)) | real |
 | Blob store | `spark-takes`, **private**, `iad1` | real |
 | Git | Not connected to Vercel; there are no automatic deployments | real |
 | Protection bypass | `vercel curl` created one automation bypass secret on the project. Revoke it under Settings, Deployment Protection, if unwanted; `vercel curl` makes a new one when next used | real |
@@ -61,6 +61,39 @@ To call a `CRON_SECRET` route on a preview, set a new preview value with
 `vercel env add CRON_SECRET preview --force --sensitive`, keeping a copy, then
 deploy. Use `vercel curl <path> --deployment <url>` to get past Deployment
 Protection.
+
+## Migrations
+
+The `build` script runs `web/scripts/migrate-production.mjs` before
+`next build`. Only when `VERCEL_ENV` is `production` does it apply the
+migrations in `web/drizzle`, through `DATABASE_URL_UNPOOLED` or else
+`DATABASE_URL`. Preview and local builds don't connect to a database. If neither
+variable is set, or a migration fails, the build fails and nothing new is
+deployed. The log names the database server's error, or only the kind of error,
+and no connection string. Running it again applies only what is new, and the
+pending migrations are applied in one transaction. Tested with PGlite and a
+stubbed driver; **not verified** against Neon from a production build.
+
+- The old deployment keeps serving while the new one builds, and stays if the
+  build fails after migrating. A migration must therefore work with the code
+  already live: add first, and remove in a later deploy.
+- Rolling a deployment back does not roll the database back.
+- There is no lock against two production builds migrating at once. Hobby builds
+  one deployment at a time; add one if that changes.
+- Preview and production share one database, and previews don't migrate: a
+  preview that needs a new migration lacks it until a production build runs.
+- The check relies on Vercel's system environment variables being exposed to
+  builds. The build log says `Production migration:` either way.
+
+## Response headers
+
+Every response from the web app carries
+`Content-Security-Policy: frame-ancestors 'none'`,
+`X-Content-Type-Options: nosniff`,
+`Referrer-Policy: strict-origin-when-cross-origin` and
+`Permissions-Policy: microphone=(self), camera=(), geolocation=()`
+(`web/security-headers.mjs`). The acoustic service doesn't get them. Checked with
+`next start`, and recording in Chromium against the local stand-ins (**local**).
 
 ## Limits
 
@@ -120,7 +153,7 @@ usage is billed separately).
 | Playback route, full, middle and suffix ranges | 200 / 206, correct `Content-Range`, bytes identical, `private, no-store`; signed out 401 |
 | Account deletion through the settings form | 303 to `/sign-in?deleted=account`; blob gone, no user or take rows, a tombstone left |
 | `/api/cron/purge-signups` | 401 without the secret; 200 with it (`purged 0, swept 0, failed 0`) |
-| `/api/ping-workflow` | 401 without the secret |
+| `/api/ping-workflow` (since removed) | 401 without the secret |
 | Crons alongside services | the deployment record lists `/api/cron/purge-signups` at `17 3 * * *`; the project registers none until a production deployment |
 
 No page saved a take on that deployment, so the take row for playback was
@@ -192,6 +225,8 @@ mouse clicks at wrong coordinates on macOS 26.2, so every click timed out.
 
 ## Still to verify
 
+- On the first production build: the log says
+  `Production migration: the database is up to date.`
 - Only after a real production deployment: the cron registers
   (`vercel crons ls`) and its scheduled run returns 200.
 - Recording in Safari on a real iPhone, and saving and playing that take. On a
@@ -203,9 +238,3 @@ mouse clicks at wrong coordinates on macOS 26.2, so every click timed out.
 - A take near 100 MB or 20 minutes (upload time, long playback within 300 s),
   multipart upload, a blob listing of more than one page, and the `FOR UPDATE`
   locking under concurrent requests on real Postgres.
-
-## Smoke test
-
-`POST /api/ping-workflow` (bearer `CRON_SECRET`) starts `pingWorkflow`
-(`web/src/workflows/ping.ts`) and returns its run id. Remove both once real
-workflows exist.

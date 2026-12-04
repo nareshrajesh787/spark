@@ -1,8 +1,9 @@
 import type { NextConfig } from "next";
 import { withWorkflow } from "workflow/next";
+import { securityHeaders } from "./security-headers.mjs";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  headers: securityHeaders,
   turbopack: {
     rules: {
       "*.css": {
