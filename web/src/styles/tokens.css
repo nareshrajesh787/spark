@@ -142,12 +142,12 @@
   /* Motion */
   --ease-*: initial;
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
-  /* Fast away, gently to rest. */
-  --animate-spin-in: spin-in 0.9s cubic-bezier(0.15, 0.75, 0.2, 1);
+  /* One quick turn, easing in and out. */
+  --animate-spin-in: spin-in 0.6s cubic-bezier(0.65, 0, 0.35, 1);
 
   @keyframes spin-in {
     to {
-      rotate: 720deg;
+      rotate: 360deg;
     }
   }
 }
