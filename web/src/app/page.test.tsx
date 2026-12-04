@@ -23,7 +23,7 @@ describe("the landing page", () => {
     expect(ctas).toHaveLength(2); // the hero and the close
     for (const cta of ctas) {
       expect(cta).toHaveAttribute("href", "/sign-up");
-      expect(cta.querySelector("svg")).not.toBeNull(); // the mark inside
+      expect(cta.querySelector("svg")).toBeNull(); // plain, by choice
     }
   });
 

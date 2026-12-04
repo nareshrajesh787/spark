@@ -8,7 +8,7 @@ A, the marked-up take (chosen): shows the product; depends on AI feedback being 
 ## The mark ("the bloom")
 A solid disc ringed by rounded rays of uneven length, as the recording screen already draws it (`web/src/recording/Bloom.tsx`). One source component, two weights: a simplified mark (about 12-16 thick rays, legible at 16px) for the wordmark, favicon, app icons and buttons; the detailed form for large uses. Block-colour disc, coral rays; both themes.
 
-It appears in: the wordmark everywhere (landing nav, sidebar, phone header, sign-in), favicon and home-screen icons, the shared-link preview image, and on the "Create a free account" button (mark inside the button; on hover or focus the rays turn or breathe once; still under reduced motion). A large bloom closes the page beside the final sign-up.
+It appears in: the wordmark everywhere (landing nav, sidebar, phone header, sign-in), favicon and home-screen icons, the shared-link preview image. The "Create a free account" buttons carry no mark (author's call, 2026-12-04). A large bloom closes the page beside the final sign-up.
 
 ## Page (`/`)
 Signed-in visitors are redirected to `/dashboard`. Signed-out:
