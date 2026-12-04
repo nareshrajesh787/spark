@@ -32,6 +32,18 @@ const text = (max: number) =>
       message: "Must not contain NUL characters",
     });
 
+const SCRIPT_MAX = 50_000;
+
+export const scriptSchema = text(SCRIPT_MAX);
+
+/** Why a script can't be saved, ready to show, or null if it can. */
+export function scriptProblem(script: string): string | null {
+  if (scriptSchema.safeParse(script).success) return null;
+  return script.length > SCRIPT_MAX
+    ? "Keep the script to 50,000 characters or fewer."
+    : "The script has a hidden character that can’t be saved. Remove it and try again.";
+}
+
 const timeLimitSec = z.int32().positive().nullable().default(null);
 
 export const talkInputSchema = z
@@ -40,7 +52,7 @@ export const talkInputSchema = z
     description: text(2000).default(""),
     type: z.enum(TALK_TYPES).default("presentation"),
     audience: text(500).default(""),
-    script: text(50_000).default(""),
+    script: scriptSchema.default(""),
     goals: z.array(text(200)).max(20).default([]),
     timeLimitMinSec: timeLimitSec,
     timeLimitMaxSec: timeLimitSec,

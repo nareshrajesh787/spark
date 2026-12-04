@@ -12,6 +12,7 @@ import { DeleteTalkButton } from "@/talks/DeleteTalkButton";
 import { TALK_TYPE_LABELS, timeLimitLabel } from "@/talks/labels";
 import type { TalkType } from "@/talks/schema";
 import { TalkCountdown } from "@/talks/TalkCountdown";
+import { BackGuardProvider } from "./back-guard";
 import { PrivacyNote } from "./PrivacyNote";
 import { ScriptPanel } from "./ScriptPanel";
 import { TakeRecorder } from "./TakeRecorder";
@@ -31,25 +32,33 @@ export type TalkSummary = {
   hasQa: boolean;
 };
 
+type TalkScreenProps = {
+  userId: string;
+  talk: TalkSummary;
+  takes: TakeSummary[];
+};
+
+export function TalkScreen(props: TalkScreenProps) {
+  return (
+    <BackGuardProvider>
+      <TalkWorkspace {...props} />
+    </BackGuardProvider>
+  );
+}
+
 /**
  * The talk page. On a wide window the script sits beside the recorder; on a
  * narrow one the recorder is a screen of its own, opened from the page.
  */
-export function TalkScreen({
-  userId,
-  talk,
-  takes,
-}: {
-  userId: string;
-  talk: TalkSummary;
-  takes: TakeSummary[];
-}) {
+function TalkWorkspace({ userId, talk, takes }: TalkScreenProps) {
   const router = useRouter();
   const isDesktop = useIsDesktop();
   /** The recorder is to stay, and fills a narrow window. */
   const [recording, setRecording] = useState(false);
   /** The recorder has something that unmounting it would lose. */
   const [engaged, setEngaged] = useState(false);
+  /** The script is open for editing, or has changes not yet saved. */
+  const [script, setScript] = useState({ editing: false, unsaved: false });
   /** Set on coming back from the recording screen, or on saving. */
   const [returned, setReturned] = useState<"left" | "saved" | null>(null);
   /** Counts openings of the recording screen. */
@@ -132,9 +141,17 @@ export function TalkScreen({
 
       <div className="flex flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_23rem] lg:items-start lg:gap-5">
         {/* Kept when narrow, only hidden, so nothing typed here is lost. */}
-        <div className="flex min-w-0 flex-col gap-4 max-lg:hidden">
-          <ScriptPanel talk={talk} />
-          <DeskNotes talk={talk} />
+        {/* An editor left open stays in sight, with any question it asks. */}
+        <div
+          className={cx(
+            "flex min-w-0 flex-col gap-4",
+            script.editing ? "max-lg:px-4 max-lg:pt-5" : "max-lg:hidden",
+          )}
+        >
+          <ScriptPanel talk={talk} onStateChange={setScript} />
+          <div className="contents max-lg:hidden">
+            <DeskNotes talk={talk} />
+          </div>
         </div>
 
         <div
@@ -176,10 +193,12 @@ export function TalkScreen({
             <TalkNotes talk={talk} />
             <div className="mt-auto flex flex-col gap-4 px-2 sm:mt-4 lg:mt-0 lg:px-0">
               {!first && <PrivacyNote className="text-muted" />}
-              {isDesktop && engaged ? (
-                // Deleting the talk would take the recording with it.
+              {(isDesktop && engaged) || script.unsaved ? (
+                // Deleting the talk would take the unsaved work with it.
                 <p className="text-xs text-muted">
-                  Save or discard your recording to delete this talk.
+                  {isDesktop && engaged
+                    ? "Save or discard your recording to delete this talk."
+                    : "Save or cancel your script changes to delete this talk."}
                 </p>
               ) : (
                 <DeleteTalkButton talkId={talk.id} />

@@ -15,6 +15,7 @@ import {
 } from "@/components/shell/testing";
 import { installFakeRecording } from "@/recording/testing";
 import { discardUpload, saveTake } from "@/takes/actions";
+import { saveScript } from "@/talks/actions";
 import { TalkScreen, type TalkSummary } from "./TalkScreen";
 
 const refresh = vi.hoisted(() => vi.fn());
@@ -32,7 +33,10 @@ vi.mock("@/takes/actions", () => ({
   removeTake: vi.fn(),
   discardUpload: vi.fn(),
 }));
-vi.mock("@/talks/actions", () => ({ removeTalk: vi.fn() }));
+vi.mock("@/talks/actions", () => ({
+  removeTalk: vi.fn(),
+  saveScript: vi.fn(),
+}));
 
 const LOSE = "Leave without saving? This recording will be lost.";
 
@@ -325,6 +329,157 @@ describe("TalkScreen on a wide window", () => {
       expect(window.history.back).toHaveBeenCalledTimes(2);
       expect(button("Start recording")).toBeVisible();
       expect(guarded()).toBe(false);
+    });
+  });
+
+  describe("with the script being edited", () => {
+    const LOSE_SCRIPT =
+      "Leave without saving? Your script changes will be lost.";
+    const box = () =>
+      screen.getByRole("textbox", { name: "Script or outline" });
+    const edit = async (value = "new words") => {
+      await click("Edit script");
+      await act(async () => {
+        fireEvent.change(box(), { target: { value } });
+      });
+    };
+
+    beforeEach(() => {
+      vi.mocked(saveScript).mockReset().mockResolvedValue({ ok: true });
+    });
+
+    it("keeps the draft through recording and saving a take", async () => {
+      show();
+      await edit();
+
+      await record();
+      await click("Save take");
+
+      expect(saveTake).toHaveBeenCalledOnce();
+      expect(box()).toHaveValue("new words");
+      expect(guarded()).toBe(true);
+      // The one entry stays, for the script.
+      expect(window.history.pushState).toHaveBeenCalledOnce();
+      expect(window.history.back).not.toHaveBeenCalled();
+    });
+
+    it("keeps an unsaved take through saving the script", async () => {
+      show();
+      await record();
+      await edit();
+
+      await click("Save script");
+
+      expect(button("Save take")).toBeVisible();
+      expect(guarded()).toBe(true);
+      expect(window.history.pushState).toHaveBeenCalledOnce();
+      expect(window.history.back).not.toHaveBeenCalled();
+    });
+
+    it("uses up the one entry only when both are done with", async () => {
+      show();
+      await edit();
+      await record();
+      await click("Save take");
+
+      await click("Save script");
+
+      expect(window.history.pushState).toHaveBeenCalledOnce();
+      expect(window.history.back).toHaveBeenCalledOnce();
+    });
+
+    it("asks about both on Back, the newest first, before leaving", async () => {
+      show();
+      await record();
+      await edit();
+
+      await pressBack();
+      expect(screen.getByText(LOSE_SCRIPT)).toBeVisible();
+      expect(screen.queryByText(LOSE)).toBeNull();
+      await click("Leave and discard");
+
+      expect(screen.getByText(LOSE)).toBeVisible();
+      expect(screen.queryByText(LOSE_SCRIPT)).toBeNull();
+      // Nothing is given up until everything has been asked about.
+      expect(box()).toHaveValue("new words");
+      expect(window.history.back).not.toHaveBeenCalled();
+      await click("Leave and discard");
+
+      expect(window.history.back).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole("textbox")).toBeNull();
+      expect(button("Start recording")).toBeVisible();
+      expect(guarded()).toBe(false);
+    });
+
+    it("loses neither when the second question is answered with staying", async () => {
+      show();
+      await edit();
+      await record();
+      await pressBack();
+      await click("Leave and discard");
+
+      expect(screen.getByText(LOSE_SCRIPT)).toBeVisible();
+      await click("Stay here");
+
+      expect(box()).toHaveValue("new words");
+      expect(button("Save take")).toBeVisible();
+      expect(discardUpload).not.toHaveBeenCalled();
+      expect(window.history.back).not.toHaveBeenCalled();
+      // And the next Back starts over.
+      await pressBack();
+      expect(screen.getByText(LOSE)).toBeVisible();
+    });
+
+    it("asks again about a recording that changed after it was given up", async () => {
+      vi.mocked(saveTake).mockReturnValue(new Promise(() => {}));
+      show();
+      await edit();
+      await record();
+      await pressBack();
+      await click("Leave and discard");
+
+      await click("Save take");
+      await click("Leave and discard");
+
+      expect(screen.getByText(/still saving/)).toBeVisible();
+      expect(window.history.back).not.toHaveBeenCalled();
+    });
+
+    it("closes the narrow recording screen on Back and still guards the script", async () => {
+      show();
+      await edit();
+      await widen(false);
+      await click("Record a take");
+
+      await pressBack();
+
+      expect(button("Record a take")).toBeVisible();
+      expect(box()).toHaveValue("new words");
+      expect(window.history.pushState).toHaveBeenCalledTimes(2);
+      await pressBack();
+      expect(screen.getByText(LOSE_SCRIPT)).toBeVisible();
+    });
+
+    it("keeps the editor shown when the window narrows", async () => {
+      show();
+      await edit();
+
+      await widen(false);
+
+      expect(box().closest(".max-lg\\:hidden")).toBeNull();
+    });
+
+    it("hides deleting the talk while the script is unsaved", async () => {
+      show();
+
+      await edit();
+
+      expect(queryButton("Delete talk")).toBeNull();
+      expect(
+        screen.getByText(
+          "Save or cancel your script changes to delete this talk.",
+        ),
+      ).toBeVisible();
     });
   });
 

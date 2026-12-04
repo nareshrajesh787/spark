@@ -1,12 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { logSafely } from "@/auth/log";
-import { requireUser } from "@/auth/session";
+import { currentUser, requireUser, SIGNED_OUT } from "@/auth/session";
 import { getDb } from "@/db/client";
 import { parseTalkForm, type TalkFieldErrors } from "./form";
-import { createTalk, deleteTalk } from "./repo";
+import { createTalk, deleteTalk, updateTalkScript } from "./repo";
+import { scriptProblem } from "./schema";
 
 export type CreateTalkState = {
   /** What's wrong, by field. */
@@ -31,6 +33,41 @@ export async function createTalkAction(
   }
   revalidatePath("/talks");
   redirect(`/talks/${talkId}`);
+}
+
+export type SaveScriptResult =
+  | { ok: true }
+  /** `error` is ready to show. */
+  | { ok: false; error: string; signedOut?: true };
+
+/**
+ * Replaces the script of the signed-in user's talk. Never redirects or
+ * revalidates: the page holds the typed text, and perhaps a recording, so the
+ * caller refreshes it when ready.
+ */
+export async function saveScript(
+  talkId: string,
+  script: string,
+): Promise<SaveScriptResult> {
+  const user = await currentUser(await headers(), { keepCookies: true });
+  if (!user) return { ok: false, signedOut: true, error: SIGNED_OUT };
+  const failed = "We couldn’t save your script. Try again.";
+  // Arguments are whatever the request holds.
+  if (typeof script !== "string") return { ok: false, error: failed };
+  const problem = scriptProblem(script);
+  if (problem) return { ok: false, error: problem };
+  try {
+    if (await updateTalkScript(getDb(), user.id, talkId, script)) {
+      return { ok: true };
+    }
+  } catch (error) {
+    logSafely("error", "Saving the script failed", error);
+    return { ok: false, error: failed };
+  }
+  return {
+    ok: false,
+    error: "We couldn’t find that talk. It may have been deleted.",
+  };
 }
 
 export type RemoveTalkState = {

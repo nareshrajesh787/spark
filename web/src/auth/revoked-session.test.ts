@@ -10,6 +10,7 @@ import {
   uploadAllowance,
 } from "@/takes/actions";
 import { takeInput } from "@/takes/testing";
+import { saveScript } from "@/talks/actions";
 import { cookieFrom, post, signUpBody, testAuth } from "./testing";
 
 const request = vi.hoisted(() => ({
@@ -49,6 +50,7 @@ const ACTIONS: [string, () => Promise<unknown>][] = [
   ["discardUpload", () => discardUpload(TALK, "audio/webm")],
   ["removeTake", () => removeTake(TALK)],
   ["uploadAllowance", () => uploadAllowance(1000)],
+  ["saveScript", () => saveScript(TALK, "words")],
 ];
 
 describe("an action behind unsaved work", () => {

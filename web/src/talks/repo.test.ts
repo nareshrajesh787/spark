@@ -13,6 +13,7 @@ import {
   deleteTalkRow,
   getTalk,
   listTalks,
+  updateTalkScript,
 } from "./repo";
 import { talkInputSchema } from "./schema";
 
@@ -46,6 +47,52 @@ describe("talk repository", () => {
         email: `${id}@example.test`,
       })),
     );
+  });
+
+  describe("updateTalkScript", () => {
+    const mine = () => createTalk(db, "user-a", input({ script: "Before" }));
+    const stored = async () => (await db.select().from(talks))[0]!.script;
+
+    it("changes the owner's script", async () => {
+      const talk = await mine();
+
+      expect(await updateTalkScript(db, "user-a", talk.id, "After")).toBe(true);
+      expect(await stored()).toBe("After");
+    });
+
+    it("takes a script of exactly the limit, and an empty one", async () => {
+      const talk = await mine();
+      const longest = "x".repeat(50_000);
+
+      expect(await updateTalkScript(db, "user-a", talk.id, longest)).toBe(true);
+      expect(await updateTalkScript(db, "user-a", talk.id, "")).toBe(true);
+      expect(await stored()).toBe("");
+    });
+
+    it("leaves another user's talk alone", async () => {
+      const talk = await mine();
+
+      expect(await updateTalkScript(db, "user-b", talk.id, "Theirs")).toBe(
+        false,
+      );
+      expect(await stored()).toBe("Before");
+    });
+
+    it.each([
+      ["too long", "x".repeat(50_001)],
+      ["holding NUL", "a\u0000b"],
+      ["not text", 42],
+      ["missing", undefined],
+    ])("refuses a script that is %s", async (_, script) => {
+      const talk = await mine();
+
+      expect(await updateTalkScript(db, "user-a", talk.id, script)).toBe(false);
+      expect(await stored()).toBe("Before");
+    });
+
+    it("misses a malformed id", async () => {
+      expect(await updateTalkScript(db, "user-a", "nonsense", "x")).toBe(false);
+    });
   });
 
   it("createTalk then listTalks returns it", async () => {

@@ -18,6 +18,8 @@ const request = vi.hoisted(() => ({
 
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ cookie: request.cookie }),
+  // Better Auth writes here when it signs someone out.
+  cookies: async () => ({ set: () => {} }),
 }));
 vi.mock("next/navigation", () => ({
   redirect: (path: string) => {

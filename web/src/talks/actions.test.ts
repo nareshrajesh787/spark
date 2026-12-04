@@ -8,7 +8,7 @@ import { cookieFrom, post, signUpBody, testAuth } from "@/auth/testing";
 import type { Db } from "@/db/client";
 import { takes, talks, user } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
-import { createTalkAction, removeTalk } from "./actions";
+import { createTalkAction, removeTalk, saveScript } from "./actions";
 
 const request = vi.hoisted(() => ({
   cookie: "",
@@ -117,6 +117,92 @@ describe("createTalkAction", () => {
     );
 
     expect(result).toEqual({ error: "We couldn’t save your talk. Try again." });
+    expect(logged()).not.toContain("secret-script");
+  });
+});
+
+describe("saveScript", () => {
+  const signedIn = useSignedInUser();
+  const SIGNED_OUT =
+    "You’ve been signed out. Sign in in another tab, then try again.";
+
+  async function talkFor(owner: string) {
+    const [talk] = await signedIn.db
+      .insert(talks)
+      .values({ userId: owner, title: "Mine", script: "Before" })
+      .returning();
+    return talk!.id;
+  }
+  const stored = async () =>
+    (await signedIn.db.select().from(talks))[0]!.script;
+
+  it("saves the signed-in user's script", async () => {
+    const talkId = await talkFor(signedIn.userId);
+
+    expect(await saveScript(talkId, "After")).toStrictEqual({ ok: true });
+    expect(await stored()).toBe("After");
+  });
+
+  it.each([
+    ["signed out", async () => void (request.cookie = "")],
+    [
+      "without the age check",
+      async () =>
+        void (await signedIn.db.update(user).set({ birthDate: null })),
+    ],
+  ])(
+    "tells a visitor %s to sign in, without redirecting",
+    async (_, arrange) => {
+      const talkId = await talkFor(signedIn.userId);
+      await arrange();
+
+      expect(await saveScript(talkId, "After")).toStrictEqual({
+        ok: false,
+        signedOut: true,
+        error: SIGNED_OUT,
+      });
+      expect(await stored()).toBe("Before");
+    },
+  );
+
+  it("can't change another user's talk", async () => {
+    await signedIn.db
+      .insert(user)
+      .values({ id: "other", name: "other", email: "other@example.test" });
+    const talkId = await talkFor("other");
+
+    expect(await saveScript(talkId, "After")).toStrictEqual({
+      ok: false,
+      error: "We couldn’t find that talk. It may have been deleted.",
+    });
+    expect(await stored()).toBe("Before");
+  });
+
+  it.each([
+    ["x".repeat(50_001), "Keep the script to 50,000 characters or fewer."],
+    [
+      "a\u0000b",
+      "The script has a hidden character that can’t be saved. Remove it and try again.",
+    ],
+  ])("says why a script was refused", async (script, error) => {
+    const talkId = await talkFor(signedIn.userId);
+
+    expect(await saveScript(talkId, script)).toStrictEqual({
+      ok: false,
+      error,
+    });
+    expect(await stored()).toBe("Before");
+  });
+
+  it("says so when saving fails, without logging the script", async () => {
+    const talkId = await talkFor(signedIn.userId);
+    const logged = captureConsole();
+    await signedIn.db.execute(sql`alter table "talks" rename to "talks_gone"`);
+
+    expect(await saveScript(talkId, "secret-script")).toStrictEqual({
+      ok: false,
+      error: "We couldn’t save your script. Try again.",
+    });
     expect(logged()).not.toContain("secret-script");
   });
 });

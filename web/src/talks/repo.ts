@@ -4,7 +4,7 @@ import type { Db } from "@/db/client";
 import { takes, talks, type Talk } from "@/db/schema";
 import { releaseUploads } from "@/takes/quota";
 import { deleteBlobs } from "@/takes/storage";
-import { talkInputSchema, type TalkInput } from "./schema";
+import { scriptSchema, talkInputSchema, type TalkInput } from "./schema";
 
 export type { Talk };
 
@@ -46,6 +46,26 @@ export async function getTalk(
   if (!isUuid(talkId)) return null;
   const [talk] = await db.select().from(talks).where(ownTalk(userId, talkId));
   return talk ?? null;
+}
+
+/**
+ * Replaces the talk's script. False, changing nothing, if the talk isn't the
+ * user's or the script can't be saved.
+ */
+export async function updateTalkScript(
+  db: Db,
+  userId: string,
+  talkId: string,
+  script: unknown,
+): Promise<boolean> {
+  const parsed = scriptSchema.safeParse(script);
+  if (!isUuid(talkId) || !parsed.success) return false;
+  const changed = await db
+    .update(talks)
+    .set({ script: parsed.data })
+    .where(ownTalk(userId, talkId))
+    .returning({ id: talks.id });
+  return changed.length > 0;
 }
 
 /** Deletes the row (takes cascade). Stored audio is the caller's concern. */

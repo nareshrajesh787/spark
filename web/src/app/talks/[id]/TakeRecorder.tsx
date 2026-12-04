@@ -23,7 +23,7 @@ import {
   tooLargeMessage,
   type PendingTake,
 } from "@/takes/save-recording";
-import { useBackGuard } from "./use-back-guard";
+import { useBackGuard } from "./back-guard";
 import { PrivacyNote } from "./PrivacyNote";
 import type { TalkSummary } from "./TalkScreen";
 import { useUnloadWarning } from "./use-unload-warning";
@@ -82,12 +82,18 @@ export function TakeRecorder({
   const held = unsaved || saving;
   useUnloadWarning(unsaved);
   useNavGuard(held, LOSE);
-  const leave = useBackGuard({
+  const back = useBackGuard({
     // A screen of its own always catches Back; inline, only to protect work.
     armed: !inline || held,
     held,
     onHeld: () => setLeaving("back"),
-    onBack: () => (inline ? window.history.back() : onLeave()),
+    // Only a screen of its own is armed with nothing to lose.
+    onBack: () => onLeave(),
+    discard: () => {
+      discardPending(take);
+      reset();
+    },
+    work: saving ? "saving" : recording ? "recording" : take,
   });
 
   const engaged = held || busy;
@@ -140,12 +146,15 @@ export function TakeRecorder({
   }
 
   function discardAndLeave() {
+    if (inline && leaving === "back") {
+      // Kept until anything else on the page has been asked about too.
+      setLeaving(null);
+      return back.proceed();
+    }
     discardPending(take);
-    if (!inline) return leave(onLeave);
     // The Leave button was pressed before the window widened: nowhere to go.
-    if (leaving === "button") return reset({ focus: true });
-    leave(() => window.history.back());
-    reset();
+    if (inline) return reset({ focus: true });
+    back.leave(onLeave);
   }
 
   async function save() {
@@ -169,7 +178,7 @@ export function TakeRecorder({
       // Still "saving" until the history entry is used up, so nothing else
       // starts.
       setTake(null);
-      leave(() => {
+      back.leave(() => {
         reset();
         onSaved();
       });
@@ -212,7 +221,9 @@ export function TakeRecorder({
             type="button"
             // The take may be saved at any moment, so it can't be discarded.
             disabled={saving}
-            onClick={() => (unsaved ? setLeaving("button") : leave(onLeave))}
+            onClick={() =>
+              unsaved ? setLeaving("button") : back.leave(onLeave)
+            }
             className="inline-flex min-h-control-sm cursor-pointer items-center gap-1 rounded-md pr-3 text-sm font-semibold disabled:cursor-wait disabled:opacity-55"
           >
             <BackIcon />
