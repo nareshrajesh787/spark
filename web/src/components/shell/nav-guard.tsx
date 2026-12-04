@@ -29,7 +29,10 @@ type Guard = {
   /** Adds a holder, or rewords its question without changing its place. */
   hold: (key: string, question: string) => void;
   release: (key: string) => void;
-  /** Asks before going there, if anything is held. Says whether it will. */
+  /**
+   * Stops the navigation if anything is held: to ask first, or for good if it
+   * is to the page already open. Says whether it stopped it.
+   */
   intercept: (to: Destination) => boolean;
 };
 
@@ -60,7 +63,10 @@ export function NavGuardProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const intercept = (to: Destination) => {
     if (!held) return false;
-    setDestination(to);
+    // Following it would fetch the page again, which reloads it when offline,
+    // after a deploy and the like, or leaves it if the session has gone.
+    if (isOpenPage(to.href)) focusPage();
+    else setDestination(to);
     return true;
   };
 
@@ -89,10 +95,22 @@ export function NavGuardProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Whether an address differs from the one open by no more than a fragment. */
+function isOpenPage(href: string) {
+  const to = new URL(href, window.location.href);
+  const { origin, pathname, search } = window.location;
+  return (
+    to.origin === origin && to.pathname === pathname && to.search === search
+  );
+}
+
 function giveBackFocus(link: HTMLAnchorElement) {
   link.focus();
-  if (document.activeElement === link) return;
   // The link has gone or is hidden, so the page itself.
+  if (document.activeElement !== link) focusPage();
+}
+
+function focusPage() {
   const main = document.querySelector("main");
   if (main) main.tabIndex = -1;
   main?.focus();
@@ -183,9 +201,10 @@ export function useNavGuard(held: boolean, question: string): void {
 }
 
 /**
- * A `Link` that asks first while anything is held. Clicks that open a new tab
- * go through, as Next.js doesn't count them as navigation. Outside a provider
- * it is an ordinary link.
+ * A `Link` that asks first while anything is held, and then goes nowhere if it
+ * points at the page already open. Clicks that open a new tab go through, as
+ * Next.js doesn't count them as navigation. Outside a provider it is an
+ * ordinary link.
  */
 export function GuardedLink({
   onClick,

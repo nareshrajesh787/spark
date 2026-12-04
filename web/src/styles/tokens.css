@@ -108,6 +108,9 @@
   --text-4xl: 2.875rem;
   --text-4xl--line-height: 1.02;
   --text-4xl--letter-spacing: -0.02em;
+  --text-5xl: 3.5rem;
+  --text-5xl--line-height: 1.02;
+  --text-5xl--letter-spacing: -0.02em;
 
   /* Spacing: a 4px step, plus named sizes for the page and chunky controls */
   --spacing: 0.25rem;

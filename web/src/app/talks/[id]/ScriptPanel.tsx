@@ -17,9 +17,9 @@ import { saveScript } from "@/talks/actions";
 import { readTimeSeconds, wordCount } from "@/talks/read-time";
 import { scriptProblem } from "@/talks/schema";
 import { clockSeconds } from "@/talks/time";
-import { useBackGuard } from "./back-guard";
+import { useBackGuard } from "@/components/shell/back-guard";
 import type { TalkSummary } from "./TalkScreen";
-import { useUnloadWarning } from "./use-unload-warning";
+import { useUnloadWarning } from "@/components/shell/use-unload-warning";
 
 const LOSE = "Leave without saving? Your script changes will be lost.";
 const DISCARD = "Discard your changes to the script?";

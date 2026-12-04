@@ -23,10 +23,10 @@ import {
   tooLargeMessage,
   type PendingTake,
 } from "@/takes/save-recording";
-import { useBackGuard } from "./back-guard";
+import { useBackGuard } from "@/components/shell/back-guard";
 import { PrivacyNote } from "./PrivacyNote";
 import type { TalkSummary } from "./TalkScreen";
-import { useUnloadWarning } from "./use-unload-warning";
+import { useUnloadWarning } from "@/components/shell/use-unload-warning";
 
 const LOSE = "Leave without saving? This recording will be lost.";
 

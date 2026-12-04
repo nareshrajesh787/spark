@@ -20,9 +20,10 @@ vi.mock("next/headers", () => ({
   headers: async () => new Headers({ cookie: request.cookie }),
 }));
 vi.mock("next/navigation", () => ({
-  redirect: (path: string) => {
-    throw new Error(`redirect:${path}`);
+  redirect: (path: string, type?: string) => {
+    throw new Error(`redirect:${path}${type ? ` (${type})` : ""}`);
   },
+  RedirectType: { push: "push", replace: "replace" },
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/auth/auth", async (importOriginal) => ({
@@ -34,6 +35,9 @@ vi.mock("@vercel/blob", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@vercel/blob")>()),
   del: vi.fn(),
 }));
+
+const SIGNED_OUT =
+  "You’ve been signed out. Sign in in another tab, then try again.";
 
 const form = (fields: Record<string, string>) => {
   const data = new FormData();
@@ -86,7 +90,8 @@ describe("createTalkAction", () => {
       talkDate: "2026-12-11",
       hasQa: true,
     });
-    expect(outcome).toEqual(new Error(`redirect:/talks/${talk!.id}`));
+    // Replacing, so no entry the form added for Back is left behind.
+    expect(outcome).toEqual(new Error(`redirect:/talks/${talk!.id} (replace)`));
     expect(revalidatePath).toHaveBeenCalledWith("/talks");
   });
 
@@ -99,14 +104,25 @@ describe("createTalkAction", () => {
     expect(await signedIn.db.select().from(talks)).toEqual([]);
   });
 
-  it("refuses a visitor who is signed out", async () => {
-    request.cookie = "";
+  it.each([
+    ["signed out", async () => void (request.cookie = "")],
+    [
+      "without the age check",
+      async () =>
+        void (await signedIn.db.update(user).set({ birthDate: null })),
+    ],
+  ])(
+    "tells a visitor %s to sign in, without redirecting",
+    async (_, arrange) => {
+      await arrange();
 
-    await expect(createTalkAction(form({ title: "Mine" }))).rejects.toThrow(
-      "redirect:/sign-in",
-    );
-    expect(await signedIn.db.select().from(talks)).toEqual([]);
-  });
+      expect(await createTalkAction(form({ title: "Mine" }))).toStrictEqual({
+        signedOut: true,
+        error: SIGNED_OUT,
+      });
+      expect(await signedIn.db.select().from(talks)).toEqual([]);
+    },
+  );
 
   it("says so when saving fails, without logging the script", async () => {
     const logged = captureConsole();
@@ -123,9 +139,6 @@ describe("createTalkAction", () => {
 
 describe("saveScript", () => {
   const signedIn = useSignedInUser();
-  const SIGNED_OUT =
-    "You’ve been signed out. Sign in in another tab, then try again.";
-
   async function talkFor(owner: string) {
     const [talk] = await signedIn.db
       .insert(talks)

@@ -42,6 +42,19 @@ describe("auth pages", () => {
     vi.resetAllMocks();
   });
 
+  it.each(pages)(
+    "%s puts the brand line beside its one main",
+    async (_, Page) => {
+      await show(Page);
+
+      const line = screen.getByText("Practice out loud. Walk in ready.");
+      expect(screen.getByRole("main")).not.toContainElement(line);
+      expect(screen.getByRole("main")).toContainElement(
+        screen.getByRole("heading", { level: 1 }),
+      );
+    },
+  );
+
   it.each(pages)("%s hides Google without credentials", async (_name, Page) => {
     vi.stubEnv("GOOGLE_CLIENT_ID", "");
     await show(Page);
