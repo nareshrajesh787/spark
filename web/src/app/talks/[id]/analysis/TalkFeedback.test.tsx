@@ -192,7 +192,9 @@ describe("a take that has no analysis", () => {
     ).toHaveTextContent("Listening to your voice");
 
     await advance(3_000);
-    expect(within(panel()).getByText("End on the ask")).toBeVisible();
+    expect(
+      within(panel()).getByRole("heading", { name: "End on the ask" }),
+    ).toBeVisible();
     expect(
       within(panel()).queryByRole("list", { name: "Progress" }),
     ).toBeNull();
@@ -270,7 +272,9 @@ describe("an analysis under way", () => {
     );
 
     await advance(10_000);
-    expect(within(panel()).getByText("End on the ask")).toBeVisible();
+    expect(
+      within(panel()).getByRole("heading", { name: "End on the ask" }),
+    ).toBeVisible();
   });
 
   it("stops asking once signed out", async () => {
@@ -309,6 +313,48 @@ describe("finished feedback", () => {
       );
     });
     expect(played).toHaveLength(1);
+  });
+
+  it("puts the coach's notes and the measures into the transcript", async () => {
+    const base = finished();
+    const word = (text: string, startMs: number) => ({
+      text,
+      startMs,
+      endMs: startMs + 300,
+      confidence: 0.9,
+    });
+    answers = [
+      finished({
+        transcript: {
+          language: "en",
+          words: [
+            word("Rivers", 1_000),
+            word("um", 1_400),
+            word("matter.", 1_800),
+            word("So", 31_000),
+            word("fund", 40_000),
+            word("banks.", 40_400),
+          ],
+        },
+        measures: {
+          ...base.measures!,
+          pauses: [{ startMs: 31_300, endMs: 40_000, placement: "mid-phrase" }],
+        },
+      }),
+    ];
+    const view = await open();
+    const transcript = view.getByText("Transcript").closest("details")!;
+    // Only fillers are highlighted. "So" is one: the long stop sets it off.
+    expect(
+      [...transcript.querySelectorAll("mark")].map((mark) => mark.textContent),
+    ).toEqual(["um", "So"]);
+    expect(transcript).toHaveTextContent(
+      "What worked: Your first line landed.",
+    );
+    expect(transcript).toHaveTextContent("To fix: End on the ask");
+    expect(transcript).toHaveTextContent("stopped 8.7 s");
+    // The second half was said faster than a pitch is comfortable at.
+    expect(transcript).toHaveTextContent("Fast here, 210 words a minute");
   });
 
   it("reads as a note: praise, the fix, more praise, then the data", async () => {
@@ -414,7 +460,9 @@ describe("when it didn't work out", () => {
     await click("Try again");
 
     expect(requestAnalysis).toHaveBeenCalledWith("a");
-    expect(within(panel()).getByText("End on the ask")).toBeVisible();
+    expect(
+      within(panel()).getByRole("heading", { name: "End on the ask" }),
+    ).toBeVisible();
   });
 
   it("offers no retry for silence", async () => {
