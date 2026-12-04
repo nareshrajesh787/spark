@@ -11,7 +11,5 @@ def test_health_ok():
     assert response.json() == {"status": "ok"}
 
 
-def test_parselmouth_loads():
-    response = client.get("/acoustic/health/parselmouth")
-    assert response.status_code == 200
-    assert "praat_version" in response.json()
+def test_the_native_library_probe_is_gone():
+    assert client.get("/acoustic/health/parselmouth").status_code == 404

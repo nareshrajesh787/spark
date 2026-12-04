@@ -2,9 +2,13 @@
 name = "acoustic"
 version = "0.1.0"
 description = "Spark acoustic analysis service"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 requires-python = ">=3.13"
 dependencies = [
+    "av>=19.0.2",
     "fastapi>=0.165.0",
+    "httpx>=0.29.0",
     "numpy>=2.5.5",
     "praat-parselmouth>=0.4.7",
 ]
@@ -17,7 +21,6 @@ filterwarnings = ["ignore:Using `httpx` with `starlette.testclient` is deprecate
 
 [dependency-groups]
 dev = [
-    "httpx>=0.29.0",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]

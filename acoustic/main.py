@@ -1,8 +1,85 @@
-import parselmouth
-from fastapi import APIRouter, FastAPI
+"""The private acoustic service: it downloads a take, measures it and keeps nothing."""
 
-# Vercel forwards the original request path, so routes live under the rewrite prefix.
+import logging
+import re
+import tempfile
+from typing import IO, Annotated
+
+import httpx
+from fastapi import APIRouter, Depends, FastAPI, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, StrictStr, ValidationError
+
+from analyze import AudioError, decode, measure
+from auth import Refusal, require_secret
+
+# The size limit of a take (`web/src/takes/limits.ts`).
+MAX_BYTES = 100 * 1024 * 1024
+BLOB_HOST = re.compile(r"([a-z0-9-]+\.)+blob\.vercel-storage\.com")
+
+# httpx logs each request's address, and these addresses grant access to audio.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
+# Callers keep the path prefix, so routes live under it.
 router = APIRouter(prefix="/acoustic")
+
+
+class AnalyzeRequest(BaseModel):
+    url: StrictStr
+
+
+async def analyze_request(request: Request) -> AnalyzeRequest:
+    # Read by hand so that nothing is parsed before the secret is checked.
+    try:
+        return AnalyzeRequest.model_validate_json(await request.body())
+    except ValidationError:
+        raise Refusal(400, "bad-request") from None
+
+
+def blob_transport() -> httpx.BaseTransport | None:
+    """The network, unless a test stands in for it."""
+    return None
+
+
+def blob_url(url: str) -> httpx.URL:
+    """Only blob storage is ever fetched. The address is checked as parsed by
+    the client that fetches it."""
+    try:
+        parsed = httpx.URL(url)
+    except (httpx.InvalidURL, ValueError):
+        raise Refusal(400, "bad-url") from None
+    if (
+        parsed.scheme != "https"
+        or parsed.userinfo
+        or parsed.port is not None
+        or not BLOB_HOST.fullmatch(parsed.host)
+    ):
+        raise Refusal(400, "bad-url")
+    return parsed
+
+
+def download(url: httpx.URL, into: IO[bytes], transport) -> None:
+    size = 0
+    try:
+        with (
+            httpx.Client(transport=transport, trust_env=False, timeout=30) as client,
+            client.stream(
+                "GET",
+                url,
+                headers={"Accept-Encoding": "identity"},
+                follow_redirects=False,
+            ) as response,
+        ):
+            if response.status_code != 200:
+                raise Refusal(502, "download-failed")
+            for chunk in response.iter_bytes(64 * 1024):
+                size += len(chunk)
+                if size > MAX_BYTES:
+                    raise Refusal(422, "too-long")
+                into.write(chunk)
+    except httpx.HTTPError:
+        raise Refusal(502, "download-failed") from None
+    into.flush()
 
 
 @router.get("/health")
@@ -10,11 +87,25 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@router.get("/health/parselmouth")
-def parselmouth_health() -> dict[str, str]:
-    """Shows that the native Praat library loads where this is deployed."""
-    return {"praat_version": parselmouth.PRAAT_VERSION}
+@router.post("/analyze", dependencies=[Depends(require_secret)])
+def analyze_take(
+    body: Annotated[AnalyzeRequest, Depends(analyze_request)],
+    transport: Annotated[httpx.BaseTransport | None, Depends(blob_transport)],
+) -> dict:
+    url = blob_url(body.url)
+    with tempfile.NamedTemporaryFile() as file:
+        download(url, file, transport)
+        try:
+            samples = decode(file.name)
+        except AudioError as error:
+            raise Refusal(422, error.code) from None
+    return measure(samples)
 
 
 app = FastAPI()
 app.include_router(router)
+
+
+@app.exception_handler(Refusal)
+def refused(_: Request, refusal: Refusal) -> JSONResponse:
+    return JSONResponse({"error": refusal.code}, status_code=refusal.status)
