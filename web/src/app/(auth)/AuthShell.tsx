@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Wordmark } from "@/components/ui/Wordmark";
-import { Bloom } from "@/recording/Bloom";
+import { Bloom } from "@/components/ui/Bloom";
 
 /**
  * The frame of the signed-out screens: one column when narrow, split between a
