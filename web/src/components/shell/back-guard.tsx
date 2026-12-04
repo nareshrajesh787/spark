@@ -11,7 +11,7 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { setBackEntry } from "@/components/shell/back-entry";
+import { setBackEntry } from "./back-entry";
 
 const MARK = "sparkBackGuard";
 

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { logSafely } from "@/auth/log";
 import { currentUser, requireUser, SIGNED_OUT } from "@/auth/session";
 import { getDb } from "@/db/client";
@@ -15,13 +15,18 @@ export type CreateTalkState = {
   errors?: TalkFieldErrors;
   /** Why saving failed. Ready to show. */
   error?: string;
+  signedOut?: true;
 };
 
-/** Creates a talk for the signed-in user from the setup form, then opens it. */
+/**
+ * Creates a talk for the signed-in user from the setup form, then opens it.
+ * Never redirects to sign-in: the form holds what was typed.
+ */
 export async function createTalkAction(
   formData: FormData,
 ): Promise<CreateTalkState> {
-  const user = await requireUser();
+  const user = await currentUser(await headers(), { keepCookies: true });
+  if (!user) return { signedOut: true, error: SIGNED_OUT };
   const parsed = parseTalkForm(formData);
   if (!parsed.ok) return { errors: parsed.errors };
   let talkId: string;
@@ -32,7 +37,8 @@ export async function createTalkAction(
     return { error: "We couldn’t save your talk. Try again." };
   }
   revalidatePath("/talks");
-  redirect(`/talks/${talkId}`);
+  // Replaces the entry on top, which is the one the form adds to catch Back.
+  redirect(`/talks/${talkId}`, RedirectType.replace);
 }
 
 export type SaveScriptResult =

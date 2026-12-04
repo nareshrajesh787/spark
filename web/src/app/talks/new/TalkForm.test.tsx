@@ -1,5 +1,13 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { renderToString } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GuardedLink, NavGuardProvider } from "@/components/shell/nav-guard";
 import { testRouter, WithRouter } from "@/components/shell/testing";
 import { createTalkAction } from "@/talks/actions";
@@ -22,6 +30,20 @@ const choose = (type: string) =>
   fireEvent.click(screen.getByRole("radio", { name: type }));
 const leave = () => fireEvent.click(screen.getByRole("link", { name: "Away" }));
 const question = () => screen.queryByRole("alertdialog");
+const button = (name: string) => screen.getByRole("button", { name });
+const click = (name: string) =>
+  act(async () => {
+    fireEvent.click(button(name));
+  });
+/** Whether leaving the page would be questioned. */
+const guarded = () =>
+  !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+/** What the browser does on Back: leaves the entry, then says so. */
+const popEntry = () => {
+  window.history.replaceState(null, "");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+};
+const pressBack = () => act(async () => popEntry());
 
 /** What the server action was given, read the way the server reads it. */
 async function sentTalk() {
@@ -35,6 +57,9 @@ describe("TalkForm", () => {
   beforeEach(() => {
     vi.mocked(createTalkAction).mockReset().mockResolvedValue({});
     testRouter.push.mockReset();
+    window.history.replaceState(null, "");
+    vi.spyOn(window.history, "back").mockImplementation(popEntry);
+    vi.spyOn(window.history, "pushState");
     render(
       <WithRouter>
         <NavGuardProvider>
@@ -43,6 +68,10 @@ describe("TalkForm", () => {
         </NavGuardProvider>
       </WithRouter>,
     );
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
   });
 
   it("only title is required to submit", async () => {
@@ -255,5 +284,123 @@ describe("TalkForm", () => {
     leave();
 
     expect(question()).toBeInTheDocument();
+  });
+
+  it("offers a way back in when the session has gone", async () => {
+    vi.mocked(createTalkAction).mockResolvedValue({
+      signedOut: true,
+      error: "You’ve been signed out.",
+    });
+    fill(/script or outline/i, "Long script");
+    fill(/title/i, "Mine");
+    submit();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "You’ve been signed out.",
+    );
+    const signIn = screen.getByRole("link", {
+      name: "Sign in (opens a new tab)",
+    });
+    expect(signIn).toHaveAttribute("href", "/sign-in");
+    expect(signIn).toHaveAttribute("target", "_blank");
+    expect(field(/script or outline/i)).toHaveValue("Long script");
+    expect(guarded()).toBe(true);
+  });
+
+  it("guards what was typed before the page came to life", async () => {
+    cleanup();
+    const page = (
+      <WithRouter>
+        <NavGuardProvider>
+          <TalkForm />
+        </NavGuardProvider>
+      </WithRouter>
+    );
+    const container = document.body.appendChild(document.createElement("div"));
+    container.innerHTML = renderToString(page);
+    container.querySelector<HTMLInputElement>("[name=title]")!.value = "Early";
+
+    await act(async () => void render(page, { container, hydrate: true }));
+
+    expect(guarded()).toBe(true);
+    expect(window.history.pushState).toHaveBeenCalledOnce();
+  });
+
+  describe("closing the tab and browser Back", () => {
+    it("leaves an untouched form alone", () => {
+      expect(guarded()).toBe(false);
+      expect(window.history.pushState).not.toHaveBeenCalled();
+    });
+
+    it("are watched while something is typed, and no longer", async () => {
+      fill(/title/i, "Q");
+      fill(/title/i, "Q3");
+      expect(guarded()).toBe(true);
+      expect(window.history.pushState).toHaveBeenCalledOnce();
+
+      await act(async () => fill(/title/i, ""));
+
+      expect(guarded()).toBe(false);
+      // The entry is used up, so Back needs no second press.
+      expect(window.history.back).toHaveBeenCalledOnce();
+      expect(window.history.pushState).toHaveBeenCalledOnce();
+    });
+
+    it("asks on Back, and keeps the text on staying", async () => {
+      fill(/title/i, "Mine");
+      field(/title/i).focus();
+
+      await pressBack();
+
+      expect(
+        screen.getByRole("group", {
+          name: "Leave without saving? Your new talk will be lost.",
+        }),
+      ).toBeVisible();
+      expect(button("Stay here")).toHaveFocus();
+      expect(window.history.pushState).toHaveBeenCalledTimes(2);
+      await click("Stay here");
+      expect(field(/title/i)).toHaveValue("Mine");
+      expect(field(/title/i)).toHaveFocus();
+      expect(button("Create talk")).toBeEnabled();
+      // And again, as often as it is pressed.
+      await pressBack();
+      expect(button("Stay here")).toHaveFocus();
+    });
+
+    it("goes back in one go once agreed", async () => {
+      fill(/title/i, "Mine");
+      await pressBack();
+
+      await click("Leave and discard");
+
+      // Once over the guard's entry, once off the page.
+      expect(window.history.back).toHaveBeenCalledTimes(2);
+      expect(guarded()).toBe(false);
+      expect(field(/title/i)).toHaveValue("");
+    });
+
+    it("takes typing on as an answer", async () => {
+      fill(/title/i, "Mine");
+      await pressBack();
+
+      fill(/title/i, "Mine too");
+
+      expect(screen.queryByRole("button", { name: "Stay here" })).toBeNull();
+    });
+
+    it("can't discard a talk that is being saved", async () => {
+      vi.mocked(createTalkAction).mockReturnValue(new Promise(() => {}));
+      fill(/title/i, "Mine");
+      await act(async () => submit());
+
+      await pressBack();
+
+      expect(screen.getByRole("alert")).toHaveTextContent(/still saving/i);
+      expect(
+        screen.queryByRole("button", { name: "Leave and discard" }),
+      ).toBeNull();
+      expect(guarded()).toBe(true);
+    });
   });
 });

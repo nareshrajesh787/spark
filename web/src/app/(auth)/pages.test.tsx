@@ -47,7 +47,7 @@ describe("auth pages", () => {
     async (_, Page) => {
       await show(Page);
 
-      const line = screen.getByText("Practise out loud. Walk in ready.");
+      const line = screen.getByText("Practice out loud. Walk in ready.");
       expect(screen.getByRole("main")).not.toContainElement(line);
       expect(screen.getByRole("main")).toContainElement(
         screen.getByRole("heading", { level: 1 }),

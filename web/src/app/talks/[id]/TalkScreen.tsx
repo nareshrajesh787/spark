@@ -13,7 +13,7 @@ import { DeleteTalkButton } from "@/talks/DeleteTalkButton";
 import { TALK_TYPE_LABELS, timeLimitLabel } from "@/talks/labels";
 import type { TalkType } from "@/talks/schema";
 import { TalkCountdown } from "@/talks/TalkCountdown";
-import { BackGuardProvider } from "./back-guard";
+import { BackGuardProvider } from "@/components/shell/back-guard";
 import { CompareTakes, type NamedTake } from "./CompareTakes";
 import { PrivacyNote } from "./PrivacyNote";
 import { ScriptPanel } from "./ScriptPanel";

@@ -1,5 +1,5 @@
 import { createEvent, fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BackLink } from "@/components/ui/BackLink";
 import { setBackEntry } from "./back-entry";
 import { GuardedLink, NavGuardProvider, useNavGuard } from "./nav-guard";
@@ -70,14 +70,45 @@ describe("navigation guard", () => {
     testRouter.replace.mockReset();
   });
 
-  it("doesn't ask about a link to the page already open", () => {
-    window.history.replaceState(null, "", "/settings");
-    render(<Screen recorder />);
+  describe("with something held, a link to the page already open", () => {
+    afterEach(() => window.history.replaceState(null, "", "/"));
 
-    fireEvent.click(link());
+    const open = (url: string) => {
+      window.history.replaceState(null, "", url);
+      render(
+        <>
+          <main>Page</main>
+          <Screen recorder />
+        </>,
+      );
+    };
 
-    expect(question()).toBeNull();
-    window.history.replaceState(null, "", "/");
+    // Following it would fetch the page again, which can reload it.
+    it.each([
+      ["/settings", "Settings"],
+      ["/talks?sort=new", "Sorted"],
+    ])("goes nowhere and asks nothing at %s", (url, name) => {
+      open(url);
+
+      fireEvent.click(link(name));
+
+      expect(testRouter.push).not.toHaveBeenCalled();
+      expect(testRouter.replace).not.toHaveBeenCalled();
+      expect(question()).toBeNull();
+      expect(screen.getByRole("main")).toHaveFocus();
+    });
+
+    it.each([
+      ["/settings?tab=privacy", "Settings"],
+      ["/talks", "Sorted"],
+    ])("is another page at %s, and is asked about", (url, name) => {
+      open(url);
+
+      fireEvent.click(link(name));
+
+      expect(question()).toHaveAccessibleName(LOSE);
+      expect(testRouter.push).not.toHaveBeenCalled();
+    });
   });
 
   it("follows a link when nothing is held", () => {

@@ -17,7 +17,7 @@ import {
   TAKE_ID,
   takeInput,
 } from "@/takes/testing";
-import { saveScript } from "@/talks/actions";
+import { createTalkAction, saveScript } from "@/talks/actions";
 import { cookieFrom, post, signUpBody, testAuth } from "./testing";
 
 const request = vi.hoisted(() => ({
@@ -40,6 +40,7 @@ vi.mock("next/navigation", () => ({
   redirect: (path: string) => {
     throw new Error(`redirect:${path}`);
   },
+  RedirectType: { replace: "replace" },
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/auth/auth", async (importOriginal) => ({
@@ -56,6 +57,15 @@ vi.mock("@vercel/blob", async (importOriginal) => ({
 const DAY = 24 * 60 * 60 * 1000;
 const TALK = "99999999-9999-4999-8999-999999999999";
 
+/** A new talk, whose success is the redirect to its page. */
+async function newTalk() {
+  const form = new FormData();
+  form.set("title", "Mine");
+  await createTalkAction(form).catch((error: Error) => {
+    if (!error.message.startsWith("redirect:/talks/")) throw error;
+  });
+}
+
 /** Actions run behind a screen that may hold something unsaved. */
 const ACTIONS: [string, () => Promise<unknown>][] = [
   ["saveTake", () => saveTake(takeInput("someone"))],
@@ -63,6 +73,7 @@ const ACTIONS: [string, () => Promise<unknown>][] = [
   ["removeTake", () => removeTake(TALK)],
   ["uploadAllowance", () => uploadAllowance(1000)],
   ["saveScript", () => saveScript(TALK, "words")],
+  ["createTalkAction", newTalk],
 ];
 
 describe("an action behind unsaved work", () => {
@@ -182,6 +193,13 @@ describe("an action behind unsaved work, refusing", () => {
           .values({ userId, title: "Mine" })
           .returning();
         return async () => (await saveScript(talk!.id, "words")).ok;
+      },
+    ],
+    [
+      "createTalkAction",
+      async () => async () => {
+        await newTalk();
+        return (await db.select().from(talks)).length === 1;
       },
     ],
   ];

@@ -5,13 +5,16 @@ import {
   startTransition,
   useActionState,
   useEffect,
+  useEffectEvent,
   useId,
   useRef,
   useState,
   type FormEvent,
   type ReactNode,
 } from "react";
+import { BackGuardProvider, useBackGuard } from "@/components/shell/back-guard";
 import { useNavGuard } from "@/components/shell/nav-guard";
+import { useUnloadWarning } from "@/components/shell/use-unload-warning";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { createTalkAction, type CreateTalkState } from "@/talks/actions";
@@ -65,6 +68,14 @@ function Group({ legend, children }: { legend: string; children: ReactNode }) {
 }
 
 export function TalkForm() {
+  return (
+    <BackGuardProvider>
+      <SetupForm />
+    </BackGuardProvider>
+  );
+}
+
+function SetupForm() {
   const [state, dispatch, pending] = useActionState<CreateTalkState, FormData>(
     async (_previous, formData) => {
       try {
@@ -89,11 +100,38 @@ export function TalkForm() {
   /** Fields changed since the last attempt, whose errors no longer apply. */
   const [edited, setEdited] = useState<ReadonlySet<string>>(new Set());
   const [typed, setTyped] = useState(false);
+  /** Browser Back was pressed with something typed. */
+  const [asking, setAsking] = useState(false);
+  const askedFrom = useRef<Element | null>(null);
+  const questionId = useId();
+  useUnloadWarning(typed);
   useNavGuard(typed, LOSE);
+  const back = useBackGuard({
+    armed: typed,
+    held: typed,
+    onHeld: () => {
+      if (!asking) askedFrom.current = document.activeElement;
+      setAsking(true);
+    },
+    discard: () => {
+      for (const name of TYPED) {
+        const control = form.current?.elements.namedItem(name);
+        if (control) (control as HTMLInputElement).value = "";
+      }
+      setTyped(false);
+      setAsking(false);
+    },
+  });
   const reported = pending ? {} : (found ?? state.errors ?? {});
   const errors: TalkFieldErrors = Object.fromEntries(
     Object.entries(reported).filter(([name]) => !edited.has(name)),
   );
+
+  /** Text can be typed before the page is interactive, unseen by `onChange`. */
+  const noticeEarlyTyping = useEffectEvent(() => {
+    if (form.current && hasTyping(form.current)) setTyped(true);
+  });
+  useEffect(() => noticeEarlyTyping(), []);
 
   useEffect(() => focusFirst(form.current, found), [found]);
   useEffect(() => focusFirst(form.current, state.errors), [state]);
@@ -101,6 +139,7 @@ export function TalkForm() {
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
+    setAsking(false);
     const data = new FormData(event.currentTarget);
     const parsed = parseTalkForm(data);
     setEdited(new Set());
@@ -108,6 +147,18 @@ export function TalkForm() {
     setFound(null);
     // Sent this way, not as the form's `action`, which would empty the fields.
     startTransition(() => dispatch(data));
+  }
+
+  function stay() {
+    setAsking(false);
+    const from = askedFrom.current;
+    if (from instanceof HTMLElement && from !== document.body) {
+      return from.focus();
+    }
+    // Nothing had focus, so the page mustn't jump for want of somewhere.
+    form.current
+      ?.querySelector<HTMLElement>("[type=submit]")
+      ?.focus({ preventScroll: true });
   }
 
   return (
@@ -118,7 +169,11 @@ export function TalkForm() {
       aria-label="New talk"
       noValidate
       onSubmit={onSubmit}
-      onChange={(event) => setTyped(hasTyping(event.currentTarget))}
+      onChange={(event) => {
+        setTyped(hasTyping(event.currentTarget));
+        // Carrying on answers a question about leaving.
+        setAsking(false);
+      }}
       onInput={(event) => {
         const { name } = event.target as HTMLInputElement;
         if (name in reported) setEdited((names) => new Set(names).add(name));
@@ -255,10 +310,65 @@ export function TalkForm() {
             {state.error}
           </p>
         )}
+        {!pending && state.signedOut && (
+          // A new tab, so this one keeps the text.
+          <a
+            href="/sign-in"
+            target="_blank"
+            rel="noopener"
+            className="inline-flex min-h-control-sm items-center self-start text-sm font-semibold underline underline-offset-4"
+          >
+            Sign in (opens a new tab)
+          </a>
+        )}
         <Button type="submit" size="lg" loading={pending}>
           Create talk
         </Button>
       </div>
+
+      {asking && (
+        // Fixed, as Back can come from anywhere on a long page, and the
+        // browser puts the scroll back where it was.
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center p-4 lg:left-58">
+          <div className="pointer-events-auto w-full max-w-md rounded-lg border-2 border-control bg-surf p-5 text-center">
+            {pending ? (
+              <p role="alert" className="font-semibold">
+                Your talk is still saving. Stay here until it finishes.
+              </p>
+            ) : (
+              <div
+                role="group"
+                data-confirmation
+                aria-labelledby={questionId}
+                className="flex flex-col items-center gap-3"
+              >
+                <p id={questionId} className="font-semibold">
+                  {LOSE}
+                </p>
+                <div className="flex flex-wrap justify-center gap-3">
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="sm"
+                    onClick={back.proceed}
+                  >
+                    Leave and discard
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    autoFocus
+                    onClick={stay}
+                  >
+                    Stay here
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </form>
   );
 }

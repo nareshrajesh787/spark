@@ -51,7 +51,7 @@ function BrandPanel() {
         <Bloom level={0.4} />
       </div>
       <p className="font-display text-4xl font-extrabold whitespace-pre-line xl:text-5xl">
-        {"Practise out loud.\nWalk in ready."}
+        {"Practice out loud.\nWalk in ready."}
       </p>
     </div>
   );

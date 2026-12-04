@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NavGuardProvider, GuardedLink } from "@/components/shell/nav-guard";
 import { testRouter, WithRouter } from "@/components/shell/testing";
 import { saveScript } from "@/talks/actions";
-import { BackGuardProvider } from "./back-guard";
+import { BackGuardProvider } from "@/components/shell/back-guard";
 import { ScriptPanel } from "./ScriptPanel";
 import type { TalkSummary } from "./TalkScreen";
 
