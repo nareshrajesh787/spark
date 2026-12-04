@@ -1,6 +1,6 @@
 // @vitest-environment node
 import type { ReactElement } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { requireUser } from "@/auth/session";
 import type { Db } from "@/db/client";
 import { takes, talks } from "@/db/schema";
@@ -75,5 +75,49 @@ describe("talk page", () => {
     ["a malformed id", async () => "nope"],
   ])("is not found for %s", async (_name, id) => {
     await expect(open(await id())).rejects.toThrow("not-found");
+  });
+});
+
+describe("talk page and analysis", () => {
+  let db: Db;
+  let talkId: string;
+
+  beforeEach(async () => {
+    db = await createTestDb();
+    request.db = db;
+    await seedUsers(db, "me");
+    vi.mocked(requireUser)
+      .mockReset()
+      .mockResolvedValue({ id: "me", name: "me", email: "me@example.test" });
+    const [talk] = await db
+      .insert(talks)
+      .values({ userId: "me", title: "Mine" })
+      .returning();
+    talkId = talk!.id;
+    await db.insert(takes).values({
+      userId: "me",
+      talkId,
+      kind: "talk",
+      blobPathname: `users/me/takes/${talkId}.webm`,
+      mimeType: "audio/webm",
+      durationMs: 1000,
+    });
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("tells the browser nothing about analysis while it is off", async () => {
+    vi.stubEnv("ANALYSIS_ENABLED", "");
+
+    expect(JSON.stringify((await open(talkId)).props)).not.toMatch(/analysis/i);
+  });
+
+  it("says which takes have none when it is on", async () => {
+    vi.stubEnv("ANALYSIS_ENABLED", "true");
+
+    expect((await open(talkId)).props).toMatchObject({
+      analysis: { used: false },
+      takes: [{ analysis: null }],
+    });
   });
 });

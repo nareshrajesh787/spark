@@ -41,6 +41,13 @@ await cp(`${web}e2e/harness/overlay/takes`, `${app}/src/takes`, {
 await cp(`${web}e2e/harness/overlay/app`, `${app}/src/app`, {
   recursive: true,
 });
+// Feedback is off unless asked for; the providers are then stand-ins.
+const analysis = process.env.HARNESS_ANALYSIS === "true";
+if (analysis) {
+  await cp(`${web}e2e/harness/overlay/analysis`, `${app}/src/analysis`, {
+    recursive: true,
+  });
+}
 for (const name of ["guard.ts", "blobs.ts"]) {
   await cp(`${web}e2e/harness/overlay/${name}`, `${app}/src/${name}`);
 }
@@ -84,6 +91,7 @@ const server = spawn(`${web}node_modules/.bin/next`, ["dev", "--port", port], {
     BLOB_READ_WRITE_TOKEN: "vercel_blob_rw_harness_notasecret",
     NEXT_PUBLIC_VERCEL_BLOB_API_URL: `http://localhost:${port}/api/harness-blob`,
     NEXT_TELEMETRY_DISABLED: "1",
+    ...(analysis && { ANALYSIS_ENABLED: "true" }),
   },
 });
 for (const signal of ["SIGINT", "SIGTERM"]) {

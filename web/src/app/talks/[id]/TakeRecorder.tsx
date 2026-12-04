@@ -25,7 +25,7 @@ import {
   type PendingTake,
 } from "@/takes/save-recording";
 import { useBackGuard } from "@/components/shell/back-guard";
-import { PrivacyNote } from "./PrivacyNote";
+import { PrivacyNote, type PrivacyAnalysis } from "./PrivacyNote";
 import type { TalkSummary } from "./TalkScreen";
 import { useUnloadWarning } from "@/components/shell/use-unload-warning";
 
@@ -66,6 +66,7 @@ export function TakeRecorder({
   talk,
   takeName,
   first,
+  privacy = "off",
   onEngagedChange,
   onMicChange,
   revealKey,
@@ -77,6 +78,8 @@ export function TakeRecorder({
   talk: TalkSummary;
   takeName: string;
   first: boolean;
+  /** What the privacy note is to say about analysis. */
+  privacy?: PrivacyAnalysis;
   /** Whether there is anything here that unmounting would lose. */
   onEngagedChange: (engaged: boolean) => void;
   /** The microphone has been asked for, or is recording. */
@@ -314,7 +317,9 @@ export function TakeRecorder({
           {talk.title}
         </h1>
       )}
-      {first && <PrivacyNote className="max-w-sm text-muted" />}
+      {(first || privacy === "new") && (
+        <PrivacyNote analysis={privacy} className="max-w-sm text-muted" />
+      )}
 
       <RecordPanel
         key={round}

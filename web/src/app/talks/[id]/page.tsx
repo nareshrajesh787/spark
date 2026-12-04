@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { analysisEnabled } from "@/analysis/enabled";
+import { hasAnalyses, listAnalysisStatuses } from "@/analysis/repo";
 import { requireUser } from "@/auth/session";
 import { getDb } from "@/db/client";
 import { listTakes } from "@/takes/repo";
@@ -15,6 +17,13 @@ export default async function TalkPage({ params }: PageProps<"/talks/[id]">) {
   const talk = await getTalk(db, user.id, (await params).id);
   if (!talk) notFound();
   const takes = await listTakes(db, user.id, talk.id);
+  // Switched off, the browser is told nothing about analysis.
+  const analysed = analysisEnabled(process.env)
+    ? {
+        statuses: await listAnalysisStatuses(db, user.id, talk.id),
+        used: await hasAnalyses(db, user.id),
+      }
+    : null;
 
   // Chosen field by field: rows hold storage paths, which stay on the server.
   return (
@@ -37,7 +46,9 @@ export default async function TalkPage({ params }: PageProps<"/talks/[id]">) {
         id: take.id,
         durationMs: take.durationMs,
         createdAt: take.createdAt.toISOString(),
+        ...(analysed && { analysis: analysed.statuses.get(take.id) ?? null }),
       }))}
+      {...(analysed && { analysis: { used: analysed.used } })}
     />
   );
 }
