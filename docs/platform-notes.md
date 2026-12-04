@@ -71,8 +71,11 @@ migrations in `web/drizzle`, through `DATABASE_URL_UNPOOLED` or else
 variable is set, or a migration fails, the build fails and nothing new is
 deployed. The log names the database server's error, or only the kind of error,
 and no connection string. Running it again applies only what is new, and the
-pending migrations are applied in one transaction. Tested with PGlite and a
-stubbed driver; **not verified** against Neon from a production build.
+pending migrations are applied in one transaction. The migrating connection sets
+`lock_timeout` to 5 s, so waiting longer for a lock fails the build; through the
+pooler (the `DATABASE_URL` fallback) that setting may not hold. Tested with
+PGlite and a stubbed driver; **not verified** against Neon from a production
+build.
 
 - The old deployment keeps serving while the new one builds, and stays if the
   build fails after migrating. A migration must therefore work with the code
@@ -204,7 +207,8 @@ Never point it at production: it creates and deletes accounts.
 `web/e2e/harness/start.mjs` runs a copy of the app (`web/.e2e-app/`) with PGlite
 and an in-memory blob store. The stand-ins live under `web/e2e/harness/`, outside
 `src`, so no build contains them. Chromium records from its fake device and
-WebKit from its mock one.
+WebKit from its mock one. The test browsers are muted (`--mute-audio`, and the
+`silence` script in `web/e2e/support.ts` for WebKit).
 
 Playwright is pinned to 1.63.0. With 1.65.2, its WebKit (build 2388) delivered
 mouse clicks at wrong coordinates on macOS 26.2, so every click timed out.
@@ -234,7 +238,7 @@ mouse clicks at wrong coordinates on macOS 26.2, so every click timed out.
   stand-ins.
 - Sign-in on a preview opened through any address other than its `VERCEL_URL`:
   only that one is trusted.
-- Connecting GitHub, and that pushes to `main` don't deploy.
+- Connecting GitHub, and that a push to `main` then deploys to production.
 - A take near 100 MB or 20 minutes (upload time, long playback within 300 s),
   multipart upload, a blob listing of more than one page, and the `FOR UPDATE`
   locking under concurrent requests on real Postgres.

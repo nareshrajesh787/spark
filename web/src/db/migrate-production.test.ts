@@ -211,6 +211,49 @@ describe("openNeon", () => {
   });
 });
 
+describe("the migrating connection", () => {
+  type Verify = (
+    client: { query: (text: string) => Promise<unknown> },
+    done: (error?: unknown) => void,
+  ) => void;
+
+  /** What the pool does to each connection before handing it out. */
+  async function prepare(query: (text: string) => Promise<unknown>) {
+    const connection = await openNeon(URL_WITH_SECRET);
+    await connection.migrate("folder");
+    const [db] = vi.mocked(neonMigrate).mock.calls[0]!;
+    const { verify } = (db as unknown as { $client: Pool }).$client
+      .options as unknown as { verify: Verify };
+    try {
+      await new Promise<void>((resolve, reject) =>
+        verify({ query }, (error) => (error ? reject(error) : resolve())),
+      );
+    } finally {
+      await connection.close();
+    }
+  }
+
+  // A migration queued behind a lock holds up every query queued behind it.
+  it("gives up on a lock after a few seconds", async () => {
+    const postgres = new PGlite();
+
+    await prepare((text) => postgres.query(text));
+
+    expect((await postgres.query("show lock_timeout")).rows).toEqual([
+      { lock_timeout: "5s" },
+    ]);
+    await postgres.close();
+  });
+
+  it("is not used if the limit can't be set", async () => {
+    await expect(
+      prepare(async () => {
+        throw new Error("refused");
+      }),
+    ).rejects.toThrow("refused");
+  });
+});
+
 describe("the build", () => {
   // Only these variables, so nothing from the shell can point it at a database.
   const run = (

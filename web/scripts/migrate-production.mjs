@@ -7,6 +7,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const migrationsFolder = fileURLToPath(new URL("../drizzle", import.meta.url));
 
+// Waiting for a lock holds up every query that arrives behind the migration, so
+// give up and fail the build instead. A pooled connection may not keep this.
+const LOCK_TIMEOUT = "set lock_timeout = '5s'";
+
 /** The Neon database at `url`, with the driver the app uses. */
 export async function openNeon(url) {
   const { Pool } = await import("@neondatabase/serverless");
@@ -16,6 +20,10 @@ export async function openNeon(url) {
     connectionString: url,
     // Neon may have to wake up, but a build shouldn't hang on it.
     connectionTimeoutMillis: 30_000,
+    // Run on each new connection before it is used.
+    verify: (client, done) => {
+      client.query(LOCK_TIMEOUT).then(() => done(), done);
+    },
   });
   // The failing query reports the problem. Unhandled, this would print it raw.
   pool.on("error", () => {});
