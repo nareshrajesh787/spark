@@ -160,4 +160,4 @@ Spark is a working portfolio project for people aged 18 and over. Accounts, reco
 
 ## License
 
-The Python service in [`acoustic/`](acoustic/LICENSE) is licensed under GPL-3.0-or-later. No license has been chosen for the rest of the repository.
+[MIT](LICENSE), except the Python service in [`acoustic/`](acoustic/LICENSE), which is licensed under GPL-3.0-or-later because of the libraries it builds on.
