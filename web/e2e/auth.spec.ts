@@ -20,11 +20,7 @@ test("signed-out visit to /age-restricted redirects to sign-in", async ({
   await expect(page).toHaveURL(/\/sign-in$/);
 });
 
-test("signed-out visit to the home page ends at sign-in", async ({ page }) => {
-  await page.goto("/");
-  await expect(page).toHaveURL(/\/sign-in$/);
-  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
-});
+// The home page is the landing page: `landing.spec.ts`.
 
 test("sign-up asks for a date of birth", async ({ page }) => {
   await page.goto("/sign-up");
