@@ -51,12 +51,13 @@ export function Dashboard({
         <InviteFirstTalk />
       ) : (
         <>
-          <div className="grid grid-cols-[minmax(0,1fr)_18.5rem] gap-4 xl:grid-cols-[minmax(0,1fr)_21.25rem]">
+          {/* Wide enough for seven days of 44px each, with the card's padding. */}
+          <div className="grid grid-cols-[minmax(0,1fr)_22rem] gap-4">
             <NextTalk talks={talks} />
             <WeekCard takes={week} />
           </div>
           {/* Under 1280px the table needs the whole width. */}
-          <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_21.25rem]">
+          <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
             <section aria-labelledby={talksId} className={`${PANEL} gap-3`}>
               <h2 id={talksId} className={PANEL_HEADING}>
                 Your talks

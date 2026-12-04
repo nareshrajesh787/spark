@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import { cx } from "@/components/ui/cx";
 import { clockSeconds } from "@/talks/time";
 import { useToday } from "@/talks/use-today";
@@ -60,10 +60,26 @@ function Stat({ value, label }: { value: number | string; label: string }) {
 
 /**
  * Takes per day, one bar each, with the count on top in place of an axis. Each
- * day also says itself in text, and shows that on hover or focus.
+ * day also says itself in text, and shows that in a tooltip on hover or focus:
+ * one at a time, and until Escape.
  */
 function Bars({ days }: { days: Day[] }) {
   const most = Math.max(...days.map((day) => day.count));
+  const [hovered, setHovered] = useState<number | null>(null);
+  const [focused, setFocused] = useState<number | null>(null);
+  /** The day whose tooltip shows. What is pointed at comes first. */
+  const shown = hovered ?? focused;
+
+  useEffect(() => {
+    if (shown === null) return;
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setHovered(null);
+      setFocused(null);
+    };
+    window.addEventListener("keydown", dismiss);
+    return () => window.removeEventListener("keydown", dismiss);
+  }, [shown]);
 
   return (
     <ol aria-label="Takes per day" className="grid grid-cols-7">
@@ -82,7 +98,11 @@ function Bars({ days }: { days: Day[] }) {
           <li
             key={date.toDateString()}
             tabIndex={0}
-            className="group relative flex flex-col items-center gap-1 rounded-sm hover:bg-bg focus-visible:bg-bg"
+            onPointerEnter={() => setHovered(index)}
+            onPointerLeave={() => setHovered(null)}
+            onFocus={() => setFocused(index)}
+            onBlur={() => setFocused(null)}
+            className="relative flex flex-col items-center gap-1 rounded-sm hover:bg-bg focus-visible:bg-bg"
           >
             <span className="sr-only">{`${when}: ${what}`}</span>
             <span
@@ -108,21 +128,23 @@ function Bars({ days }: { days: Day[] }) {
             >
               {date.toLocaleDateString("en-US", { weekday: "short" })}
             </span>
-            <span
-              aria-hidden="true"
-              className={cx(
-                "pointer-events-none absolute bottom-full z-10 mb-1 hidden w-max max-w-44 rounded-md bg-block px-3 py-2 text-xs text-onblock group-hover:block group-focus-visible:block",
-                // Kept inside the card at either end of the week.
-                index < 2
-                  ? "left-0"
-                  : index > 4
-                    ? "right-0"
-                    : "left-1/2 -translate-x-1/2",
-              )}
-            >
-              <strong className="block">{when}</strong>
-              {what}
-            </span>
+            {shown === index && (
+              <span
+                aria-hidden="true"
+                className={cx(
+                  "pointer-events-none absolute bottom-full z-10 mb-1 w-max max-w-44 rounded-md bg-block px-3 py-2 text-xs text-onblock",
+                  // Kept inside the card at either end of the week.
+                  index < 2
+                    ? "left-0"
+                    : index > 4
+                      ? "right-0"
+                      : "left-1/2 -translate-x-1/2",
+                )}
+              >
+                <strong className="block">{when}</strong>
+                {what}
+              </span>
+            )}
           </li>
         );
       })}

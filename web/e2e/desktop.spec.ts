@@ -255,4 +255,35 @@ test.describe("the desktop website", () => {
     await saveTake(page, "Baseline");
     await expect(take(page, "Baseline")).toContainText(/0:0[4-9]/);
   });
+
+  test("the dashboard's small targets are at least 44px", async ({ page }) => {
+    // As short a title as there can be, for the narrowest link.
+    await createTalk(page, "A");
+    await recordUntil(page, /0:02/);
+    await saveTake(page, "Baseline");
+    await sidebar(page).getByRole("link", { name: "Dashboard" }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+
+    const days = page
+      .getByRole("list", { name: "Takes per day" })
+      .getByRole("listitem");
+    const link = page
+      .getByRole("region", { name: "Recent takes" })
+      .getByRole("link", { name: "A", exact: true });
+    await expect(days).toHaveCount(7);
+    // The narrowest desktop layout, and a usual one.
+    for (const width of [1024, 1280]) {
+      await page.setViewportSize({ width, height: 720 });
+      for (const target of [...(await days.all()), link]) {
+        const box = (await target.boundingBox())!;
+        expect(box.width, `width at ${width}`).toBeGreaterThanOrEqual(44);
+        expect(box.height, `height at ${width}`).toBeGreaterThanOrEqual(44);
+      }
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        ),
+      ).toBeLessThanOrEqual(0);
+    }
+  });
 });

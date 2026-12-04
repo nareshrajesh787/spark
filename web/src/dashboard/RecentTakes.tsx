@@ -78,7 +78,7 @@ function Row({
             {/* Padded to a 44px target without making the row taller. */}
             <GuardedLink
               href={`/talks/${take.talkId}`}
-              className="-my-3 min-w-0 truncate rounded-sm py-3 underline-offset-4 hover:text-ink hover:underline"
+              className="-my-3 min-w-control-sm truncate rounded-sm py-3 leading-5 underline-offset-4 hover:text-ink hover:underline"
             >
               {take.talkTitle}
             </GuardedLink>
