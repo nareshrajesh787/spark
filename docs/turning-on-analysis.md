@@ -8,8 +8,11 @@ provider and the app shows no trace of it.
 - AssemblyAI: model training opted out for the account, and a payment method set.
 - Google: the Gemini key belongs to a **billed** project (unpaid use may be used
   for training).
-- Production has built since migration 0005 (`analyses`, `analysis_charges`):
-  the build log says `Production migration: the database is up to date.`
+- Set the variables below **before merging** the analysis branch: the code on
+  `main` before it ignores them, and the merge's build applies migration 0005
+  and starts with analysis on, so the landing page never promises feedback that
+  is off. Check that build's log says
+  `Production migration: the database is up to date.`
 
 ## Vercel variables
 
@@ -30,7 +33,7 @@ analysis off there.
 `ASSEMBLYAI_MODEL` and `GEMINI_MODEL` are optional; after changing one, check its
 price in `web/src/analysis/providers/pricing.ts`.
 
-Variables apply from the next deployment, so **redeploy** after setting them.
+Variables apply from the next deployment (the merge, or a redeploy).
 To switch off again, remove `ANALYSIS_ENABLED` and redeploy.
 
 ## First take
@@ -44,8 +47,9 @@ Record about a minute on your own account on production, then check:
 2. The steps move through to a finished result. This also proves the private
    acoustic binding, the shared secret, signed audio addresses from the real
    store and the workflow on Vercel, none of which has run on a deployment.
-   `not-configured` or `acoustic-unavailable` points at the variables or the
-   binding (`vercel logs`).
+   `not-configured`, `acoustic-unavailable` or `acoustic-rejected` points at the
+   variables or the binding (`vercel logs`). `judging-failed`, after the words
+   are written, points at the Gemini key, model name or request.
 3. The words are right, fillers included, and "Play this moment" plays what the
    fix is about.
 4. In AssemblyAI's dashboard, the transcript is gone once the result is saved.

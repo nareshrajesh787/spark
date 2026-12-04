@@ -67,6 +67,26 @@ describe("the acoustic service client", () => {
     expect((error as Error).message).not.toContain("secret");
   });
 
+  it.each([
+    "https://host.internal/_svc/acoustic",
+    "https://host.internal/_svc/acoustic/",
+  ])("keeps the path of a binding address (%s)", async (base) => {
+    const asked: string[] = [];
+    const listen = acousticFromEnv(
+      { ACOUSTIC_URL: base, ACOUSTIC_SECRET: "s" },
+      async (url) => {
+        asked.push(String(url));
+        return new Response(null, { status: 503 });
+      },
+    );
+
+    await expect(listen("https://x.example/a")).rejects.toThrow();
+
+    expect(asked).toEqual([
+      "https://host.internal/_svc/acoustic/acoustic/analyze",
+    ]);
+  });
+
   it.each(["ACOUSTIC_URL", "ACOUSTIC_SECRET"])("needs %s", (name) => {
     expect(() => acousticFromEnv({ ...env, [name]: "" })).toThrow(name);
   });

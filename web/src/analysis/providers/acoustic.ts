@@ -60,7 +60,8 @@ export function acousticFromEnv(
   const { ACOUSTIC_URL: base, ACOUSTIC_SECRET: secret } = env;
   if (!base) throw new Error("ACOUSTIC_URL is not set");
   if (!secret) throw new Error("ACOUSTIC_SECRET is not set");
-  const endpoint = new URL("/acoustic/analyze", base);
+  // Relative, so a path on the binding's address is kept.
+  const endpoint = new URL("acoustic/analyze", base.replace(/\/?$/, "/"));
 
   return async (audioUrl) => {
     let response: Response;
