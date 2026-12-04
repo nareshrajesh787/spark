@@ -17,7 +17,10 @@ export default async function SignUpPage({
   const { error } = await searchParams;
 
   return (
-    <AuthShell title="Practice out loud, minus the audience.">
+    <AuthShell
+      title="Practice out loud, minus the audience."
+      wideTitle="Create your account"
+    >
       {error === "underage" && <Notice tone="alert">{UNDERAGE_MESSAGE}</Notice>}
       <SignUpForm />
       {googleCredentials(process.env) && <GoogleButton />}

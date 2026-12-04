@@ -11,12 +11,32 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { useNavGuard } from "@/components/shell/nav-guard";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { createTalkAction, type CreateTalkState } from "@/talks/actions";
 import { parseTalkForm, TALK_FIELDS, type TalkFieldErrors } from "@/talks/form";
 import { GOAL_CHIPS, TALK_TYPE_LABELS } from "@/talks/labels";
 import { defaultHasQa, TALK_TYPES, type TalkType } from "@/talks/schema";
+
+const LOSE = "Leave without saving? Your new talk will be lost.";
+
+/** The fields that are typed into. Anything in one would be missed. */
+const TYPED = [
+  "title",
+  "description",
+  "audience",
+  "script",
+  "otherGoal",
+  "timeMin",
+  "timeMax",
+  "talkDate",
+] as const;
+
+const hasTyping = (form: HTMLFormElement) => {
+  const data = new FormData(form);
+  return TYPED.some((name) => String(data.get(name) ?? "").trim());
+};
 
 /** A pill that stands for a visually hidden radio or checkbox. */
 function Chip({
@@ -68,6 +88,8 @@ export function TalkForm() {
   const qaHintId = useId();
   /** Fields changed since the last attempt, whose errors no longer apply. */
   const [edited, setEdited] = useState<ReadonlySet<string>>(new Set());
+  const [typed, setTyped] = useState(false);
+  useNavGuard(typed, LOSE);
   const reported = pending ? {} : (found ?? state.errors ?? {});
   const errors: TalkFieldErrors = Object.fromEntries(
     Object.entries(reported).filter(([name]) => !edited.has(name)),
@@ -96,11 +118,14 @@ export function TalkForm() {
       aria-label="New talk"
       noValidate
       onSubmit={onSubmit}
+      onChange={(event) => setTyped(hasTyping(event.currentTarget))}
       onInput={(event) => {
         const { name } = event.target as HTMLInputElement;
         if (name in reported) setEdited((names) => new Set(names).add(name));
       }}
-      className="flex flex-col gap-6"
+      // Wide: the script has its own column. Source order, and so keyboard and
+      // reading order, stays the narrow layout's.
+      className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:gap-x-8 xl:grid-cols-[minmax(0,25rem)_minmax(0,1fr)]"
     >
       <Field label="Title" error={errors.title}>
         <input
@@ -167,13 +192,24 @@ export function TalkForm() {
           placeholder="Investors, my class, competition judges…"
         />
       </Field>
-      <Field
-        label="Script or outline"
-        hint="Paste it in, as rough or as finished as it is."
-        error={errors.script}
-      >
-        <textarea name="script" rows={10} maxLength={50_000} />
-      </Field>
+      {/* Spans the nine blocks of the other column; keep the count right. */}
+      <div className="lg:col-start-2 lg:row-span-9 lg:row-start-1">
+        {/* Stays beside the details while they scroll. */}
+        <div className="lg:sticky lg:top-6">
+          <Field
+            label="Script or outline"
+            hint="Paste it in, as rough or as finished as it is."
+            error={errors.script}
+          >
+            <textarea
+              name="script"
+              rows={10}
+              maxLength={50_000}
+              className="lg:h-[calc(100dvh-15rem)] lg:max-h-[48rem] lg:min-h-80 lg:p-5! lg:text-lg! lg:leading-8!"
+            />
+          </Field>
+        </div>
+      </div>
 
       <Group legend="Delivery goals">
         <div className="flex flex-wrap gap-2">
@@ -212,15 +248,17 @@ export function TalkForm() {
         <input type="date" name="talkDate" min="1900-01-01" />
       </Field>
 
-      {/* Removed while retrying, so a repeated failure is announced again. */}
-      {!pending && state.error && (
-        <p role="alert" className="text-sm font-semibold text-danger">
-          {state.error}
-        </p>
-      )}
-      <Button type="submit" size="lg" loading={pending}>
-        Create talk
-      </Button>
+      <div className="flex flex-col gap-6">
+        {/* Removed while retrying, so a repeated failure is announced again. */}
+        {!pending && state.error && (
+          <p role="alert" className="text-sm font-semibold text-danger">
+            {state.error}
+          </p>
+        )}
+        <Button type="submit" size="lg" loading={pending}>
+          Create talk
+        </Button>
+      </div>
     </form>
   );
 }

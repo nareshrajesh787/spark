@@ -3,19 +3,25 @@ import { DeleteAccountForm } from "@/account/DeleteAccountForm";
 import { SignOutButton } from "@/account/SignOutButton";
 import { requireUser } from "@/auth/session";
 import { Card } from "@/components/ui/Card";
+import { SparkMark } from "@/components/ui/icons";
 
 export default async function SettingsPage() {
   const user = await requireUser();
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-col gap-5 p-gutter">
-      <Link href="/talks" className="self-start py-2 text-sm font-semibold">
+    // Wide: the account and its deletion on the left, privacy beside them.
+    <main className="mx-auto flex w-full max-w-xl flex-col gap-5 p-gutter lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_18.5rem] lg:content-start lg:items-start lg:px-8 lg:py-6 xl:grid-cols-[minmax(0,1fr)_23rem]">
+      {/* The sidebar does this on a wide screen. */}
+      <Link
+        href="/talks"
+        className="self-start py-2 text-sm font-semibold lg:hidden"
+      >
         Back to your talks
       </Link>
-      <h1 className="text-3xl">Settings</h1>
+      <h1 className="text-3xl lg:col-span-2">Settings</h1>
 
       <Card>
         <h2 className="mb-3 text-xl">Your account</h2>
-        <dl className="flex flex-col gap-3 break-words">
+        <dl className="flex flex-col gap-3 break-words xl:grid xl:grid-cols-2 xl:gap-x-6">
           <div>
             <dt className="text-xs text-muted">Name</dt>
             <dd>{user.name}</dd>
@@ -30,12 +36,21 @@ export default async function SettingsPage() {
         </div>
       </Card>
 
-      <Card tone="block">
-        <h2 className="mb-3 text-xl">Your privacy</h2>
-        <p>
-          Your recordings are private to you and never used to train AI. You can
-          delete them anytime.
-        </p>
+      <Card
+        tone="block"
+        // As tall as the two cards beside it, with the promise at its foot.
+        className="lg:col-start-2 lg:row-span-2 lg:row-start-2 lg:flex lg:flex-col lg:justify-between lg:gap-8 lg:self-stretch lg:rounded-xl lg:p-8"
+      >
+        <div className="max-lg:hidden">
+          <SparkMark />
+        </div>
+        <div>
+          <h2 className="mb-3 text-xl lg:text-2xl">Your privacy</h2>
+          <p className="lg:text-xl">
+            Your recordings are private to you and never used to train AI. You
+            can delete them anytime.
+          </p>
+        </div>
       </Card>
 
       <Card>
@@ -44,7 +59,9 @@ export default async function SettingsPage() {
           This removes your account, your talks and all your recordings. It
           can’t be undone.
         </p>
-        <DeleteAccountForm />
+        <div className="lg:max-w-md">
+          <DeleteAccountForm />
+        </div>
       </Card>
     </main>
   );

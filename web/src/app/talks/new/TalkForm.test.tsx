@@ -1,10 +1,16 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { GuardedLink, NavGuardProvider } from "@/components/shell/nav-guard";
+import { testRouter, WithRouter } from "@/components/shell/testing";
 import { createTalkAction } from "@/talks/actions";
 import { parseTalkForm } from "@/talks/form";
 import { TalkForm } from "./TalkForm";
 
 vi.mock("@/talks/actions", () => ({ createTalkAction: vi.fn() }));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => testRouter,
+}));
 
 const field = (name: string | RegExp) => screen.getByLabelText(name);
 const fill = (name: string | RegExp, value: string) =>
@@ -14,6 +20,8 @@ const submit = () =>
 const qa = () => screen.getByRole("switch", { name: /q&a/i });
 const choose = (type: string) =>
   fireEvent.click(screen.getByRole("radio", { name: type }));
+const leave = () => fireEvent.click(screen.getByRole("link", { name: "Away" }));
+const question = () => screen.queryByRole("alertdialog");
 
 /** What the server action was given, read the way the server reads it. */
 async function sentTalk() {
@@ -26,7 +34,15 @@ async function sentTalk() {
 describe("TalkForm", () => {
   beforeEach(() => {
     vi.mocked(createTalkAction).mockReset().mockResolvedValue({});
-    render(<TalkForm />);
+    testRouter.push.mockReset();
+    render(
+      <WithRouter>
+        <NavGuardProvider>
+          <TalkForm />
+          <GuardedLink href="/talks">Away</GuardedLink>
+        </NavGuardProvider>
+      </WithRouter>,
+    );
   });
 
   it("only title is required to submit", async () => {
@@ -195,5 +211,49 @@ describe("TalkForm", () => {
       "We couldn’t save your talk.",
     );
     expect(screen.getByRole("button", { name: "Create talk" })).toBeEnabled();
+  });
+
+  it("lets an untouched form be left without asking", () => {
+    leave();
+
+    expect(question()).toBeNull();
+    expect(testRouter.push).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [/title/i, "Q3"],
+    [/what is this talk/i, "A demo"],
+    [/audience/i, "My class"],
+    [/script or outline/i, "Hello"],
+    [/another goal/i, "Land it"],
+    [/minimum/i, "4:00"],
+    [/maximum/i, "5:00"],
+    [/talk date/i, "2026-12-11"],
+  ])("asks before leaving once %s is filled in", (name, value) => {
+    fill(name, value);
+    leave();
+
+    expect(question()).toHaveAccessibleName(
+      "Leave without saving? Your new talk will be lost.",
+    );
+    expect(testRouter.push).not.toHaveBeenCalled();
+  });
+
+  it("stops asking once what was typed is cleared again", () => {
+    fill(/title/i, "Q3");
+    fill(/title/i, "  ");
+    leave();
+
+    expect(question()).toBeNull();
+  });
+
+  it("goes on asking after a failed save", async () => {
+    vi.mocked(createTalkAction).mockRejectedValue(new TypeError("offline"));
+    fill(/title/i, "Mine");
+    submit();
+    await screen.findByRole("alert");
+    leave();
+
+    expect(question()).toBeInTheDocument();
   });
 });
