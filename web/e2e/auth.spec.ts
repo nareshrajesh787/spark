@@ -1,11 +1,11 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support";
 
 // Signed-out pages and refusals.
 
 const TALK = "/talks/99999999-9999-4999-8999-999999999999";
 
 // "/talks" itself is in `foundations.spec.ts`.
-for (const path of ["/talks/new", TALK, "/settings"]) {
+for (const path of ["/dashboard", "/talks/new", TALK, "/settings"]) {
   test(`signed-out visit to ${path} redirects to sign-in`, async ({ page }) => {
     await page.goto(path);
     await expect(page).toHaveURL(/\/sign-in$/);

@@ -4,11 +4,46 @@ import { test as base, expect, type Page } from "@playwright/test";
 export const REMOTE = process.env.E2E_BASE_URL;
 
 /**
- * A protected preview lets in a request carrying a Vercel development token.
- * Added for the deployment's own origin only, so it is never sent elsewhere.
+ * Keeps the tests silent in every browser: media elements are muted before they
+ * can sound, and nothing reaches Web Audio's output. Muted audio still loads and
+ * plays, and the microphone is untouched. Runs in the page.
+ */
+function silence() {
+  const mute = (media: HTMLMediaElement) => {
+    media.muted = true;
+    media.volume = 0;
+  };
+  const play = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function () {
+    mute(this);
+    return play.call(this);
+  };
+  // One that plays by itself never calls `play()`.
+  new MutationObserver(() =>
+    document.querySelectorAll<HTMLMediaElement>("audio, video").forEach(mute),
+  ).observe(document, { childList: true, subtree: true });
+  for (const type of ["loadstart", "play"]) {
+    document.addEventListener(
+      type,
+      (event) => mute(event.target as HTMLMediaElement),
+      true,
+    );
+  }
+  const connect = AudioNode.prototype.connect as (...to: unknown[]) => unknown;
+  AudioNode.prototype.connect = function (this: AudioNode, ...to: unknown[]) {
+    if (to[0] instanceof AudioDestinationNode) return to[0];
+    return connect.apply(this, to);
+  } as typeof AudioNode.prototype.connect;
+}
+
+/**
+ * Every spec uses this `test`, for the silence. It also gets a request past a
+ * preview's protection with a Vercel development token, added for the
+ * deployment's own origin only, so it is never sent elsewhere.
  */
 export const test = base.extend({
   context: async ({ context }, provide) => {
+    await context.addInitScript(silence);
     const token = process.env.VERCEL_OIDC_TOKEN;
     // Vercel's comment toolbar on previews sits over the page's controls.
     if (REMOTE) await context.route("https://vercel.live/**", (r) => r.abort());
@@ -57,10 +92,46 @@ export async function submitSignUp(page: Page, age: number) {
   return email;
 }
 
+/** Signs up an adult, who lands on the dashboard. */
+export async function signUp(page: Page) {
+  await submitSignUp(page, 20);
+  await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
+}
+
+/** Whether this project's window gets the desktop layout. */
+export const isWide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
+
+/** On a narrow window the recorder is a screen of its own, to be opened. */
+export async function openRecorder(page: Page) {
+  if (isWide(page)) return;
+  await page.getByRole("button", { name: "Record a take" }).click();
+}
+
+/** Records from the fake microphone until the timer shows `until`. */
+export async function recordUntil(page: Page, until: RegExp) {
+  await page.getByRole("button", { name: "Start recording" }).click();
+  await expect(page.getByRole("timer")).toContainText(until);
+  await page.getByRole("button", { name: "Stop recording" }).click();
+}
+
+/** Saves the take in hand and waits for it to be listed under `name`. */
+export async function saveTake(page: Page, name: string) {
+  await page.getByRole("button", { name: "Save take" }).click();
+  await expect(page.getByRole("button", { name: `Play ${name}` })).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(page.getByText("Take saved.")).toBeVisible();
+}
+
 export async function createTalk(page: Page, title: string) {
   await page.getByRole("link", { name: "New talk" }).click();
   await expect(page).toHaveURL(/\/talks\/new$/);
   await page.waitForLoadState("networkidle");
+  await fillNewTalk(page, title);
+}
+
+/** Fills in and sends the new-talk form, ending on the talk's page. */
+export async function fillNewTalk(page: Page, title: string) {
   await page.getByLabel("Title").fill(title);
   await page.getByRole("button", { name: "Create talk" }).click();
   await expect(page).toHaveURL(/\/talks\/[0-9a-f-]{36}$/);
@@ -87,5 +158,7 @@ export async function loadAudio(page: Page, name: string) {
       timeout: 30_000,
     })
     .toBeGreaterThanOrEqual(1);
+  // A player the silencing missed would be heard.
+  expect(await audio.evaluate((a: HTMLAudioElement) => a.muted)).toBe(true);
   return audio;
 }

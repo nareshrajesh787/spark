@@ -8,7 +8,8 @@ Production auto-deploys from `main` (decided 2026-12-03), so these are now urgen
 the site is publicly reachable from the first merge.
 
 - Measure recording length on the server and reject over-limit audio before any paid model call (Plan 2).
-- Per-user daily limits on upload tokens and stored bytes, plus the global spend cap (Plan 2).
+- Done (2026-12-03): limits on stored audio and daily uploads, per account and for the whole site (`web/src/takes/quota.ts`).
+- The global spend cap (Plan 2).
 - Stop exposing the acoustic service publicly: use the service binding or signed requests (Plan 2).
 - Done (2026-12-03): delete the temporary ping workflow and its route.
 - Done (2026-12-03): production builds apply database migrations (see `docs/platform-notes.md`).
@@ -21,11 +22,21 @@ the site is publicly reachable from the first merge.
 
 ## Reliability and data
 
-- Sweep uploads that never became takes (closed tab, talk deletion) older than a day. Use Blob list operations sparingly: 2,000 advanced operations a month on the free plan.
+- Done (2026-12-03): the daily clean-up deletes uploads that never became takes, without listing the store.
+- Upload limits, accepted or left: an upload that finishes more than 70 minutes after it was allowed and is never saved leaves an untracked file; a token can be reused within its 10 minutes; a few accounts can fill the site's share; one reclaim pass takes at most five expired uploads of a user; takes from before the ledger on previews are uncounted; locking is untested under contention on real Postgres.
 - Conflicting concurrent saves of one take can delete the good one's audio; "discard" can race a save whose reply was lost.
 - Concurrent double account deletion hits the tombstone primary key (add `onConflictDoNothing`).
-- Signed-out talk creation loses the typed form; signing in as another account in a second tab confuses a pending save.
+- Done (2026-12-03): a signed-out talk creation keeps the typed form.
+- Signing in as another account in a second tab confuses a pending save.
 - Take names are positional, so deleting a take renames later ones. Plan 3 comparisons need stable numbers.
+
+## Desktop and migrations (from plan 1b)
+
+- Narrowing the window while a list player has focus drops the focus.
+- `R` does nothing while its own switch has focus.
+- The chip and switch choices on new talk alone don't make leaving ask.
+- Production migrations: add a lock between builds before the first data migration; redact the server's message for SQLSTATE classes 22 and 23, which can quote data; closing can hang after a connection that never began; consider a second, explicit production guard.
+- End to end: the development server logs `unhandledRejection: SyntaxError: Unexpected end of JSON input` as the first tests start (seen before the desktop tests were written; cause unknown). Playback after the resize test once stayed at 0:00 in WebKit for 15 s; not reproduced since the tests were muted.
 
 ## Polish (Plan 5)
 

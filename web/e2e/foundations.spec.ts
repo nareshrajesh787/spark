@@ -4,6 +4,8 @@ import {
   deleteAccount,
   expect,
   loadAudio,
+  openRecorder,
+  signUp,
   submitSignUp,
   test,
 } from "./support";
@@ -18,8 +20,7 @@ test.describe("with an account", () => {
 
   test.beforeEach(async ({ page }) => {
     signedUp = false;
-    await submitSignUp(page, 20);
-    await expect(page).toHaveURL(/\/talks$/, { timeout: 30_000 });
+    await signUp(page);
     signedUp = true;
   });
 
@@ -31,7 +32,7 @@ test.describe("with an account", () => {
     page,
   }) => {
     await createTalk(page, "E2E upload");
-    await page.getByRole("button", { name: "Record a take" }).click();
+    await openRecorder(page);
     await page.locator('input[type="file"]').setInputFiles(SAMPLE);
     await expect(page.getByText(/File ready: sample-take\.mp3/)).toBeVisible();
     await page.getByRole("button", { name: "Save take" }).click();
@@ -55,7 +56,7 @@ test.describe("with an account", () => {
 
   test("record a take with the fake microphone", async ({ page }) => {
     await createTalk(page, "E2E recording");
-    await page.getByRole("button", { name: "Record a take" }).click();
+    await openRecorder(page);
     await page.getByRole("button", { name: "Start recording" }).click();
     await expect(page.getByRole("timer")).toContainText("0:03", {
       timeout: 15_000,

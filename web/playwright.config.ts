@@ -31,6 +31,9 @@ export default defineConfig({
           args: [
             "--use-fake-ui-for-media-stream",
             "--use-fake-device-for-media-stream",
+            // No sound from the machine running the tests. WebKit has no such
+            // switch: see `silence` in `e2e/support.ts`.
+            "--mute-audio",
           ],
         },
       },
