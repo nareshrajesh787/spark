@@ -62,7 +62,8 @@ test("progress, the result, and a moment of it played", async ({ page }) => {
     panel.getByRole("heading", { name: "Your next fix" }),
   ).toBeVisible(SLOW);
   await expect(progress).toBeHidden();
-  await expect(panel.getByRole("heading", { name: "Delivery" })).toBeVisible();
+  // Beside the feedback on a wide window, inside it on a narrow one.
+  await expect(page.getByRole("heading", { name: "Delivery" })).toBeVisible();
 
   await panel
     .getByRole("button", { name: "Play this moment, 0:49 to 0:54" })
@@ -98,7 +99,8 @@ test("a run that fails keeps what was measured and can be retried", async ({
   await expect(
     panel.getByText("Judging your take didn’t finish."),
   ).toBeVisible();
-  await expect(panel.getByRole("heading", { name: "Delivery" })).toBeVisible();
+  // Beside the feedback on a wide window, inside it on a narrow one.
+  await expect(page.getByRole("heading", { name: "Delivery" })).toBeVisible();
 
   await panel.getByRole("button", { name: "Try again" }).click();
   await expect(

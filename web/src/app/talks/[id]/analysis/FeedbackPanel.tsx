@@ -2,6 +2,7 @@
 
 import { unstable_rethrow } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { requestAnalysis } from "@/analysis/actions";
 import { BackIcon, CloseIcon } from "@/components/ui/icons";
 import { Button } from "@/components/ui/Button";
@@ -41,6 +42,7 @@ export function FeedbackPanel({
   narrow,
   hidden,
   silenced,
+  deliverySlot,
   onRefresh,
   onClose,
 }: {
@@ -51,6 +53,8 @@ export function FeedbackPanel({
   narrow: boolean;
   hidden: boolean;
   silenced: boolean;
+  /** Where the delivery figures go when there is room beside the feedback. */
+  deliverySlot?: HTMLElement | null;
   onRefresh: () => Promise<unknown>;
   onClose: () => void;
 }) {
@@ -192,7 +196,13 @@ export function FeedbackPanel({
           durationMs={data.measures?.durationMs ?? take.durationMs}
           silenced={silenced || hidden}
         >
-          <Results data={data} now={now} sending={sending} onRetry={send} />
+          <Results
+            data={data}
+            now={now}
+            sending={sending}
+            deliverySlot={deliverySlot}
+            onRetry={send}
+          />
         </MomentPlayer>
       )}
     </section>
@@ -203,15 +213,25 @@ function Results({
   data,
   now,
   sending,
+  deliverySlot,
   onRetry,
 }: {
   data: AnalysisData;
   now: Date;
   sending: boolean;
+  deliverySlot?: HTMLElement | null;
   onRetry: () => void;
 }) {
   const { status, canRetry, talk, coaching, judgment, measures } = data;
   const problem = problemText(data, now);
+  const delivery = measures && (
+    <Delivery
+      measures={measures}
+      type={talk.type}
+      limitMinSec={talk.timeLimitMinSec}
+      limitMaxSec={talk.timeLimitMaxSec}
+    />
+  );
   return (
     <>
       {problem && (
@@ -228,14 +248,10 @@ function Results({
       {isUnderWay(status) && !canRetry && <Progress steps={steps(data)} />}
       {coaching && <CoachNote coaching={coaching} />}
       {judgment && <Levels judgment={judgment} />}
-      {measures && (
-        <Delivery
-          measures={measures}
-          type={talk.type}
-          limitMinSec={talk.timeLimitMinSec}
-          limitMaxSec={talk.timeLimitMaxSec}
-        />
-      )}
+      {/* A portal, so its moments still play in this take's player. */}
+      {delivery && deliverySlot
+        ? createPortal(delivery, deliverySlot)
+        : delivery}
       {data.alignment && <ScriptCoverage alignment={data.alignment} />}
       {data.transcript && data.transcript.words.length > 0 && (
         <Transcript words={data.transcript.words} />
