@@ -352,6 +352,12 @@ describe("finished feedback", () => {
       "What worked: Your first line landed.",
     );
     expect(transcript).toHaveTextContent("To fix: End on the ask");
+    // Each note frames the words it is about.
+    const stretch = (tone: string) =>
+      transcript.querySelector(`[data-stretch="${tone}"]`);
+    expect(stretch("praise")).toHaveTextContent(/landed\..*Rivers um matter\./);
+    expect(stretch("praise")).not.toHaveTextContent("fund");
+    expect(stretch("fix")).toHaveTextContent(/End on the ask.*fund banks\./);
     expect(transcript).toHaveTextContent("stopped 8.7 s");
     // The second half was said faster than a pitch is comfortable at.
     expect(transcript).toHaveTextContent("Fast here, 210 words a minute");
