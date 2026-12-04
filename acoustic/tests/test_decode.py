@@ -1,6 +1,7 @@
+import av
 import numpy as np
 import pytest
-from media import CONTAINERS, encode, silence, tone
+from media import CONTAINERS, encode, one_frame, silence, tone
 
 from analyze import SAMPLE_RATE, AudioError, decode
 
@@ -81,3 +82,44 @@ def test_a_damaged_stretch_does_not_lose_the_take(tmp_path):
     path.write_bytes(bytes(data))
 
     assert len(decode(path)) / SAMPLE_RATE == pytest.approx(5, abs=0.5)
+
+
+@pytest.fixture
+def resampled(monkeypatch):
+    """The lengths of the frames that reach the resampler."""
+    seen = []
+    real = av.AudioResampler
+
+    class Spy:
+        def __init__(self, **options):
+            self.real = real(**options)
+
+        def resample(self, frame):
+            seen.append(frame and frame.samples)
+            return self.real.resample(frame)
+
+    monkeypatch.setattr(av, "AudioResampler", Spy)
+    return seen
+
+
+def test_refuses_a_sample_rate_that_would_swell_when_resampled(tmp_path, request):
+    path = one_frame(tmp_path / "a.mkv", 1_000_000, 100)
+    resampled = request.getfixturevalue("resampled")
+
+    with pytest.raises(AudioError) as error:
+        decode(path)
+
+    assert error.value.code == "undecodable"
+    assert resampled == []
+
+
+def test_refuses_an_overlong_frame_before_resampling_it(tmp_path, monkeypatch, request):
+    path = one_frame(tmp_path / "a.mkv", 1_000_000, 8000)  # 125 s
+    resampled = request.getfixturevalue("resampled")
+    monkeypatch.setattr("analyze.MAX_SECONDS", 100)
+
+    with pytest.raises(AudioError) as error:
+        decode(path)
+
+    assert error.value.code == "too-long"
+    assert resampled == []

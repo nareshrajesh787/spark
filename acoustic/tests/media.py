@@ -27,6 +27,22 @@ def silence(seconds: float, rate: int = RATE):
     return np.zeros(round(seconds * rate), dtype=np.float32)
 
 
+def one_frame(path, count: int, rate: int):
+    """A matroska file holding all of `count` silent samples in a single frame."""
+    with av.open(str(path), "w", format="matroska") as out:
+        stream = out.add_stream("pcm_s16le", rate=rate)
+        stream.layout = "mono"
+        frame = av.AudioFrame.from_ndarray(
+            np.zeros((1, count), np.int16), format="s16", layout="mono"
+        )
+        frame.sample_rate = rate
+        frame.pts = 0
+        frame.time_base = Fraction(1, rate)
+        out.mux(stream.encode(frame))
+        out.mux(stream.encode(None))
+    return path
+
+
 def encode(path, samples, kind: str = "wav", rate: int = RATE, gap_after: int = 0):
     """Writes mono `samples` to `path`. `gap_after` seconds of missing
     timestamps are inserted halfway through."""

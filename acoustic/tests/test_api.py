@@ -1,11 +1,14 @@
+import gzip
 import logging
 import tempfile
+from types import SimpleNamespace
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 from media import encode, tone
 
+import main
 from main import app, blob_transport
 
 client = TestClient(app)
@@ -132,6 +135,7 @@ def test_refuses_a_malformed_body(blob, content):
         "//x.blob.vercel-storage.com/a.wav",
         "https://x.blob.vercel-storage.com/\x00",
         "",
+        "https://xn--a.blob.vercel-storage.com/a",
     ],
 )
 def test_refuses_addresses_outside_blob_storage(blob, url):
@@ -212,3 +216,101 @@ def test_keeps_no_audio_and_logs_no_address(tmp_path, monkeypatch, caplog, blob,
 
     assert list(scratch.iterdir()) == []
     assert "signed-token" not in caplog.text
+
+
+def stream(*chunks, pulled=None):
+    for chunk in chunks:
+        if pulled is not None:
+            pulled.append(chunk)
+        yield chunk
+
+
+@pytest.mark.parametrize("encoding", ["gzip", "br", "deflate", "gzip, identity"])
+def test_refuses_a_compressed_download_without_expanding_it(blob, encoding):
+    pulled = []
+    blob.response = httpx.Response(
+        200,
+        headers={"Content-Encoding": encoding},
+        content=stream(gzip.compress(bytes(10_000)), pulled=pulled),
+    )
+
+    response = analyse()
+
+    assert response.status_code == 502
+    assert response.json() == {"error": "download-failed"}
+    assert pulled == []
+
+
+def test_accepts_an_explicit_identity_encoding(tmp_path, blob):
+    blob.response = httpx.Response(
+        200, headers={"Content-Encoding": "identity"}, content=wav(tmp_path)
+    )
+
+    assert analyse().status_code == 200
+
+
+def test_gives_up_on_a_download_that_takes_too_long(monkeypatch, blob):
+    now = [1000.0]
+
+    def drip():
+        for _ in range(1000):
+            now[0] += 10
+            pulled.append(1)
+            yield b"x"
+
+    pulled = []
+    monkeypatch.setattr("main.time", SimpleNamespace(monotonic=lambda: now[0]))
+    blob.response = httpx.Response(200, content=drip())
+
+    response = analyse()
+
+    assert response.status_code == 502
+    assert response.json() == {"error": "download-failed"}
+    assert len(pulled) == main.DOWNLOAD_SECONDS // 10 + 1
+
+
+def test_turns_a_request_away_while_the_instance_is_full(monkeypatch, blob):
+    monkeypatch.setattr("main.SLOT_WAIT_SECONDS", 0)
+    held = [main.slots.acquire(blocking=False) for _ in range(main.CONCURRENT_TAKES)]
+    try:
+        response = analyse()
+        extra = main.slots.acquire(blocking=False)
+    finally:
+        for _ in held:
+            main.slots.release()
+
+    assert all(held) and not extra
+    assert response.status_code == 503
+    assert response.json() == {"error": "busy"}
+    assert blob.requested == []
+
+
+def test_a_failed_request_gives_its_slot_back(tmp_path, monkeypatch, blob):
+    monkeypatch.setattr("main.SLOT_WAIT_SECONDS", 0)
+    for response in [httpx.Response(404), httpx.Response(200, content=b"hello")]:
+        blob.response = response
+        for _ in range(main.CONCURRENT_TAKES + 1):
+            assert analyse().status_code != 503
+    blob.response = httpx.Response(200, content=wav(tmp_path))
+
+    assert analyse().status_code == 200
+
+
+def test_holds_a_slot_while_measuring(tmp_path, monkeypatch, blob):
+    free = []
+
+    def spy(samples):
+        taken = 0
+        while main.slots.acquire(blocking=False):
+            taken += 1
+        for _ in range(taken):
+            main.slots.release()
+        free.append(taken)
+        return {}
+
+    monkeypatch.setattr("main.measure", spy)
+    blob.response = httpx.Response(200, content=wav(tmp_path))
+
+    analyse()
+
+    assert free == [main.CONCURRENT_TAKES - 1]

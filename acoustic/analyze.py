@@ -9,6 +9,9 @@ import parselmouth
 SAMPLE_RATE = 16_000
 # The longest take is 20 minutes; recorders overshoot a little.
 MAX_SECONDS = 20 * 60 + 5
+# Speech is never recorded below this, and a lower rate would multiply the
+# memory a frame takes once resampled.
+MIN_SAMPLE_RATE = 8_000
 
 # The containers a take may arrive in. Anything else FFmpeg knows, playlists
 # that pull in other files or addresses among them, is refused.
@@ -47,19 +50,14 @@ class AudioError(Exception):
 def decode(path) -> np.ndarray:
     """The first audio stream as mono 16 kHz samples."""
     chunks: list[np.ndarray] = []
-    total = 0
     try:
         with av.open(str(path), options=_OPEN_OPTIONS) as file:
             if not file.streams.audio:
                 raise AudioError("undecodable")
-            for chunk in _resampled(file):
-                total += len(chunk)
-                if total > MAX_SECONDS * SAMPLE_RATE:
-                    raise AudioError("too-long")
-                chunks.append(chunk)
+            chunks.extend(_resampled(file))
     except (av.FFmpegError, ValueError) as error:
         raise AudioError("undecodable") from error
-    if not total:
+    if not sum(map(len, chunks)):
         raise AudioError("undecodable")
     return np.concatenate(chunks)
 
@@ -67,12 +65,19 @@ def decode(path) -> np.ndarray:
 def _resampled(file) -> Iterator[np.ndarray]:
     resampler = av.AudioResampler(format="flt", layout="mono", rate=SAMPLE_RATE)
     first = None
+    seconds = 0.0
     for packet in file.demux(file.streams.audio[0]):
         try:
             frames = packet.decode()
         except av.InvalidDataError:
             continue  # a damaged packet costs a moment, not the take
         for frame in frames:
+            # Both limits apply before resampling, which allocates for the result.
+            if frame.sample_rate < MIN_SAMPLE_RATE:
+                raise AudioError("undecodable")
+            seconds += frame.samples / frame.sample_rate
+            if seconds > MAX_SECONDS:
+                raise AudioError("too-long")
             if frame.time is not None:
                 # Gaps in the timestamps are time too, though they hold no samples.
                 first = frame.time if first is None else first

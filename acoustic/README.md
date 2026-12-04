@@ -25,14 +25,15 @@ Authorization: Bearer <ACOUSTIC_SECRET>
 | 401 | `unauthorised` | Wrong or missing secret; with `ACOUSTIC_SECRET` unset, every request |
 | 422 | `undecodable` | No audio could be read |
 | 422 | `too-long` | Over 20 minutes (plus 5 s), or over 100 MB |
-| 502 | `download-failed` | Storage did not return the file (redirects are not followed); worth retrying |
+| 502 | `download-failed` | Storage did not return the file within 120 s, or sent it compressed (redirects are not followed); worth retrying |
+| 503 | `busy` | Two takes are already being measured here and neither finished within 60 s; worth retrying |
 
 `GET /acoustic/health` answers `{"status": "ok"}`.
 
 ## What is measured
 
 - Audio is decoded to mono 16 kHz. WebM, MP4/M4A, MP3, WAV, Ogg and AAC are
-  accepted; the download is deleted when the request ends.
+  accepted, at 8 kHz or more; the download is deleted when the request ends.
 - **Pitch** (Praat, 60-500 Hz): `medianHz`, and `rangeSemitones` between the
   5th and 95th percentiles. With no voiced sound both are 0. A 15 s window with
   under 200 ms of voiced sound has `medianHz: null`.

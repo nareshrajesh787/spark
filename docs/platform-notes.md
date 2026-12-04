@@ -54,6 +54,7 @@ Preview and production share the one database and the one blob store.
 | `BETTER_AUTH_SECRET`, `CRON_SECRET` | yes | yes | random, different per environment, stored as secrets (not readable back) |
 | `BETTER_AUTH_URL` | unset: derived from `VERCEL_URL` | `https://spark-orcin-one.vercel.app` | manual |
 | `GEMINI_API_KEY` | no | no | deliberately not uploaded yet |
+| `ACOUSTIC_SECRET` | not set yet | not set yet | needed by both services before analysis works |
 
 To call a `CRON_SECRET` route on a preview, set a new preview value with
 `vercel env add CRON_SECRET preview --force --sensitive`, keeping a copy, then
@@ -93,8 +94,19 @@ Every response from the web app carries
 `X-Content-Type-Options: nosniff`,
 `Referrer-Policy: strict-origin-when-cross-origin` and
 `Permissions-Policy: microphone=(self), camera=(), geolocation=()`
-(`web/security-headers.mjs`). The acoustic service doesn't get them. Checked with
+(`web/security-headers.mjs`). The acoustic service doesn't get them; it has no
+public route. Checked with
 `next start`, and recording in Chromium against the local stand-ins (**local**).
+
+## Acoustic service
+
+Since Plan 2 the service has no public rewrite in `vercel.json`: only `web`
+reaches it, through the `ACOUSTIC_URL` binding
+([docs](https://vercel.com/docs/services/bindings)), and each analysis also needs
+`ACOUSTIC_SECRET`. `/acoustic/health/parselmouth` is gone. The acoustic checks
+under [Checks](#checks) describe the earlier public service. **Not verified** on a
+deployment: the binding without a rewrite, and the function's size (about 238 MB
+of Linux dependencies, local estimate). See [`acoustic/README.md`](../acoustic/README.md).
 
 ## Limits
 
