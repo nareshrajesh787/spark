@@ -176,37 +176,35 @@ describe("navigation guard", () => {
     expect(question()).toBeNull();
   });
 
-  it("asks the most recently held question, then the one still held", () => {
-    const { rerender } = render(<Screen recorder />);
-    rerender(<Screen recorder editor />);
-    fireEvent.click(link());
-    expect(question()).toHaveAccessibleName(DISCARD);
+  it("asks every held question, then the one still held", () => {
+    const { rerender } = render(<Screen recorder editor />);
 
+    fireEvent.click(link());
+    expect(question()).toHaveAccessibleName(`${LOSE} ${DISCARD}`);
     rerender(<Screen recorder />);
 
     expect(question()).toHaveAccessibleName(LOSE);
-    expect(testRouter.push).not.toHaveBeenCalled();
+    press("Leave");
+    expect(testRouter.push).toHaveBeenCalledOnce();
   });
 
-  it("goes by when each was held, not by where it sits", () => {
+  it("asks them in the order they were held, not where they sit", () => {
     const { rerender } = render(<Screen editor />);
-    rerender(<Screen editor recorder />);
+    rerender(<Screen recorder editor />);
 
     fireEvent.click(link());
 
-    expect(question()).toHaveAccessibleName(LOSE);
+    expect(question()).toHaveAccessibleName(`${DISCARD} ${LOSE}`);
   });
 
   it("keeps a holder's place when only its wording changes", () => {
     const { rerender } = render(<Screen recorder />);
     rerender(<Screen recorder editor />);
     rerender(<Screen recorder editor recorderQuestion="Stop saving?" />);
+
     fireEvent.click(link());
-    expect(question()).toHaveAccessibleName(DISCARD);
 
-    rerender(<Screen recorder recorderQuestion="Stop saving?" />);
-
-    expect(question()).toHaveAccessibleName("Stop saving?");
+    expect(question()).toHaveAccessibleName(`Stop saving? ${DISCARD}`);
   });
 
   it("drops the question once nothing is held, and does not bring it back", () => {

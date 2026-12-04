@@ -58,6 +58,8 @@ export function TakeRecorder({
 }) {
   const [take, setTake] = useState<PendingTake | null>(null);
   const [recording, setRecording] = useState(false);
+  /** Counts the recordings started, to tell one under way from the next. */
+  const [started, setStarted] = useState(0);
   const [busy, setBusy] = useState(false);
   /** Counts the recordings finished with; each gets a fresh panel. */
   const [round, setRound] = useState(0);
@@ -93,7 +95,9 @@ export function TakeRecorder({
       discardPending(take);
       reset();
     },
-    work: saving ? "saving" : recording ? "recording" : take,
+    work: recording
+      ? `recording ${started}`
+      : `${saving ? "saving" : "take"} ${take?.takeId}`,
   });
 
   const engaged = held || busy;
@@ -146,7 +150,9 @@ export function TakeRecorder({
   }
 
   function discardAndLeave() {
-    if (inline && leaving === "back") {
+    // A narrow window's screen only closes, unless leaving the page has been
+    // agreed to elsewhere.
+    if (leaving === "back" && (inline || back.agreedElsewhere())) {
       // Kept until anything else on the page has been asked about too.
       setLeaving(null);
       return back.proceed();
@@ -289,7 +295,10 @@ export function TakeRecorder({
         }
         onComplete={onComplete}
         onClear={onClear}
-        onRecordingChange={setRecording}
+        onRecordingChange={(next) => {
+          setRecording(next);
+          if (next) setStarted((count) => count + 1);
+        }}
         onBusyChange={setBusy}
         locked={saving}
         replaceWarning={

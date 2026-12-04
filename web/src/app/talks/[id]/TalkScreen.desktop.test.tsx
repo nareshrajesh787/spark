@@ -348,6 +348,74 @@ describe("TalkScreen on a wide window", () => {
       vi.mocked(saveScript).mockReset().mockResolvedValue({ ok: true });
     });
 
+    it.each([
+      [
+        "recording first",
+        async () => {
+          await record();
+          await edit();
+        },
+      ],
+      [
+        "script first",
+        async () => {
+          await edit();
+          await record();
+        },
+      ],
+    ])("names both when a link would lose both (%s)", async (_, dirty) => {
+      show();
+      await dirty();
+
+      await follow();
+
+      const dialog = screen.getByRole("alertdialog");
+      expect(dialog).toHaveAccessibleName(
+        expect.stringContaining(LOSE) as unknown as string,
+      );
+      expect(dialog).toHaveAccessibleName(
+        expect.stringContaining(LOSE_SCRIPT) as unknown as string,
+      );
+    });
+
+    it("asks again about a new recording made after one was given up", async () => {
+      show();
+      await edit();
+      await click("Start recording");
+      await advance(1000);
+      await pressBack();
+      await click("Leave and discard");
+      expect(screen.getByText(LOSE_SCRIPT)).toBeVisible();
+      await click("Stop recording");
+      await click("Record again");
+      await click("Discard and record");
+      await advance(1000);
+
+      await click("Leave and discard");
+
+      expect(screen.getByText(LOSE)).toBeVisible();
+      expect(button("Stop recording")).toBeVisible();
+      expect(window.history.back).not.toHaveBeenCalled();
+    });
+
+    it("leaves from a narrow window once both are given up", async () => {
+      show();
+      await record();
+      await edit();
+      await widen(false);
+      await pressBack();
+      expect(screen.getByText(LOSE_SCRIPT)).toBeVisible();
+      await click("Leave and discard");
+      expect(screen.getByText(LOSE)).toBeVisible();
+
+      await click("Leave and discard");
+
+      // Once for the guard's entry, once for the page.
+      expect(window.history.back).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole("textbox")).toBeNull();
+      expect(guarded()).toBe(false);
+    });
+
     it("keeps the draft through recording and saving a take", async () => {
       show();
       await edit();

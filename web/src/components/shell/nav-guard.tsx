@@ -44,9 +44,9 @@ export function NavGuardProvider({ children }: { children: React.ReactNode }) {
   /** Oldest first. */
   const [holds, setHolds] = useState<Hold[]>([]);
   const [destination, setDestination] = useState<Destination | null>(null);
-  const question = holds.at(-1)?.question;
+  const held = holds.length > 0;
   // Nothing left to lose, so nothing left to ask.
-  if (destination && question === undefined) setDestination(null);
+  if (destination && !held) setDestination(null);
 
   const hold = useCallback((key: string, question: string) => {
     setHolds((holds) =>
@@ -59,7 +59,7 @@ export function NavGuardProvider({ children }: { children: React.ReactNode }) {
     setHolds((holds) => holds.filter((held) => held.key !== key));
   }, []);
   const intercept = (to: Destination) => {
-    if (question === undefined) return false;
+    if (!held) return false;
     setDestination(to);
     return true;
   };
@@ -67,9 +67,9 @@ export function NavGuardProvider({ children }: { children: React.ReactNode }) {
   return (
     <GuardContext value={{ hold, release, intercept }}>
       {children}
-      {destination && question !== undefined && (
+      {destination && held && (
         <LeaveQuestion
-          question={question}
+          holds={holds}
           to={destination}
           onLeave={() => {
             setDestination(null);
@@ -103,12 +103,12 @@ function giveBackFocus(link: HTMLAnchorElement) {
  * otherwise lose.
  */
 function LeaveQuestion({
-  question,
+  holds,
   to,
   onLeave,
   onStay,
 }: {
-  question: string;
+  holds: Hold[];
   to: Destination;
   onLeave: () => void;
   onStay: () => void;
@@ -134,15 +134,18 @@ function LeaveQuestion({
       <div
         ref={dialog}
         role="alertdialog"
-        aria-labelledby={id}
+        // Leaving loses everything held, so every question names it.
+        aria-labelledby={holds.map(({ key }) => id + key).join(" ")}
         onKeyDown={(event) => {
           if (event.key === "Escape") onStay();
         }}
         className="pointer-events-auto flex w-full max-w-md flex-col items-center gap-3 rounded-lg border-2 border-control bg-surf p-5 text-center text-ink"
       >
-        <p id={id} className="font-semibold">
-          {question}
-        </p>
+        {holds.map(({ key, question }) => (
+          <p key={key} id={id + key} className="font-semibold">
+            {question}
+          </p>
+        ))}
         <div className="flex flex-wrap justify-center gap-3">
           <Button variant="danger" size="sm" onClick={onLeave}>
             Leave
@@ -158,7 +161,8 @@ function LeaveQuestion({
 
 /**
  * While `held`, the app's guarded links ask `question` before leaving. With
- * several holders, the one that took hold last has its question asked.
+ * several holders, all their questions are asked together, in the order they
+ * took hold.
  */
 export function useNavGuard(held: boolean, question: string): void {
   const guard = useContext(GuardContext);

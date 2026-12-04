@@ -39,6 +39,7 @@ type Guard = {
   remove: (key: string) => void;
   leave: (key: string, then: () => void) => void;
   proceed: (key: string) => void;
+  agreedElsewhere: (key: string) => boolean;
 };
 
 const GuardContext = createContext<Guard | null>(null);
@@ -68,6 +69,10 @@ export function BackGuardProvider({ children }: { children: React.ReactNode }) {
   /** Newest first. */
   const held = () =>
     [...claims.current].filter(([, claim]) => claim.current.held).reverse();
+
+  /** Whether the person has agreed to lose what this claim holds now. */
+  const isAgreed = (key: string, { current }: Claim) =>
+    agreed.current.has(key) && agreed.current.get(key) === current.work;
 
   function setEntry(present: boolean) {
     entry.current = present;
@@ -154,6 +159,8 @@ export function BackGuardProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const leave = (key: string, then: () => void) => {
+    // Unmounted since, so too late: the person may be on another page.
+    if (!claims.current.has(key)) return;
     // The entry stays for whoever else wants it.
     if (armed(key)) then();
     else if (traversal.current) traversal.current.then = then;
@@ -165,11 +172,7 @@ export function BackGuardProvider({ children }: { children: React.ReactNode }) {
     const claim = claims.current.get(key);
     if (!claim) return;
     agreed.current.set(key, claim.current.work);
-    const next = held().find(
-      ([other, { current }]) =>
-        !agreed.current.has(other) ||
-        agreed.current.get(other) !== current.work,
-    );
+    const next = held().find(([other, theirs]) => !isAgreed(other, theirs));
     if (next) return next[1].current.onHeld();
     const given = held();
     const back = () => window.history.back();
@@ -179,8 +182,11 @@ export function BackGuardProvider({ children }: { children: React.ReactNode }) {
     given.forEach(([, { current }]) => current.discard?.());
   };
 
+  const agreedElsewhere = (key: string) =>
+    held().some(([other, claim]) => other !== key && isAgreed(other, claim));
+
   return (
-    <GuardContext value={{ update, remove, leave, proceed }}>
+    <GuardContext value={{ update, remove, leave, proceed, agreedElsewhere }}>
       {children}
     </GuardContext>
   );
@@ -191,6 +197,9 @@ export function BackGuardProvider({ children }: { children: React.ReactNode }) {
  *
  * `leave(then)` is for acting on Back's behalf without leaving the page: it uses
  * up the history entry first, unless another claim still wants it.
+ *
+ * Neither does anything once the claimant has unmounted. `agreedElsewhere()`
+ * says whether the person has already agreed to lose something else held.
  *
  * `proceed()` says the person agreed, when asked by `onHeld`, to lose what is
  * held. Anything else held is asked about next; once all is agreed, everything
@@ -213,5 +222,6 @@ export function useBackGuard(claim: BackClaim) {
   return {
     leave: (then: () => void) => guard.leave(key, then),
     proceed: () => guard.proceed(key),
+    agreedElsewhere: () => guard.agreedElsewhere(key),
   };
 }

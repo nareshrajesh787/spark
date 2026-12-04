@@ -140,6 +140,23 @@ describe("ScriptPanel", () => {
     expect(guarded()).toBe(false);
   });
 
+  it("does nothing when a save lands after the page has gone", async () => {
+    let arrive = () => {};
+    vi.mocked(saveScript).mockReturnValue(
+      new Promise((resolve) => (arrive = () => resolve({ ok: true }))),
+    );
+    const view = show();
+    await click("Edit script");
+    await type("new words");
+    await click("Save script");
+    view.unmount();
+
+    await act(async () => arrive());
+
+    expect(window.history.back).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it("shows what the page says once it has caught up", async () => {
     const view = show();
     await click("Edit script");
