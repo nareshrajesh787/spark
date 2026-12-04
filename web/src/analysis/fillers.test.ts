@@ -40,6 +40,12 @@ describe("findFillers", () => {
     ]);
   });
 
+  it("counts 'uhm', but not a lone 'mm'", () => {
+    expect(texts("the uhm plan")).toEqual(["uhm"]);
+    expect(texts("the mm plan")).toEqual([]);
+    expect(texts("the, mm, plan")).toEqual([]);
+  });
+
   it("does not count ordinary words that look like hesitations", () => {
     expect(texts("her human era uh-huh summer")).toEqual([]);
   });

@@ -66,6 +66,22 @@ describe("measure", () => {
     expect(m.articulationWpm).toBeCloseTo((5 / 2600) * 60000, 1);
   });
 
+  it("looks past hesitations for the end of the sentence before a pause", () => {
+    const placements = (...texts: string[]) =>
+      measure(
+        [
+          ...texts.map((text, i) => w(text, i * 300, i * 300 + 300)),
+          w("next", 5000, 5300),
+        ],
+        { durationMs: 10000, ...noLimit },
+      ).pauses.map((p) => p.placement);
+
+    expect(placements("done.", "um")).toEqual(["between-sentences"]);
+    expect(placements("done.", "uh,", "uhm")).toEqual(["between-sentences"]);
+    expect(placements("went", "um.")).toEqual(["mid-phrase"]);
+    expect(placements("um")).toEqual(["between-sentences"]);
+  });
+
   it("excludes fillers from the word count and rates", () => {
     const m = measure(
       [

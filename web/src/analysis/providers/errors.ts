@@ -19,6 +19,8 @@ export class ProviderError extends Error {
     /** Whether the same call might succeed later. */
     readonly retryable: boolean,
     readonly status?: number,
+    /** What the call is taken to have cost, when it may have been billed. */
+    readonly usage?: Usage,
   ) {
     super(`${provider}: ${code}${status ? ` (HTTP ${status})` : ""}`);
   }

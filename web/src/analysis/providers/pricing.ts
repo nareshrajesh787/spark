@@ -3,6 +3,7 @@
 // https://ai.google.dev/gemini-api/docs/pricing. Where a price rises on
 // 2027-01-01, the later one is used.
 import type { Usage } from "./errors";
+import { MAX_OUTPUT_TOKENS } from "./model";
 
 const PER_HOUR: Record<string, number> = {
   "assemblyai-stt-3-7": 0.21,
@@ -30,23 +31,39 @@ export function modelCostUsd({ model, inputTokens, outputTokens }: Usage) {
   return (inputTokens * price.input + outputTokens * price.output) / 1_000_000;
 }
 
+/**
+ * More tokens than a text is likely to be: each digit, and one for every two
+ * other bytes of UTF-8.
+ */
+export function estimateTokens(text: string) {
+  const digits = text.match(/[0-9]/g)?.length ?? 0;
+  const bytes = new TextEncoder().encode(text).length;
+  return digits + Math.ceil((bytes - digits) / 2);
+}
+
 /** Judging and coaching, each repaired once. */
 const MOST_CALLS = 4;
+/** A fast speaker's timed transcript. */
+const TRANSCRIPT_TOKENS_PER_MINUTE = 2_000;
+/** Sampled measurements, the judgment and a repair note. */
+const REST_OF_PROMPT_TOKENS = 12_000;
 
-/** A generous guess at a take's whole cost, to reserve before the first call. */
+/** The most a take is expected to cost, to reserve before the first call. */
 export function estimateTakeCostUsd(take: {
   durationMs: number;
-  scriptChars: number;
+  /** What is already known of the prompt: `promptBeforeTranscript`. */
+  prompt: string;
   speechModel: string;
   languageModel: string;
 }) {
-  const inputTokens = Math.ceil(
-    4_000 + take.scriptChars / 3 + (take.durationMs / 60_000) * 800,
-  );
+  const inputTokens =
+    estimateTokens(take.prompt) +
+    REST_OF_PROMPT_TOKENS +
+    Math.ceil((take.durationMs / 60_000) * TRANSCRIPT_TOKENS_PER_MINUTE);
   const call = modelCostUsd({
     model: take.languageModel,
     inputTokens,
-    outputTokens: 4_000,
+    outputTokens: MAX_OUTPUT_TOKENS,
   });
   return (
     transcriptionCostUsd(take.durationMs, take.speechModel) + MOST_CALLS * call

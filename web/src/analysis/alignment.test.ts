@@ -90,6 +90,28 @@ describe("alignScript", () => {
     expect(a.sections[0].covered).toBeLessThan(1);
   });
 
+  it("does not cover a section matched only by single stray words", () => {
+    const apart = "zebra ".repeat(8);
+    const a = alignScript(
+      "Fishing boats leave harbour.",
+      say(`fishing ${apart} leave ${apart}`),
+    )!;
+    expect(a.sections[0]).toMatchObject({ covered: 0, span: null });
+    expect(a.coverage).toBe(0);
+  });
+
+  it("merges tiny paragraphs into at most 200 sections, losing no text", () => {
+    const script = Array.from({ length: 5000 }, (_, i) => `p${i}.`).join(
+      "\n\n",
+    );
+    const a = alignScript(script, [])!;
+    expect(a.sections.length).toBeLessThanOrEqual(200);
+    expect(a.sections.flatMap((s) => s.text.split(/\s+/))).toEqual(
+      script.split(/\s+/),
+    );
+    expect(a.sections.map((s) => s.index)).toEqual(a.sections.map((_, i) => i));
+  });
+
   it("tolerates paraphrase and changed word endings", () => {
     const spoken =
       "morning everyone I wanted to talk today about the harbour and people keeping it working " +

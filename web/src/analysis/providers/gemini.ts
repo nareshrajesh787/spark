@@ -3,15 +3,14 @@
 import { z } from "zod";
 import { InvalidOutputError, ProviderError } from "./errors";
 import { readReply, send, type Fetch } from "./http";
-import { describeIssues, type LanguageModel } from "./model";
+import { describeIssues, MAX_OUTPUT_TOKENS, type LanguageModel } from "./model";
+import { estimateTokens } from "./pricing";
 
 const URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
 const API_REVISION = "2026-05-20";
 const TIMEOUT_MS = 120_000;
 
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
-/** Bounds what one reply can cost; thinking counts towards it. */
-export const MAX_OUTPUT_TOKENS = 16_384;
 
 const interactionSchema = z.object({
   model: z.string().optional(),
@@ -28,11 +27,11 @@ const interactionSchema = z.object({
     .default([]),
   usage: z
     .object({
-      total_input_tokens: z.number().default(0),
-      total_output_tokens: z.number().default(0),
+      total_input_tokens: z.number().optional(),
+      total_output_tokens: z.number().optional(),
       total_thought_tokens: z.number().default(0),
     })
-    .prefault({}),
+    .optional(),
 });
 
 function parseJson(text: string): unknown {
@@ -74,7 +73,11 @@ export function createGemini({
             input: user,
             // Otherwise Google keeps the transcript and the reply for weeks.
             store: false,
-            generation_config: { max_output_tokens: MAX_OUTPUT_TOKENS },
+            generation_config: {
+              max_output_tokens: MAX_OUTPUT_TOKENS,
+              // The lowest level every configurable Flash model accepts.
+              thinking_level: "low",
+            },
             response_format: {
               type: "text",
               mime_type: "application/json",
@@ -85,19 +88,35 @@ export function createGemini({
         TIMEOUT_MS,
       );
       const reply = await readReply("gemini", response, interactionSchema);
-      const usage = {
+      const worst = {
         model: reply.model ?? model,
-        inputTokens: reply.usage.total_input_tokens,
-        // Thinking is billed as output.
-        outputTokens:
-          reply.usage.total_output_tokens + reply.usage.total_thought_tokens,
+        inputTokens: estimateTokens(system + user + JSON.stringify(jsonSchema)),
+        outputTokens: MAX_OUTPUT_TOKENS,
       };
+      const billed = reply.usage;
+      const usage =
+        billed?.total_input_tokens === undefined ||
+        billed.total_output_tokens === undefined
+          ? worst
+          : {
+              model: worst.model,
+              inputTokens: billed.total_input_tokens,
+              // Thinking is billed as output.
+              outputTokens:
+                billed.total_output_tokens + billed.total_thought_tokens,
+            };
 
       if (reply.status === "incomplete") {
         throw new InvalidOutputError("reply: cut off; be shorter", usage);
       }
       if (reply.status !== "completed") {
-        throw new ProviderError("gemini", "generation-failed", true);
+        throw new ProviderError(
+          "gemini",
+          "generation-failed",
+          true,
+          undefined,
+          worst,
+        );
       }
       const text = reply.steps
         .filter((step) => step.type === "model_output")

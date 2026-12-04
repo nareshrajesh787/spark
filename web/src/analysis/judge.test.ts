@@ -60,14 +60,29 @@ describe("judgeDelivery", () => {
   });
 
   it("counts frequent fillers and points at them", () => {
-    const fillers = [2_000, 2_800, 3_600].map((startMs) => ({
-      startMs,
-      endMs: startMs + 300,
+    const fillers = Array.from({ length: 9 }, (_, i) => ({
+      startMs: 2_000 + i * 800,
+      endMs: 2_300 + i * 800,
       text: "um",
     }));
     const result = delivery({ fillers, fillersPerMinute: 9 });
     expect(result.level).toBeLessThanOrEqual(3);
-    expect(result.moments).toContainEqual({ startMs: 2_000, endMs: 3_900 });
+    expect(result.moments).toContainEqual({ startMs: 2_000, endMs: 8_700 });
+  });
+
+  it("does not turn a couple of fillers in a short take into a high rate", () => {
+    const fillers = [2_000, 9_000].map((startMs) => ({
+      startMs,
+      endMs: startMs + 300,
+      text: "um",
+    }));
+    const result = delivery({
+      durationMs: 20_000,
+      fillers,
+      fillersPerMinute: 6,
+    });
+    expect(result.level).toBe(5);
+    expect(result.evidence).not.toMatch(/filler.*a minute/i);
   });
 
   it("counts a flat voice, trailing off and long mid-phrase pauses", () => {
@@ -93,12 +108,26 @@ describe("judgeDelivery", () => {
     expect(halting.moments).toContainEqual({ startMs: 10_000, endMs: 11_500 });
   });
 
-  it("counts running over time, more heavily in competition", () => {
-    const over = { timeLimit: "over" as const, overByMs: 12_000 };
-    expect(delivery(over).level).toBe(4);
-    expect(delivery(over, {}, "competition").level).toBe(3);
-    expect(delivery(over).evidence).toContain("0:12 over");
-  });
+  const over = (overByMs: number) => ({ timeLimit: "over" as const, overByMs });
+
+  it.each(["presentation", "competition"] as const)(
+    "ignores a %s running up to 2 seconds over",
+    (type) => {
+      const result = delivery(over(2_000), {}, type);
+      expect(result.level).toBe(5);
+      expect(result.evidence).not.toContain("over the time limit");
+    },
+  );
+
+  it.each(["presentation", "competition"] as const)(
+    "takes one level from a %s within 30 seconds over, two beyond",
+    (type) => {
+      expect(delivery(over(2_001), {}, type).level).toBe(4);
+      expect(delivery(over(30_000), {}, type).level).toBe(4);
+      expect(delivery(over(30_001), {}, type).level).toBe(3);
+      expect(delivery(over(12_000), {}, type).evidence).toContain("0:12 over");
+    },
+  );
 
   it("does not hold a missing pitch reading against the speaker", () => {
     expect(
@@ -111,7 +140,6 @@ describe("judgeDelivery", () => {
       {
         speakingWpm: 260,
         paceWindows: [{ startMs: 45_000, endMs: 75_000, wpm: 260 }],
-        fillersPerMinute: 20,
         timeLimit: "over",
         overByMs: 90_000,
       },

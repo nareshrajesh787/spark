@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { MAX_OUTPUT_TOKENS } from "./model";
 import {
   estimateTakeCostUsd,
+  estimateTokens,
   modelCostUsd,
   transcriptionCostUsd,
 } from "./pricing";
@@ -39,23 +41,40 @@ describe("modelCostUsd", () => {
   });
 });
 
+describe("estimateTokens", () => {
+  it("counts each digit, and one token for every two other bytes", () => {
+    expect(estimateTokens("123456")).toBe(6);
+    expect(estimateTokens("abcd")).toBe(2);
+    expect(estimateTokens("\u6cb3\u6d41")).toBe(3);
+    expect(estimateTokens("")).toBe(0);
+  });
+});
+
 describe("estimateTakeCostUsd", () => {
   const take = {
     durationMs: 20 * 60_000,
-    scriptChars: 0,
+    prompt: "Judge this.",
     speechModel: "assemblyai-stt-3-7",
     languageModel: "gemini-3.5-flash-lite",
   };
 
-  it("covers transcription and the model calls of a long take", () => {
-    const estimate = estimateTakeCostUsd(take);
-    expect(estimate).toBeGreaterThan(0.08);
-    expect(estimate).toBeLessThan(0.2);
+  it("reserves four replies at the output cap, beside transcription", () => {
+    const replies = modelCostUsd({
+      model: take.languageModel,
+      inputTokens: 0,
+      outputTokens: 4 * MAX_OUTPUT_TOKENS,
+    });
+    expect(estimateTakeCostUsd(take)).toBeGreaterThan(0.07 + replies);
+    expect(estimateTakeCostUsd(take)).toBeLessThan(0.3);
   });
 
-  it("grows with the script", () => {
+  it("grows with the prompt and the length of the take", () => {
+    const base = estimateTakeCostUsd(take);
     expect(
-      estimateTakeCostUsd({ ...take, scriptChars: 50_000 }),
-    ).toBeGreaterThan(estimateTakeCostUsd(take));
+      estimateTakeCostUsd({ ...take, prompt: "x".repeat(100_000) }),
+    ).toBeGreaterThan(base);
+    expect(estimateTakeCostUsd({ ...take, durationMs: 60_000 })).toBeLessThan(
+      base,
+    );
   });
 });

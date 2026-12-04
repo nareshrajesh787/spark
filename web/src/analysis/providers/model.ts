@@ -1,5 +1,11 @@
 import type { z } from "zod";
-import { InvalidOutputError, type Usage } from "./errors";
+import { InvalidOutputError, ProviderError, type Usage } from "./errors";
+
+/**
+ * The most a reply may be billed for, thinking included: a full coaching reply
+ * is about 2,000 tokens, and the rest is left for low-level thinking.
+ */
+export const MAX_OUTPUT_TOKENS = 6_144;
 
 export type LanguageModel = {
   /**
@@ -30,7 +36,13 @@ export function meter(model: LanguageModel): {
           record(reply);
           return reply;
         } catch (error) {
-          if (error instanceof InvalidOutputError) record(error.usage);
+          if (
+            (error instanceof InvalidOutputError ||
+              error instanceof ProviderError) &&
+            error.usage
+          ) {
+            record(error.usage);
+          }
           throw error;
         }
       },

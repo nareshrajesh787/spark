@@ -1,4 +1,4 @@
-import { endsSentence, findFillers } from "./fillers";
+import { endsSentence, findFillers, isHesitation, normalize } from "./fillers";
 import type { Measures, Pause, Word } from "./types";
 
 const PAUSE_MS = 400;
@@ -26,9 +26,13 @@ export function measure(
     const startMs = words[i - 1].endMs;
     const endMs = words[i].startMs;
     if (endMs - startMs < PAUSE_MS) continue;
-    const placement = endsSentence(words[i - 1].text)
-      ? "between-sentences"
-      : "mid-phrase";
+    // "Done. Um..." is still a pause after "Done."
+    let last = i - 1;
+    while (last >= 0 && isHesitation(normalize(words[last].text))) last--;
+    const placement =
+      last < 0 || endsSentence(words[last].text)
+        ? "between-sentences"
+        : "mid-phrase";
     pauses.push({ startMs, endMs, placement });
   }
   // From the first word to the last, so silence at either end is left out too.

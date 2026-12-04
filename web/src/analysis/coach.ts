@@ -1,5 +1,6 @@
 // What to say to the speaker: one or two fixes, and what went well.
 import { z } from "zod";
+import { alignScript } from "./alignment";
 import {
   askWithRepair,
   clampMoment,
@@ -46,7 +47,10 @@ const replySchema = z.object({
   otherIssues: z.array(text(300)).max(8),
 });
 
-function instructions({ type, daysUntilTalk }: CoachInput) {
+function instructions({
+  type,
+  daysUntilTalk,
+}: Pick<CoachInput, "type" | "daysUntilTalk">) {
   const preset = PRESETS[type];
   const weights = DIMENSIONS.map(
     (name) => `${name} ${Math.round(preset.weights[name] * 100)}%`,
@@ -63,6 +67,40 @@ function instructions({ type, daysUntilTalk }: CoachInput) {
     "Every fix and strength needs the moment that shows it: startMs and endMs in milliseconds within the take.",
     DATA_RULE,
   ].join("\n\n");
+}
+
+/**
+ * The largest prompt of a take, as far as it is known before transcription: the
+ * coach's instructions, the talk, and its script with every section timed.
+ */
+export function promptBeforeTranscript(
+  type: CoachInput["type"],
+  talk: CoachInput["talk"],
+  durationMs: number,
+): string {
+  const aligned = alignScript(talk.script, []);
+  const span = { startMs: durationMs, endMs: durationMs };
+  return [
+    instructions({ type, daysUntilTalk: 9_999 }),
+    ...takeBlocks({
+      talk,
+      words: [],
+      measures: { durationMs, timeLimit: "within", overByMs: durationMs },
+      alignment: aligned && {
+        coverage: 0.99,
+        sections: aligned.sections.map((s) => ({ ...s, covered: 0.99, span })),
+      },
+    }),
+  ].join("\n");
+}
+
+/** At most `most` items, spread evenly from the first to the last. */
+function sample<T>(items: T[], most: number): T[] {
+  if (items.length <= most) return items;
+  return Array.from(
+    { length: most },
+    (_, i) => items[Math.round((i * (items.length - 1)) / (most - 1))],
+  );
 }
 
 export async function coachTake(
@@ -91,10 +129,10 @@ export async function coachTake(
           articulationWpm: measures.articulationWpm,
           paceWindows: measures.paceWindows,
           fillersPerMinute: measures.fillersPerMinute,
-          fillers: measures.fillers.slice(0, 50),
-          pauses: measures.pauses.slice(0, 50),
+          fillers: sample(measures.fillers, 50),
+          pauses: sample(measures.pauses, 50),
           pitchRangeSemitones: acoustics.pitch.rangeSemitones,
-          trailingOff: acoustics.loudness.trailingOff.slice(0, 20),
+          trailingOff: sample(acoustics.loudness.trailingOff, 20),
         }),
         dataBlock("judgment", judgment.dimensions),
       ].join("\n"),

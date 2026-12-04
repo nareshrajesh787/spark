@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { InvalidOutputError } from "./errors";
+import { InvalidOutputError, ProviderError } from "./errors";
 import { fakeModel, fakeTranscriber } from "./fake";
 import { meter } from "./model";
 
@@ -37,6 +37,29 @@ describe("meter", () => {
 
     const usage = { model: "fake-model", inputTokens: 100, outputTokens: 50 };
     expect(metered.calls).toEqual([usage, usage]);
+  });
+});
+
+describe("meter and failures", () => {
+  it("records what a failed generation cost, when it cost anything", async () => {
+    const usage = { model: "m", inputTokens: 9, outputTokens: 8 };
+    const metered = meter(
+      fakeModel([
+        new ProviderError(
+          "gemini",
+          "generation-failed",
+          true,
+          undefined,
+          usage,
+        ),
+        new ProviderError("gemini", "network", true),
+      ]),
+    );
+
+    await expect(metered.model.generate(request)).rejects.toThrow();
+    await expect(metered.model.generate(request)).rejects.toThrow();
+
+    expect(metered.calls).toEqual([usage]);
   });
 });
 

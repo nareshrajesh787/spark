@@ -2,6 +2,8 @@ import { isHesitation, normalize } from "./fillers";
 import type { Alignment, ScriptSection, Word } from "./types";
 
 const MAX_SECTION_WORDS = 60;
+/** More than this, as a script of one-line paragraphs has, are merged. */
+const MAX_SECTIONS = 200;
 const CONTENT_WEIGHT = 5;
 const SMALL_WEIGHT = 1;
 /** How close another match must be for a matched small word to be believed. */
@@ -25,9 +27,9 @@ type Match = { script: number; spoken: number };
 
 /** Null when the script has no words in it. */
 export function alignScript(script: string, words: Word[]): Alignment | null {
-  const sections = splitSections(script)
-    .map((text) => ({ text, tokens: tokenize(text) }))
-    .filter((section) => section.tokens.length > 0);
+  const sections = merge(
+    splitSections(script).filter((text) => tokenize(text).length > 0),
+  ).map((text) => ({ text, tokens: tokenize(text) }));
   if (sections.length === 0) return null;
 
   const scriptTokens = sections.flatMap((section) => section.tokens);
@@ -76,6 +78,15 @@ function splitSections(script: string): string[] {
     .map((paragraph) => paragraph.trim())
     .filter(Boolean)
     .flatMap(splitLong);
+}
+
+/** Joins neighbours until there are no more than `MAX_SECTIONS`. */
+function merge(sections: string[]): string[] {
+  const size = Math.ceil(sections.length / MAX_SECTIONS);
+  if (size <= 1) return sections;
+  return Array.from({ length: Math.ceil(sections.length / size) }, (_, i) =>
+    sections.slice(i * size, (i + 1) * size).join("\n\n"),
+  );
 }
 
 function splitLong(paragraph: string): string[] {
@@ -167,12 +178,13 @@ function matchInOrder(script: Token[], spoken: Token[]): Match[] {
   return matches.reverse();
 }
 
+const near = (a: Match, b: Match | undefined) =>
+  b !== undefined &&
+  Math.abs(a.script - b.script) <= NEIGHBOUR_TOKENS &&
+  Math.abs(a.spoken - b.spoken) <= NEIGHBOUR_TOKENS;
+
 /** Drops small words matched on their own, which any speech would produce. */
 function believable(matches: Match[], script: Token[]): Match[] {
-  const near = (a: Match, b: Match | undefined) =>
-    b !== undefined &&
-    Math.abs(a.script - b.script) <= NEIGHBOUR_TOKENS &&
-    Math.abs(a.spoken - b.spoken) <= NEIGHBOUR_TOKENS;
   return matches.filter(
     (match, i) =>
       !script[match.script].small ||
@@ -183,7 +195,8 @@ function believable(matches: Match[], script: Token[]): Match[] {
 
 /**
  * The matches that show a section was said: stray ones far from the rest are
- * dropped, and so is the whole section if too few of its content words remain.
+ * dropped, and so is the whole section if too few of its content words remain,
+ * or if no two of them were said close together.
  */
 function said(matches: Match[], section: Token[], script: Token[]): Match[] {
   const clusters: Match[][] = [];
@@ -205,5 +218,9 @@ function said(matches: Match[], section: Token[], script: Token[]): Match[] {
 
   const content = section.filter((token) => !token.small).length;
   const found = kept.filter((match) => !script[match.script].small).length;
-  return content > 0 && found < content * MIN_CONTENT_SHARE ? [] : kept;
+  const onlyStrays =
+    section.length > 1 && !kept.some((match, i) => near(match, kept[i + 1]));
+  return onlyStrays || (content > 0 && found < content * MIN_CONTENT_SHARE)
+    ? []
+    : kept;
 }

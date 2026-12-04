@@ -58,25 +58,41 @@ export function createAssemblyAi({
 
   return {
     async submit(audioUrl) {
-      const response = await call(BASE, {
-        method: "POST",
-        body: JSON.stringify({
-          audio_url: audioUrl,
-          speech_models: model
-            ? [model]
-            : [DEFAULT_ASSEMBLYAI_MODEL, FALLBACK_MODEL],
-          // Fillers are what Spark measures.
-          disfluencies: true,
-          speaker_labels: false,
-          language_detection: true,
-          // By default, silence fails the job; it should come back empty.
-          language_detection_options: {
-            on_no_speech_detected: "fallback",
-            fallback_language: "en",
-          },
-        }),
-      });
-      return (await readReply("assemblyai", response, submittedSchema)).id;
+      try {
+        const response = await call(BASE, {
+          method: "POST",
+          body: JSON.stringify({
+            audio_url: audioUrl,
+            speech_models: model
+              ? [model]
+              : [DEFAULT_ASSEMBLYAI_MODEL, FALLBACK_MODEL],
+            // Fillers are what Spark measures.
+            disfluencies: true,
+            speaker_labels: false,
+            language_detection: true,
+            // By default, silence fails the job; it should come back empty.
+            language_detection_options: {
+              on_no_speech_detected: "fallback",
+              fallback_language: "en",
+            },
+          }),
+        });
+        return (await readReply("assemblyai", response, submittedSchema)).id;
+      } catch (error) {
+        // The job may exist already, and a repeat would pay for it again.
+        if (
+          error instanceof ProviderError &&
+          (error.code === "network" || (error.status ?? 0) >= 500)
+        ) {
+          throw new ProviderError(
+            "assemblyai",
+            error.code,
+            false,
+            error.status,
+          );
+        }
+        throw error;
+      }
     },
 
     async poll(jobId) {

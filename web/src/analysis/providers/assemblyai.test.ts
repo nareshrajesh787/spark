@@ -68,7 +68,8 @@ describe("submit", () => {
 
   it.each([
     [429, true],
-    [500, true],
+    [500, false],
+    [503, false],
     [401, false],
     [400, false],
   ])(
@@ -89,7 +90,7 @@ describe("submit", () => {
     },
   );
 
-  it("treats a network failure as retryable", async () => {
+  it("does not retry after a network failure, as the job may exist", async () => {
     const transcriber = createAssemblyAi({
       apiKey: "k",
       fetch: async () => {
@@ -99,7 +100,7 @@ describe("submit", () => {
 
     const error = await failure(transcriber.submit(AUDIO));
 
-    expect(error).toMatchObject({ code: "network", retryable: true });
+    expect(error).toMatchObject({ code: "network", retryable: false });
     expect(error.message).not.toContain("secret-signature");
   });
 
@@ -165,6 +166,28 @@ describe("poll", () => {
     expect(sent(fetch).url).toBe(
       "https://api.assemblyai.com/v2/transcript/..%2Fupload",
     );
+  });
+});
+
+describe("polling through trouble", () => {
+  it.each([429, 500, 503])("may be repeated after HTTP %i", async (status) => {
+    const { transcriber } = setup({}, status);
+    expect(await failure(transcriber.poll(JOB))).toMatchObject({
+      retryable: true,
+    });
+  });
+
+  it("may be repeated after a network failure", async () => {
+    const transcriber = createAssemblyAi({
+      apiKey: "k",
+      fetch: async () => {
+        throw new TypeError("fetch failed");
+      },
+    });
+    expect(await failure(transcriber.poll(JOB))).toMatchObject({
+      code: "network",
+      retryable: true,
+    });
   });
 });
 

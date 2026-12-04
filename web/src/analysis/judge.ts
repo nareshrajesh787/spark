@@ -103,6 +103,8 @@ export async function askWithRepair<T, R>(
 type Finding = { penalty: number; note: string; moments: Span[] };
 
 const PAUSE_STALL_MS = 1_000;
+/** An overrun this small is the time it takes to stop the recording. */
+const IGNORED_OVERRUN_MS = 2_000;
 const CLUSTER_MS = 10_000;
 
 /** The stretch with the most fillers close together. */
@@ -146,7 +148,7 @@ function findings(
     });
   }
 
-  const rate = measures.fillersPerMinute;
+  const rate = measures.fillers.length / minutes;
   if (rate > norms.fillersPerMinute.ok) {
     found.push({
       penalty: rate > norms.fillersPerMinute.high ? 2 : 1,
@@ -196,7 +198,7 @@ function findings(
     });
   }
 
-  if (measures.timeLimit === "over") {
+  if (measures.timeLimit === "over" && measures.overByMs > IGNORED_OVERRUN_MS) {
     const { overByMs, durationMs } = measures;
     found.push({
       penalty: overByMs > norms.seriouslyOverMs ? 2 : 1,

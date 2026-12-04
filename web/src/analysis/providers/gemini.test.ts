@@ -3,12 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { InvalidOutputError, ProviderError } from "./errors";
 import completed from "./fixtures/gemini-completed.json";
-import {
-  createGemini,
-  DEFAULT_GEMINI_MODEL,
-  geminiFromEnv,
-  MAX_OUTPUT_TOKENS,
-} from "./gemini";
+import { createGemini, DEFAULT_GEMINI_MODEL, geminiFromEnv } from "./gemini";
+import { MAX_OUTPUT_TOKENS } from "./model";
+import { estimateTokens } from "./pricing";
 
 const schema = z.object({
   answer: z.string().min(1),
@@ -57,7 +54,10 @@ describe("generate", () => {
       system_instruction: "Judge it.",
       input: "<data>private words</data>",
       store: false,
-      generation_config: { max_output_tokens: MAX_OUTPUT_TOKENS },
+      generation_config: {
+        max_output_tokens: MAX_OUTPUT_TOKENS,
+        thinking_level: "low",
+      },
       response_format: {
         type: "text",
         mime_type: "application/json",
@@ -169,4 +169,31 @@ describe("generate", () => {
       );
     },
   );
+
+  const worstCase = {
+    model: DEFAULT_GEMINI_MODEL,
+    outputTokens: MAX_OUTPUT_TOKENS,
+  };
+  const atLeast = estimateTokens(request.system + request.user);
+
+  it.each([
+    ["missing", undefined],
+    ["incomplete", { total_input_tokens: 70 }],
+  ])("assumes the worst when usage is %s", async (_, usage) => {
+    const { model } = setup({ ...completed, usage });
+
+    const reply = await model.generate(request);
+
+    expect(reply).toMatchObject(worstCase);
+    expect(reply.inputTokens).toBeGreaterThan(atLeast);
+  });
+
+  it("charges a failed interaction as the worst case", async () => {
+    const { model } = setup({ ...completed, status: "failed", steps: [] });
+
+    const error = (await failure(model.generate(request))) as ProviderError;
+
+    expect(error.usage).toMatchObject(worstCase);
+    expect(error.usage!.inputTokens).toBeGreaterThan(atLeast);
+  });
 });

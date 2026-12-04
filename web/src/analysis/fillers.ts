@@ -1,7 +1,7 @@
 import type { Filler, Word } from "./types";
 
 const MARKER_PAUSE_MS = 250;
-const HESITATION = /^(u+m+|u+h+|e+r+m+|h+m+)$/;
+const HESITATION = /^(u+h*m+|u+h+|e+r+m+|h+m+)$/;
 const MARKERS = new Set(["like", "so", "basically", "actually"]);
 /** After one of these, "like" is doing ordinary work ("I like", "looks like"). */
 const BEFORE_REAL_LIKE = new Set(

@@ -27,6 +27,16 @@ describe("rubric presets", () => {
     },
   );
 
+  it.each(["Content", "Organization", "Delivery"] as const)(
+    "describes every level of %s differently for each talk type",
+    (dimension) => {
+      const all = TALK_TYPES.flatMap((type) => [
+        ...PRESETS[type].descriptors[dimension],
+      ]);
+      expect(new Set(all).size).toBe(TALK_TYPES.length * 5);
+    },
+  );
+
   it("names the five levels", () => {
     expect(LEVEL_LABELS).toEqual([
       "Getting started",
