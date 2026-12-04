@@ -291,6 +291,26 @@ describe("finished feedback", () => {
     return within(panel());
   };
 
+  it("puts the delivery figures under the takes on a wide window", async () => {
+    installViewport(true);
+    show({ status: "done" });
+    await click(/See feedback/);
+
+    const heading = screen.getByRole("heading", { name: "Delivery" });
+    expect(heading).toBeVisible();
+    expect(panel()).not.toContainElement(heading);
+
+    // Their moments still play in the open take's player.
+    await act(async () => {
+      fireEvent.click(
+        within(heading.closest("section")!).getAllByRole("button", {
+          name: /^Play/,
+        })[0]!,
+      );
+    });
+    expect(played).toHaveLength(1);
+  });
+
   it("reads as a note: praise, the fix, more praise, then the data", async () => {
     const view = await open();
 

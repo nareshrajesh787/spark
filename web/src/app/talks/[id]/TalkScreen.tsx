@@ -80,6 +80,8 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
   const [openings, setOpenings] = useState(0);
   const compareButton = useRef<HTMLButtonElement>(null);
   const recordButton = useRef<HTMLButtonElement>(null);
+  /** The room under the takes, for part of the feedback on a wide window. */
+  const [rail, setRail] = useState<HTMLDivElement | null>(null);
   /** The take whose feedback is open. */
   const [reading, setReading] = useState<string | null>(null);
   const first = takes.length === 0;
@@ -247,6 +249,7 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
               narrow={!isDesktop}
               hidden={!feedbackShown}
               silenced={micLive}
+              deliverySlot={isDesktop ? rail : null}
               onRefresh={() => refresh(readingTake.id)}
               onClose={() => feedbackBack.leave(closeFeedback)}
             />
@@ -310,6 +313,12 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
                   onToggle: toggleFeedback,
                 }
               }
+            />
+            {/* Escape closes the feedback from here too: portal events bubble. */}
+            <div
+              ref={setRail}
+              hidden={!feedbackShown}
+              className="@container empty:hidden"
             />
             <TalkNotes talk={talk} />
             <div className="mt-auto flex flex-col gap-4 px-2 sm:mt-4 lg:mt-0 lg:px-0">

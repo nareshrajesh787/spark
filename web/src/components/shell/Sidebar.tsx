@@ -1,10 +1,11 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { SignOutButton } from "@/account/SignOutButton";
 import { buttonClasses } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
 import { Wordmark } from "@/components/ui/Wordmark";
-import { GuardedLink } from "./nav-guard";
+import { GuardedLink, useNavHeld } from "./nav-guard";
 
 /** Entries without an `href` aren't built yet. */
 const ENTRIES: { label: string; href?: string }[] = [
@@ -21,6 +22,7 @@ const ROW =
 /** The desktop navigation. Narrower screens don't show it. */
 export function Sidebar() {
   const pathname = usePathname();
+  const held = useNavHeld();
 
   return (
     <nav
@@ -57,9 +59,19 @@ export function Sidebar() {
           );
         })}
       </ul>
-      <GuardedLink href="/talks/new" className={cx(buttonClasses(), "mt-auto")}>
-        New talk
-      </GuardedLink>
+      <div className="mt-auto flex flex-col gap-3">
+        <GuardedLink href="/talks/new" className={buttonClasses()}>
+          New talk
+        </GuardedLink>
+        <SignOutButton
+          variant="ghost"
+          size="sm"
+          className="self-stretch"
+          blocked={
+            held ? "Save or discard your work before signing out." : undefined
+          }
+        />
+      </div>
     </nav>
   );
 }

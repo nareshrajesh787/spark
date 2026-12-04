@@ -1,12 +1,14 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NavGuardProvider, useNavGuard } from "./nav-guard";
 import { Sidebar } from "./Sidebar";
 import { testRouter, WithRouter } from "./testing";
 
 const location = vi.hoisted(() => ({ pathname: "/dashboard" }));
+const signOut = vi.hoisted(() => vi.fn(async () => ({ error: null })));
+vi.mock("@/auth/auth-client", () => ({ authClient: { signOut } }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => testRouter,
+  useRouter: () => ({ ...testRouter, refresh: vi.fn() }),
   usePathname: () => location.pathname,
 }));
 
@@ -29,7 +31,34 @@ const show = (pathname: string, held = false) => {
 const nav = () => screen.getByRole("navigation", { name: "Main" });
 
 describe("sidebar", () => {
-  beforeEach(() => testRouter.push.mockReset());
+  beforeEach(() => {
+    testRouter.push.mockReset();
+    signOut.mockClear();
+  });
+
+  it("signs out and goes to sign-in", async () => {
+    show("/dashboard");
+
+    await act(async () => {
+      fireEvent.click(within(nav()).getByRole("button", { name: "Sign out" }));
+    });
+
+    expect(signOut).toHaveBeenCalledOnce();
+    expect(testRouter.push).toHaveBeenCalledWith("/sign-in");
+  });
+
+  it("doesn't sign out over unsaved work", async () => {
+    show("/dashboard", true);
+
+    await act(async () => {
+      fireEvent.click(within(nav()).getByRole("button", { name: "Sign out" }));
+    });
+
+    expect(signOut).not.toHaveBeenCalled();
+    expect(within(nav()).getByRole("alert")).toHaveTextContent(
+      "Save or discard your work before signing out.",
+    );
+  });
 
   it("links the dashboard, talks, settings and a new talk", () => {
     show("/dashboard");

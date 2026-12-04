@@ -29,6 +29,8 @@ type Destination = {
 };
 
 type Guard = {
+  /** Whether anything is held. */
+  held: boolean;
   /** Adds a holder, or rewords its question without changing its place. */
   hold: (key: string, question: string) => void;
   release: (key: string) => void;
@@ -74,7 +76,7 @@ export function NavGuardProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <GuardContext value={{ hold, release, intercept }}>
+    <GuardContext value={{ held, hold, release, intercept }}>
       {children}
       {destination && held && (
         <LeaveQuestion
@@ -204,6 +206,11 @@ export function useNavGuard(held: boolean, question: string): void {
   useEffect(() => {
     if (held) hold(key, question);
   }, [held, question, key, hold]);
+}
+
+/** Whether anything would be lost by leaving. */
+export function useNavHeld(): boolean {
+  return useContext(GuardContext)?.held ?? false;
 }
 
 /**
