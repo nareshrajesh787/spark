@@ -9,16 +9,24 @@ import type { TalkType } from "@/talks/schema";
 import { transcriptLines, type Line } from "./format";
 import { MomentChip } from "./moments";
 
-/** How each note is set: like the card it came from, further up. */
-const NOTES = {
-  praise: { label: "What worked", className: "border-coral" },
-  fix: {
-    label: "To fix",
-    className: "border-transparent bg-block text-onblock",
-  },
+/** Each kind of stretch is framed in its own colour, under its note. */
+const TONES = {
+  praise: { frame: "border-coral", header: "bg-coral text-oncoral" },
+  fix: { frame: "border-control", header: "bg-block text-onblock" },
 };
 
-type Note = { tone: "praise" | "fix"; text: string; moment: Span };
+/** A longer stretch would frame most of the take, so only its start is. */
+const MOST_FRAMED_MS = 30_000;
+
+type Note = {
+  tone: keyof typeof TONES;
+  label: string;
+  text: string;
+  moment: Span;
+};
+
+/** Neighbouring lines, and the notes about them. Most have none. */
+type Stretch = { from: number; to: number; notes: Note[] };
 
 const middle = ({ startMs, endMs }: Span) => (startMs + endMs) / 2;
 
@@ -29,6 +37,35 @@ const within = (at: number, { startMs, endMs }: Span) =>
 function lineOf(lines: Line[], { startMs }: Span) {
   const found = lines.findIndex((line) => line.endMs > startMs);
   return found < 0 ? lines.length - 1 : found;
+}
+
+/** The transcript cut where notes begin and end. Overlapping notes share. */
+function stretches(lines: Line[], notes: Note[]): Stretch[] {
+  const noted: Stretch[] = [];
+  for (const note of notes) {
+    const from = lineOf(lines, note.moment);
+    let to = from;
+    if (note.moment.endMs - note.moment.startMs <= MOST_FRAMED_MS) {
+      while (lines[to + 1] && middle(lines[to + 1]!) < note.moment.endMs) to++;
+    }
+    const last = noted.at(-1);
+    if (last && from <= last.to) {
+      last.to = Math.max(last.to, to);
+      last.notes.push(note);
+    } else noted.push({ from, to, notes: [note] });
+  }
+  const all: Stretch[] = [];
+  let next = 0;
+  const plain = (end: number) => {
+    for (; next < end; next++) all.push({ from: next, to: next, notes: [] });
+  };
+  for (const stretch of noted) {
+    plain(stretch.from);
+    all.push(stretch);
+    next = stretch.to + 1;
+  }
+  plain(lines.length);
+  return all;
 }
 
 /** The lines that begin a stretch said too fast or too slowly. */
@@ -66,11 +103,14 @@ export function Transcript({
   const notes: Note[] = [
     ...(coaching?.strengths.map(({ text, moment }) => ({
       tone: "praise" as const,
+      label: "What worked",
       text,
       moment,
     })) ?? []),
-    ...(coaching?.fixes.map(({ title, moment }) => ({
+    // Numbered as they are in "Your next fixes".
+    ...(coaching?.fixes.map(({ title, moment }, i) => ({
       tone: "fix" as const,
+      label: coaching.fixes.length > 1 ? `To fix ${i + 1}` : "To fix",
       text: title,
       moment,
     })) ?? []),
@@ -92,80 +132,99 @@ export function Transcript({
     );
   };
 
+  const renderLine = (line: Line, index: number) => {
+    /** Neighbouring fillers share a mark. */
+    const runs: { filler: boolean; words: Word[] }[] = [];
+    for (const word of line.words) {
+      const filler = fillers.has(word);
+      const last = runs.at(-1);
+      if (last && last.filler === filler && !stopAfter(last.words.at(-1)!))
+        last.words.push(word);
+      else runs.push({ filler, words: [word] });
+    }
+    return (
+      <div key={line.startMs} className="flex items-start gap-3">
+        <MomentChip moment={line} className="shrink-0" />
+        <div className="flex min-w-0 flex-col items-start gap-2 pt-2.5">
+          {pace.has(index) && (
+            <p className="text-sm font-semibold text-muted">
+              {pace.get(index)}
+            </p>
+          )}
+          <p className="max-w-prose leading-7 wrap-anywhere">
+            {runs.map(({ filler, words: run }, i) => {
+              const text = run.map((word) => word.text).join(" ");
+              const stop = stopAfter(run.at(-1)!);
+              return (
+                <span key={i}>
+                  {filler ? (
+                    <mark className="bg-transparent text-current underline decoration-coral decoration-wavy decoration-2 underline-offset-4">
+                      {text}
+                    </mark>
+                  ) : (
+                    text
+                  )}{" "}
+                  {stop && (
+                    <>
+                      <span className="rounded-full bg-coral px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-oncoral tabular-nums">
+                        stopped{" "}
+                        {((stop.endMs - stop.startMs) / 1000).toFixed(1)} s
+                      </span>{" "}
+                    </>
+                  )}
+                </span>
+              );
+            })}
+          </p>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <details className="group rounded-lg bg-surf px-5">
       <Summary className="font-display text-xl font-extrabold">
         Transcript
       </Summary>
-      <p className="pb-3 text-sm text-muted">
-        Written by a machine, so expect the odd slip. Filler words are in
-        orange.
+      <p className="pb-4 text-sm text-muted">
+        Written by a machine, so expect the odd slip. Filler words have an
+        orange squiggle.
       </p>
       <ol className="flex flex-col gap-4 pb-5">
-        {lines.map((line, index) => {
-          /** Neighbouring fillers share a mark. */
-          const runs: { filler: boolean; words: Word[] }[] = [];
-          for (const word of line.words) {
-            const filler = fillers.has(word);
-            const last = runs.at(-1);
-            if (
-              last &&
-              last.filler === filler &&
-              !stopAfter(last.words.at(-1)!)
-            )
-              last.words.push(word);
-            else runs.push({ filler, words: [word] });
+        {stretches(lines, notes).map(({ from, to, notes }) => {
+          const said = lines
+            .slice(from, to + 1)
+            .map((line, i) => renderLine(line, from + i));
+          if (notes.length === 0) {
+            return (
+              <li key={from} className="px-3.5">
+                {said}
+              </li>
+            );
           }
+          // A fix outranks praise where they share a stretch.
+          const tone = notes.some((n) => n.tone === "fix") ? "fix" : "praise";
           return (
-            <li key={line.startMs} className="flex items-start gap-3">
-              <MomentChip moment={line} className="shrink-0" />
-              <div className="flex min-w-0 flex-col items-start gap-2 pt-2.5">
-                {pace.has(index) && (
-                  <p className="text-sm font-semibold text-muted">
-                    {pace.get(index)}
-                  </p>
-                )}
-                <p className="max-w-prose leading-7 wrap-anywhere">
-                  {runs.map(({ filler, words: run }, i) => {
-                    const text = run.map((word) => word.text).join(" ");
-                    const stop = stopAfter(run.at(-1)!);
-                    return (
-                      <span key={i}>
-                        {filler ? (
-                          <mark className="rounded-sm bg-coral box-decoration-clone px-1 text-oncoral">
-                            {text}
-                          </mark>
-                        ) : (
-                          text
-                        )}{" "}
-                        {stop && (
-                          <>
-                            <span className="rounded-full border-2 border-control px-2 text-xs font-semibold whitespace-nowrap tabular-nums">
-                              stopped{" "}
-                              {((stop.endMs - stop.startMs) / 1000).toFixed(1)}{" "}
-                              s
-                            </span>{" "}
-                          </>
-                        )}
-                      </span>
-                    );
-                  })}
+            <li
+              key={from}
+              data-stretch={tone}
+              className={cx(
+                "overflow-hidden rounded-lg border-3",
+                TONES[tone].frame,
+              )}
+            >
+              {notes.map((note, i) => (
+                <p
+                  key={i}
+                  className={cx(
+                    "px-3 py-2 text-sm wrap-anywhere",
+                    TONES[note.tone].header,
+                  )}
+                >
+                  <strong>{note.label}:</strong> {note.text}
                 </p>
-                {notes
-                  .filter((note) => lineOf(lines, note.moment) === index)
-                  .map((note, i) => (
-                    <p
-                      key={i}
-                      data-note={note.tone}
-                      className={cx(
-                        "max-w-prose rounded-md border-2 px-3 py-2 text-sm wrap-anywhere",
-                        NOTES[note.tone].className,
-                      )}
-                    >
-                      <strong>{NOTES[note.tone].label}:</strong> {note.text}
-                    </p>
-                  ))}
-              </div>
+              ))}
+              <div className="flex flex-col gap-4 p-3">{said}</div>
             </li>
           );
         })}
