@@ -1,10 +1,15 @@
 // Stands in for `src/analysis/deps.ts` in the end-to-end harness: the real
 // database and pipeline, with providers that call nobody and make up a take
-// about a minute long. Used only with `HARNESS_ANALYSIS=true`.
+// about a minute long. Used only with `HARNESS_ANALYSIS=true`. A talk with
+// "silent" in its title has takes with nothing in them, and one with
+// "stumbles" is refused by the judge the first time.
 import "../guard";
+import { eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
+import { takes, talks } from "@/db/schema";
 import { signedReadUrl } from "@/takes/storage";
 import type { Deps } from "@/analysis/pipeline";
+import { ProviderError } from "@/analysis/providers/errors";
 import { fakeTranscriber } from "@/analysis/providers/fake";
 import type { LanguageModel } from "@/analysis/providers/model";
 import type { Acoustics, Word } from "@/analysis/types";
@@ -51,6 +56,25 @@ const acoustics: Acoustics = {
   pitch: { medianHz: 172, rangeSemitones: 5.2, windows: [] },
   loudness: { meanDb: -22, rangeDb: 11, windows: [], trailingOff: [] },
 };
+
+const SILENT = "#silent";
+
+const silence: Acoustics = {
+  durationMs: DURATION_MS,
+  pitch: { medianHz: 0, rangeSemitones: 0, windows: [] },
+  loudness: { meanDb: -100, rangeDb: 0, windows: [], trailingOff: [] },
+};
+
+/** The address of a take's audio, marked if its talk asks for silence. */
+async function signUrl(pathname: string) {
+  const url = await signedReadUrl(pathname);
+  const [talk] = await getDb()
+    .select({ title: talks.title })
+    .from(takes)
+    .innerJoin(talks, eq(talks.id, takes.talkId))
+    .where(eq(takes.blobPathname, pathname));
+  return talk?.title.includes("silent") ? `${url}${SILENT}` : url;
+}
 
 const wait = () =>
   new Promise((done) =>
@@ -108,9 +132,17 @@ const REPLIES = [
   },
 ];
 
+/** The judging prompts already refused, so that a retry of one succeeds. */
+const refused = new Set<string>();
+
 const model: LanguageModel = {
-  async generate({ schema }) {
+  async generate({ user, schema }) {
     await wait();
+    const judging = schema.safeParse(REPLIES[0]).success;
+    if (judging && user.includes("stumbles") && !refused.has(user)) {
+      refused.add(user);
+      throw new ProviderError("gemini", "http", false, 400);
+    }
     const reply = REPLIES.find((r) => schema.safeParse(r).success);
     return {
       value: schema.parse(reply),
@@ -134,10 +166,10 @@ export function liveDeps(): Deps {
     db: getDb(),
     env: process.env,
     now: () => new Date(),
-    signUrl: signedReadUrl,
-    acoustic: () => async () => {
+    signUrl,
+    acoustic: () => async (url) => {
       await wait();
-      return acoustics;
+      return url.endsWith(SILENT) ? silence : acoustics;
     },
     transcriber: () => ({
       ...transcriber,

@@ -66,7 +66,7 @@ export type Acoustics = {
 
 **Rules:** speaking rate = words over total minutes, excluding fillers; articulation rate excludes pauses; a pause is a gap of at least 400 ms, "between-sentences" if the previous word ends with `. ! ?`; pace windows 15 s (last window merged if under 5 s); fillers: um, uh, erm, hmm always; "like", "you know", "so", "basically", "actually" only when set off as discourse markers (comma or pause of 250 ms on a side, never when "like" follows a pronoun or verb of preference as in "I like", "looks like"); immediate repeats of a word or two-word start count. Sections are paragraphs, split further beyond 60 words; alignment is in-order fuzzy word matching tolerant of paraphrase, insertions and skipped sections; `covered` 0-1.
 
-- [ ] Failing tests with hand-annotated word lists (empty input, one word, long silence, legitimate "like" and "so", reordered and skipped sections, 50,000-character script finishing under 2 s). Implement. Commit `feat: measure delivery from word timings and align the script`.
+- [x] Failing tests with hand-annotated word lists (empty input, one word, long silence, legitimate "like" and "so", reordered and skipped sections, 50,000-character script finishing under 2 s). Implement. Commit `feat: measure delivery from word timings and align the script`.
 
 ### Task 2: Private acoustic service
 
@@ -76,7 +76,7 @@ export type Acoustics = {
 
 **Rules:** decode webm/opus, mp4/aac, mp3, wav, ogg with PyAV, streaming, mono 16 kHz, stop decoding past the limit; reject non-HTTPS URLs and hosts that are not Vercel Blob (`*.blob.vercel-storage.com`), no redirects; pitch 60-500 Hz, 15 s windows; trailing off = last 600 ms of a phrase at least 6 dB under the phrase mean. Remove the public rewrite in `vercel.json` if the service binding reaches the service without it (verify in Vercel's docs; otherwise keep it, behind the secret). Remove the `/health/parselmouth` route. Add GPL-3.0 licence text for `acoustic/`. Function size must stay under 500 MB (report it).
 
-- [ ] Failing pytest with generated tones and silence in each container, auth and URL refusals. Implement. Commit `feat: measure pitch and loudness in a private service`.
+- [x] Failing pytest with generated tones and silence in each container, auth and URL refusals. Implement. Commit `feat: measure pitch and loudness in a private service`.
 
 ### Task 3: Rubrics, providers and coaching
 
@@ -91,7 +91,7 @@ export type Acoustics = {
 
 **Rules:** presets for every talk type in spec 4.7. Delivery level is computed in code from `Measures` and `Acoustics` against preset norms; the model judges Content and Organization and writes coaching. User text goes in clearly delimited data blocks. Output is schema-validated, one repair retry, moments clamped to the take and dropped if outside it. Fewer than 20 words: `not-enough-speech`, no model call. AssemblyAI and Gemini adapters use `fetch` (no SDK), current API shapes checked against official docs, tested against recorded-shape fixtures; Gemini model id from `GEMINI_MODEL`, default the current low-cost Flash model. `pricing.ts` estimates cost per call.
 
-- [ ] Failing tests, implement, commit `feat: judge and coach a take behind swappable providers`.
+- [x] Failing tests, implement, commit `feat: judge and coach a take behind swappable providers`.
 
 ### Task 4: Storage, limits and the pipeline
 
@@ -99,7 +99,7 @@ export type Acoustics = {
 
 **Rules:** table `analyses` (take id unique, cascading; user id; status `queued|transcribing|measuring|judging|done|failed|limited|no-speech`; JSON results; script snapshot taken at start; rubric and model versions; cost; error code). Spend and daily counts are reserved under an advisory lock before the first paid call, in a ledger that outlives deletion. Steps: probe and acoustics (duration check) → submit (job id saved in its own step) → poll → measure and align → judge → coach → remove provider transcript. Each step is idempotent and re-checks that the take still exists and belongs to the user. Saving a take starts a run when enabled; a failed run can be retried by its owner. The provider and acoustic service get a signed URL valid 15 minutes.
 
-- [ ] Failing tests for limits (including concurrency), idempotent retries, deletion mid-run, disabled flag. Implement, commit `feat: run each take through a durable analysis pipeline`.
+- [x] Failing tests for limits (including concurrency), idempotent retries, deletion mid-run, disabled flag. Implement, commit `feat: run each take through a durable analysis pipeline`.
 
 ### Task 5: Showing the result
 
@@ -107,7 +107,7 @@ export type Acoustics = {
 
 **Rules:** on each take: progress by step, then the top fixes with "play this moment", strengths, the three levels, pace, fillers, pauses, time against limit, script coverage. Both layouts, both themes, keyboard and screen reader. Before analysis is first used, say plainly that audio goes to AssemblyAI and text to Google, and that neither trains on it. The full report is Plan 3.
 
-- [ ] Failing tests, implement, commit `feat: show feedback on a take`.
+- [x] Failing tests, implement, commit `feat: show feedback on a take`.
 
 ### Task 6: Evaluation harness, end to end and records
 
@@ -115,7 +115,7 @@ export type Acoustics = {
 
 **Rules:** `pnpm eval` runs the pipeline over local audio listed in a manifest (audio is git-ignored): same take 5 times within one level; contrast pairs ranked correctly on the named dimension; measured features against hand annotations; cost and latency. It refuses to run without keys and states the estimated cost first.
 
-- [ ] Failing tests, implement, commit `test: evaluate and exercise the analysis pipeline`.
+- [x] Failing tests, implement, commit `test: evaluate and exercise the analysis pipeline`.
 
 ## Order
 

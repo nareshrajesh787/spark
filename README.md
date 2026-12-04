@@ -4,7 +4,7 @@
 
 An AI speaking coach: prepare for a real talk, record takes, and get better before the day.
 
-> **Status:** the app around the coach is built (accounts, talks, recording, desktop and phone layouts). **AI feedback is the next piece and is not in the app yet.**
+> **Status:** accounts, talks, recording and the desktop and phone layouts work. **AI feedback is built but switched off until the providers are configured** ([how](docs/turning-on-analysis.md)).
 
 ## What works today
 
@@ -15,10 +15,19 @@ An AI speaking coach: prepare for a real talk, record takes, and get better befo
 - **Nothing lost by accident:** resizing, Back, closing the tab or an expired sign-in never silently discards a recording or typed text.
 - **Privacy and limits:** audio lives in private storage, you can delete takes, talks or your account, and uploads are capped per account and site-wide. Ages 18 and up.
 
+## AI feedback (off until configured)
+
+Each saved take is transcribed (AssemblyAI), measured for pace, fillers, pauses,
+pitch and script coverage, and judged and coached (Gemini): one or two things to
+fix, what to keep, and three levels, each tied to a moment you can play. It has
+spending and daily limits. It has been tested only with stand-ins for the
+providers; an [evaluation harness](web/eval/README.md) is ready to check on real
+recordings that the feedback is consistent and ranks better takes higher.
+
 ## Next
 
-1. **Analysis:** transcript, pace, fillers and pauses, pitch, script coverage, rubric-based judging and coaching, with an evaluation harness that checks the feedback is consistent.
-2. **Feedback screens:** the top fixes with audio clips, take comparison, ask-the-coach chat, a countdown plan.
+1. **Prove the analysis:** switch it on, and run the evaluation on real recordings.
+2. **More feedback:** take comparison, ask-the-coach chat, a countdown plan.
 3. **Daily practice:** onboarding, a speaker profile, drills and streaks.
 4. **Polish:** try without an account, accessibility and device testing.
 
@@ -51,6 +60,7 @@ Needs Node 24 and [pnpm](https://pnpm.io).
 cd web
 pnpm install
 node e2e/harness/start.mjs      # http://localhost:3100
+# HARNESS_ANALYSIS=true node e2e/harness/start.mjs   # with made-up feedback
 ```
 
 **Against real services:**
@@ -74,6 +84,7 @@ End-to-end tests need browsers once: `pnpm exec playwright install`.
 
 ## Documents
 
+- [Turning on AI feedback](docs/turning-on-analysis.md) and [evaluating it](web/eval/README.md)
 - [Product and system spec](docs/superpowers/specs/2026-12-02-spark-design.md)
 - [Desktop design](docs/superpowers/specs/2026-12-03-spark-desktop-design.md)
 - [Industry research](docs/research/2026-12-02-industry-research.md) and [AI provider research](docs/research/2026-12-03-analysis-providers.md)

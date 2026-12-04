@@ -1,5 +1,6 @@
 // Runs the app for the end-to-end tests with no cloud services: a copy of it,
 // in `.e2e-app/`, with PGlite for the database and an in-memory blob store.
+// With `HARNESS_ANALYSIS=true` it is `.e2e-app-analysis/`, with feedback on.
 // The stand-ins are laid over the copy only, so no build or deployment of the
 // app contains them. The copy has no `.env*` files.
 import { PGlite } from "@electric-sql/pglite";
@@ -15,7 +16,10 @@ if (process.env.VERCEL || process.env.NODE_ENV === "production") {
 }
 
 const web = fileURLToPath(new URL("../..", import.meta.url));
-const app = `${web}.e2e-app`;
+// Feedback is off unless asked for; the providers are then stand-ins.
+const analysis = process.env.HARNESS_ANALYSIS === "true";
+// A copy for each, so that both can run at once.
+const app = `${web}.e2e-app${analysis ? "-analysis" : ""}`;
 const port = process.env.PORT ?? "3100";
 const database = `${app}/.db`;
 
@@ -41,10 +45,11 @@ await cp(`${web}e2e/harness/overlay/takes`, `${app}/src/takes`, {
 await cp(`${web}e2e/harness/overlay/app`, `${app}/src/app`, {
   recursive: true,
 });
-// Feedback is off unless asked for; the providers are then stand-ins.
-const analysis = process.env.HARNESS_ANALYSIS === "true";
 if (analysis) {
   await cp(`${web}e2e/harness/overlay/analysis`, `${app}/src/analysis`, {
+    recursive: true,
+  });
+  await cp(`${web}e2e/harness/overlay/analysis-app`, `${app}/src/app`, {
     recursive: true,
   });
 }

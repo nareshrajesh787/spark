@@ -59,6 +59,9 @@ uv run ruff check
 
 Tests generate their own audio and stand in for storage.
 
+`local.py` serves a folder of this machine in place of blob storage, for the
+[evaluation harness](../web/eval/README.md). It is never the deployed entry point.
+
 ## Licence
 
 GPL-3.0-or-later ([LICENSE](LICENSE)), because it uses Parselmouth (Praat) and

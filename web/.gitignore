@@ -44,3 +44,8 @@ next-env.d.ts
 
 # the e2e harness's copy of the app
 /.e2e-app/
+/.e2e-app-analysis/
+
+# recordings and reports of `pnpm eval`
+/eval/audio/
+/eval/results/
