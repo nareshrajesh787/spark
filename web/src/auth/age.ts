@@ -1,7 +1,8 @@
 import { z } from "zod";
 
-export const MIN_AGE = 13;
-export const UNDERAGE_MESSAGE = "Spark is for people 13 and older.";
+/** The model Spark uses to judge talks requires adults. */
+export const MIN_AGE = 18;
+export const UNDERAGE_MESSAGE = `Spark is for people ${MIN_AGE} and older.`;
 export const INVALID_BIRTH_DATE_MESSAGE = "Enter a valid date of birth.";
 
 const EARLIEST_BIRTH_DATE = "1900-01-01";
@@ -35,4 +36,17 @@ export function parseBirthDate(value: unknown, today: Date): Date | null {
   if (!parsed.success || parsed.data < EARLIEST_BIRTH_DATE) return null;
   const date = new Date(`${parsed.data}T00:00:00Z`);
   return date > today ? null : date;
+}
+
+/**
+ * Where an account's stored birth date leaves it: not yet asked for, old
+ * enough, or refused. Anything unreadable is refused.
+ */
+export function ageStanding(
+  stored: string | null | undefined,
+  today: Date,
+): "unchecked" | "allowed" | "refused" {
+  if (!stored) return "unchecked";
+  const birthDate = parseBirthDate(stored, today);
+  return birthDate && isOldEnough(birthDate, today) ? "allowed" : "refused";
 }

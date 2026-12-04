@@ -14,7 +14,7 @@ vi.mock("@/auth/auth-client", () => ({ authClient: client }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("next/server", () => ({ connection: async () => {} }));
 
-const UNDERAGE = "Spark is for people 13 and older.";
+const UNDERAGE = "Spark is for people 18 and older.";
 
 type Page = typeof SignInPage | typeof SignUpPage;
 
@@ -120,7 +120,7 @@ describe("auth pages", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(message);
   });
 
-  it("sign-up explains why an under-13 Google account was removed", async () => {
+  it("sign-up explains why an under-18 Google account was removed", async () => {
     await show(SignUpPage, { error: "underage" });
 
     expect(screen.getByRole("alert")).toHaveTextContent(UNDERAGE);

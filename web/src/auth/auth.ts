@@ -38,7 +38,7 @@ export function createAuth({
   now = () => new Date(),
   rateLimit,
 }: AuthConfig) {
-  /** The 13+ rule, applied to a birth date from outside. */
+  /** The age rule, applied to a birth date from outside. */
   const assertAllowedBirthDate = (value: unknown) => {
     const today = now();
     const birthDate = parseBirthDate(value, today);

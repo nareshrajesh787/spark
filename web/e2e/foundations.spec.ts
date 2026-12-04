@@ -77,9 +77,9 @@ test.describe("with an account", () => {
   });
 });
 
-test("under-13 sign-up is refused", async ({ page }) => {
-  await submitSignUp(page, 12);
-  await expect(page.getByText("Spark is for people 13 and older.")).toBeVisible(
+test("under-18 sign-up is refused", async ({ page }) => {
+  await submitSignUp(page, 17);
+  await expect(page.getByText("Spark is for people 18 and older.")).toBeVisible(
     { timeout: 30_000 },
   );
   await expect(page).toHaveURL(/\/sign-up/);

@@ -13,6 +13,13 @@ for (const path of ["/dashboard", "/talks/new", TALK, "/settings"]) {
   });
 }
 
+test("signed-out visit to /age-restricted redirects to sign-in", async ({
+  page,
+}) => {
+  await page.goto("/age-restricted");
+  await expect(page).toHaveURL(/\/sign-in$/);
+});
+
 test("signed-out visit to the home page ends at sign-in", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/sign-in$/);
@@ -38,10 +45,10 @@ for (const path of ["/sign-in", "/sign-up?error=underage"]) {
   });
 }
 
-test("a removed under-13 account is told why", async ({ page }) => {
+test("a removed under-18 account is told why", async ({ page }) => {
   await page.goto("/sign-up?error=underage");
   await expect(
-    page.getByText("Spark is for people 13 and older."),
+    page.getByText("Spark is for people 18 and older."),
   ).toBeVisible();
 });
 

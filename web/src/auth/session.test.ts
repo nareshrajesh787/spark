@@ -19,6 +19,12 @@ vi.mock("next/navigation", () => ({
     throw new Error(`redirect:${path}`);
   },
 }));
+/** Fixes the date, leaving timers alone. Set before signing in. */
+const freezeDate = (now: string) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(now));
+};
+
 vi.mock("./auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./auth")>()),
   getAuth: () => request.auth,
@@ -35,7 +41,10 @@ describe("requireUser", () => {
     request.cookie = "";
   });
 
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
   const signUp = async () => {
     const response = await auth.handler(post("/sign-up/email", signUpBody()));
@@ -70,6 +79,28 @@ describe("requireUser", () => {
     await expect(requireUser()).rejects.toThrow("redirect:/birth-date");
   });
 
+  it.each([
+    ["2009-01-15", "turns 18 today"],
+    ["1990-05-05", "is long past it"],
+  ])("lets in someone born %s, who %s", async (birthDate) => {
+    freezeDate("2027-01-15T00:00:00Z");
+    await signUp();
+    await db.update(user).set({ birthDate });
+
+    await expect(requireUser()).resolves.toMatchObject({ name: "Sam" });
+  });
+
+  it.each([
+    ["2009-01-16", "turns 18 tomorrow"],
+    ["2013-01-01", "was let in when 13 was enough"],
+  ])("refuses an account born %s, which %s", async (birthDate) => {
+    freezeDate("2027-01-15T23:59:59Z");
+    await signUp();
+    await db.update(user).set({ birthDate });
+
+    await expect(requireUser()).rejects.toThrow("redirect:/age-restricted");
+  });
+
   it("reports a database failure as a plain error that carries nothing", async () => {
     await signUp();
     const [{ token }] = await db.select().from(session);
@@ -96,6 +127,8 @@ describe("currentUser", () => {
     cookie = cookieFrom(response.headers);
   });
 
+  afterEach(() => vi.useRealTimers());
+
   const ask = (value: string) => currentUser(new Headers({ cookie: value }));
 
   it("returns only the id, email and name", async () => {
@@ -118,4 +151,23 @@ describe("currentUser", () => {
 
     expect(await ask(cookie)).toBeNull();
   });
+
+  it.each([false, true])(
+    "refuses an under-18 account, keeping cookies: %s",
+    async (keepCookies) => {
+      freezeDate("2027-01-15T12:00:00Z");
+      const again = await (request.auth as Auth).handler(
+        post("/sign-in/email", {
+          email: "sam@example.test",
+          password: "correct-horse-battery",
+        }),
+      );
+      const headers = new Headers({ cookie: cookieFrom(again.headers) });
+      await db.update(user).set({ birthDate: "2009-01-15" });
+      expect(await currentUser(headers, { keepCookies })).not.toBeNull();
+
+      await db.update(user).set({ birthDate: "2009-01-16" });
+      expect(await currentUser(headers, { keepCookies })).toBeNull();
+    },
+  );
 });

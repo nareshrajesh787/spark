@@ -32,6 +32,7 @@ the site is publicly reachable from the first merge.
 
 ## Desktop and migrations (from plan 1b)
 
+- Decide: nothing deletes an existing account refused for being under 18 unless its owner does it from `/age-restricted`; its recordings stay until then. Automatic deletion would go in the daily clean-up, through `deleteAccount`.
 - Narrowing the window while a list player has focus drops the focus.
 - `R` does nothing while its own switch has focus.
 - The chip and switch choices on new talk alone don't make leaving ask.

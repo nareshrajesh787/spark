@@ -7,7 +7,7 @@ import { auth, getAuth, googleCredentials, type Auth } from "./auth";
 import { fakeGoogle, GOOGLE } from "./google-testing";
 import { BASE_URL, cookieFrom, post, signUpBody, testAuth } from "./testing";
 
-const UNDERAGE = "Spark is for people 13 and older.";
+const UNDERAGE = "Spark is for people 18 and older.";
 
 describe("auth", () => {
   let db: Db;
@@ -25,16 +25,16 @@ describe("auth", () => {
   };
 
   describe("email sign-up", () => {
-    it("rejects sign-up under 13", async () => {
+    it("rejects sign-up under 18", async () => {
       await expect(
-        api.api.signUpEmail({ body: signUpBody({ birthDate: "2014-12-02" }) }),
+        api.api.signUpEmail({ body: signUpBody({ birthDate: "2012-12-02" }) }),
       ).rejects.toMatchObject({ body: { message: UNDERAGE } });
       await expectNoRows();
     });
 
-    it("rejects an under-13 request sent straight to the HTTP API", async () => {
+    it("rejects an under-18 request sent straight to the HTTP API", async () => {
       const response = await api.handler(
-        post("/sign-up/email", signUpBody({ birthDate: "2013-12-03" })),
+        post("/sign-up/email", signUpBody({ birthDate: "2008-12-03" })),
       );
 
       expect(response.status).toBe(400);
@@ -63,21 +63,21 @@ describe("auth", () => {
       await expectNoRows();
     });
 
-    it("accepts someone who turns 13 today", async () => {
+    it("accepts someone who turns 18 today", async () => {
       const response = await api.handler(
-        post("/sign-up/email", signUpBody({ birthDate: "2013-12-02" })),
+        post("/sign-up/email", signUpBody({ birthDate: "2008-12-02" })),
       );
 
       expect(response.status).toBe(200);
       expect(await db.select().from(user)).toMatchObject([
-        { email: "sam@example.test", name: "Sam", birthDate: "2013-12-02" },
+        { email: "sam@example.test", name: "Sam", birthDate: "2008-12-02" },
       ]);
       const [credential] = await db.select().from(account);
       expect(credential?.password).not.toContain("correct-horse-battery");
       expect(cookieFrom(response.headers)).toContain("session_token=");
     });
 
-    it("refuses to create an under-13 user by any internal route", async () => {
+    it("refuses to create an under-18 user by any internal route", async () => {
       const { internalAdapter } = await api.$context;
 
       await expect(
@@ -86,7 +86,7 @@ describe("auth", () => {
             name: "Kid",
             email: "kid@example.test",
             emailVerified: false,
-            birthDate: "2020-01-01",
+            birthDate: "2009-06-01",
           },
           { method: "email-password" },
         ),

@@ -7,7 +7,7 @@ export type BirthDateResult = "saved" | "underage" | "invalid" | "already-set";
 
 /**
  * The date-of-birth step for accounts created without one. Saves an old-enough
- * date, or deletes an under-13 account (sessions and all data cascade). Only
+ * date, or deletes an under-age account (sessions and all data cascade). Only
  * ever acts on an account that has no birth date yet.
  *
  * This writes to the table directly because the auth API refuses all changes to

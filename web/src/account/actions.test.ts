@@ -93,6 +93,20 @@ describe("deleteMyAccount", () => {
     expect(signOut).toHaveBeenCalledOnce();
   });
 
+  it("lets an account refused for its age delete itself", async () => {
+    await db
+      .update(user)
+      .set({ birthDate: "2020-01-01" })
+      .where(eq(user.id, myId));
+
+    await expect(deleteMyAccount({}, form())).rejects.toThrow(
+      "redirect:/sign-in?deleted=account",
+    );
+
+    expect(await userIds()).toEqual([theirId]);
+    expect([...store.blobs.keys()]).toEqual([`users/${theirId}/takes/a.webm`]);
+  });
+
   it("takes the user from the session, never from the form", async () => {
     await expect(
       deleteMyAccount({}, form({ confirmation: "delete", userId: theirId })),

@@ -31,6 +31,9 @@ describe("date of birth page", () => {
     expect(screen.getByLabelText("Date of birth")).toBeRequired();
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByLabelText("Date of birth")).toHaveAccessibleDescription(
+      "Spark is for people 18 and older. We ask once.",
+    );
   });
 
   it("moves to the field and announces a refused date", async () => {

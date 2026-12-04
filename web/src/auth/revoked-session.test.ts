@@ -217,6 +217,7 @@ describe("an action behind unsaved work, refusing", () => {
       false,
       () => db.update(user).set({ birthDate: null }),
     ],
+    ["under 18", false, () => db.update(user).set({ birthDate: "2020-01-01" })],
   ];
 
   describe.each(PROBES)("%s", (_, arrange) => {

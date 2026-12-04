@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { INVALID_BIRTH_DATE_MESSAGE } from "@/auth/age";
+import { INVALID_BIRTH_DATE_MESSAGE, UNDERAGE_MESSAGE } from "@/auth/age";
 import { readSession } from "@/auth/session";
 import { Field } from "@/components/ui/Field";
 import { AuthShell } from "../AuthShell";
@@ -24,7 +24,7 @@ export default async function BirthDatePage({
       <form action={saveBirthDate} className="flex flex-col gap-4">
         <Field
           label="Date of birth"
-          hint="Spark is for people 13 and older. We ask once."
+          hint={`${UNDERAGE_MESSAGE} We ask once.`}
           error={invalid && INVALID_BIRTH_DATE_MESSAGE}
         >
           <input

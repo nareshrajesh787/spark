@@ -79,7 +79,7 @@ Full report: `docs/research/2026-12-02-industry-research.md`. The decisions it d
 
 ### 4.1 Onboarding: Spark listens first
 
-1. **Sign up** (email or Google). Users must be **13 or older** (date-of-birth check at sign-up). *(Designer's call: avoids COPPA parental-consent flows for under-13 voice recordings.)*
+1. **Sign up** (email or Google). Users must be **18 or older** (date-of-birth check at sign-up; an existing account under 18 is refused and can be deleted by its owner). *(Author's decision, 2026-12-03: Spark will use Gemini, whose terms require adults. It replaces a 13+ floor.)*
 2. **"Let's hear you."** A single, easy prompt (e.g. "Tell me about something you care about") — 60–90 seconds. Low pressure; a skip is allowed but discouraged.
 3. **Baseline result.** A short, encouraging read of where they are: a first speaker profile (see 4.2) and the one thing to work on first.
 4. **Choose a door** on the same screen:
@@ -200,7 +200,7 @@ Only built if the phase 2 ranking check (5.6) produces results worth showing. A 
 
 ### 4.10 Added features (author-approved 2026-12-02)
 
-- **Try without an account:** a visitor sees a finished sample talk with its full feedback report, then can record one 60-second take with no sign-up. Tight per-visitor limits and the global spend cap apply; the demo recording is deleted shortly after and the 13+ notice is shown.
+- **Try without an account:** a visitor sees a finished sample talk with its full feedback report, then can record one 60-second take with no sign-up. Tight per-visitor limits and the global spend cap apply; the demo recording is deleted shortly after and the 18+ notice is shown.
 - **Nail your opening:** a drill that loops the first ~30 seconds of a talk and compares attempts side by side.
 - **Progress reel:** the first and latest take of the same moment played back to back. Private; shared only if the user explicitly chooses.
 - **Question predictor:** likely audience questions generated from the talk's script, goals and audience, with an option to practise answering one. A lighter step toward the live Q&A judge.
@@ -374,11 +374,11 @@ Decided by the author:
 
 - Google sign-in comes later; email sign-in ships first.
 - Added: demo without an account, nail your opening, progress reel, question predictor (4.10).
+- 2026-12-03: minimum age 18, not 13, because Spark will use Gemini, whose terms require it. High-school speakers are therefore excluded (4.1).
 
 Designer's calls (author to check):
 - 1–5 dimension levels with labels, no single overall score (4.6).
 - Weekly goal + week-streak + freezes instead of a strict daily streak (4.5).
-- 13+ age requirement (4.1).
 - Visual direction chosen early from mockups, UI waits only on that (8).
 - Open sign-up with per-user limits and a global monthly spend cap (7.3).
 - Phase 1 eval harness without human scores (5.6).

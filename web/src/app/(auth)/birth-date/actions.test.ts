@@ -80,12 +80,13 @@ describe("date-of-birth step after Google sign-in", () => {
     await expect(requireUser()).resolves.toMatchObject({ name: "Gia" });
   });
 
-  it("deletes an under-13 account, signs out and says why", async () => {
+  it("deletes an under-18 account, signs out and says why", async () => {
     const signOut = vi.spyOn(auth.api, "signOut");
     const [row] = await db.select().from(user);
     await db.insert(talks).values({ userId: row!.id, title: "Mine" });
 
-    await expect(saveBirthDate(form(yearsAgo(10)))).rejects.toThrow(
+    // Born on 1 January, so 17 or just short of it all year.
+    await expect(saveBirthDate(form(yearsAgo(17)))).rejects.toThrow(
       "redirect:/sign-up?error=underage",
     );
 

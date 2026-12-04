@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getAuth } from "@/auth/auth";
 import { logSafely } from "@/auth/log";
-import { requireUser } from "@/auth/session";
+import { requireAccountHolder } from "@/auth/session";
 import { getDb } from "@/db/client";
 import { deleteAccount } from "./delete-account";
 
@@ -24,7 +24,8 @@ export async function deleteMyAccount(
   _previous: DeleteAccountState,
   formData: FormData,
 ): Promise<DeleteAccountState> {
-  const user = await requireUser();
+  // Not `requireUser()`: an account refused for its age must still be able to go.
+  const user = await requireAccountHolder();
   if (!isConfirmation(formData.get("confirmation"))) {
     return { confirmationError: "Type “delete” to confirm." };
   }
