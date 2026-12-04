@@ -15,7 +15,7 @@ import {
 } from "react";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
-import { Bloom } from "./Bloom";
+import { Bloom } from "@/components/ui/Bloom";
 import { uploadMimeType } from "./mime";
 import { readDurationMs } from "./read-duration";
 import { TimeBlocks } from "./TimeBlocks";

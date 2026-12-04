@@ -20,6 +20,7 @@
 [data-surface="surface"] {
   --secondary: var(--block);
   --onsecondary: var(--onblock);
+  --bloom-disc: var(--block);
 }
 
 /*
@@ -32,6 +33,7 @@
   --onsecondary: var(--ink);
   --focus: var(--coral);
   --muted: var(--onblock);
+  --bloom-disc: var(--onblock);
 }
 
 /* A block only where the layout is narrow; on wide screens it sits plain. */
@@ -41,6 +43,7 @@
     --onsecondary: var(--ink);
     --focus: var(--coral);
     --muted: var(--onblock);
+    --bloom-disc: var(--onblock);
   }
 }
 
@@ -111,6 +114,16 @@
   --text-5xl: 3.5rem;
   --text-5xl--line-height: 1.02;
   --text-5xl--letter-spacing: -0.02em;
+  /* The landing page's own sizes, which grow with the window. */
+  --text-hero: clamp(2.875rem, 1.1rem + 6.4vw, 5.25rem);
+  --text-hero--line-height: 0.98;
+  --text-hero--letter-spacing: -0.03em;
+  --text-section: clamp(2.125rem, 1.4rem + 2.8vw, 3.5rem);
+  --text-section--line-height: 1.02;
+  --text-section--letter-spacing: -0.025em;
+  --text-take: clamp(1.5rem, 0.95rem + 1.8vw, 2.25rem);
+  --text-take--line-height: 1.95;
+  --text-take--letter-spacing: -0.015em;
 
   /* Spacing: a 4px step, plus named sizes for the page and chunky controls */
   --spacing: 0.25rem;

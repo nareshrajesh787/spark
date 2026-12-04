@@ -20,12 +20,35 @@ describe("proxy", () => {
     expect(unstable_doesMiddlewareMatch({ config, url })).toBe(true);
   });
 
-  it.each(["/", "/sign-in", "/sign-up", "/birth-date", "/api/auth/ok"])(
-    "leaves %s alone",
-    (url) => {
-      expect(unstable_doesMiddlewareMatch({ config, url })).toBe(false);
+  it("covers the landing page", () => {
+    expect(unstable_doesMiddlewareMatch({ config, url: "/" })).toBe(true);
+  });
+
+  it("shows the landing page to a visitor with no session cookie", () => {
+    expect(visit("/").headers.get("location")).toBeNull();
+  });
+
+  it.each(["better-auth.session_token", "__Secure-better-auth.session_token"])(
+    "sends a visitor with a %s cookie from / to their dashboard",
+    (name) => {
+      expect(visit("/", `${name}=abc`).headers.get("location")).toBe(
+        "http://localhost:3000/dashboard",
+      );
     },
   );
+
+  it.each([
+    "/sign-in",
+    "/sign-up",
+    "/birth-date",
+    "/api/auth/ok",
+    "/opengraph-image",
+    "/icon",
+    "/robots.txt",
+    "/sitemap.xml",
+  ])("leaves %s alone", (url) => {
+    expect(unstable_doesMiddlewareMatch({ config, url })).toBe(false);
+  });
 
   it.each(["/talks", "/dashboard"])(
     "redirects %s to /sign-in without a session cookie",
