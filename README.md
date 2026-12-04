@@ -1,5 +1,7 @@
 # Spark
 
+**Live:** https://spark-orcin-one.vercel.app
+
 An AI speaking coach: prepare for a real talk, record takes, and get better before the day.
 
 > **Status:** the app around the coach is built (accounts, talks, recording, desktop and phone layouts). **AI feedback is the next piece and is not in the app yet.**
