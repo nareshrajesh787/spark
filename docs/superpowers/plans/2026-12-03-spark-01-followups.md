@@ -61,3 +61,4 @@ the site is publicly reachable from the first merge.
 - Week chart tooltip opens on mouse focus; after Escape it stays hidden until the pointer returns.
 - Before the first data migration or parallel builds: advisory lock; omit row data from migration errors.
 - Smaller: sidebar remounts between sections; focus is lost on some resizes; table rows highlight but only the first cell clicks; an upload finishing over 70 minutes late is untracked.
+- Flaky: in WebKit, `desktop.spec.ts` "narrowing and widening" sometimes finds the saved take's playback stuck at 0:00 (2 to 5 of 15 runs, with and without the unsaved-take player); a save also failed once under load.
