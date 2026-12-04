@@ -46,6 +46,16 @@ describe("settings page", () => {
     expect(screen.getByText(/can’t be undone/)).toBeVisible();
   });
 
+  it("says where analysis sends recordings, once it is on", async () => {
+    vi.stubEnv("ANALYSIS_ENABLED", "true");
+    await show();
+    vi.unstubAllEnvs();
+
+    expect(
+      screen.getByText(/audio goes to AssemblyAI.*Google.*Neither trains/),
+    ).toBeVisible();
+  });
+
   it("signs out to the sign-in page", async () => {
     auth.signOut.mockResolvedValue({ error: null });
     await show();

@@ -15,7 +15,6 @@
     "acoustic": { "root": "acoustic/", "entrypoint": "main:app" }
   },
   "rewrites": [
-    { "source": "/acoustic/(.*)", "destination": { "service": "acoustic" } },
     { "source": "/(.*)", "destination": { "service": "web" } }
   ],
   "crons": [{ "path": "/api/cron/purge-signups", "schedule": "17 3 * * *" }]

@@ -1,0 +1,34 @@
+{
+  "id": "0072a82b-aa22-4962-add2-6121c36c17c6",
+  "status": "completed",
+  "language_code": "en",
+  "speech_model_used": "assemblyai-stt-3-7",
+  "audio_duration": 2,
+  "confidence": 0.97,
+  "text": "Um, hello everyone.",
+  "words": [
+    {
+      "text": "Um,",
+      "start": 120,
+      "end": 360,
+      "confidence": 0.91,
+      "speaker": null
+    },
+    {
+      "text": "hello",
+      "start": 900,
+      "end": 1220,
+      "confidence": 0.99,
+      "speaker": null
+    },
+    {
+      "text": "everyone.",
+      "start": 1240,
+      "end": 1800,
+      "confidence": 0.98,
+      "speaker": null
+    }
+  ],
+  "utterances": null,
+  "error": null
+}

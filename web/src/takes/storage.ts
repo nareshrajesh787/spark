@@ -1,6 +1,14 @@
 // The private blob store. Server only. Blob URLs never leave this module's
 // callers: browsers get audio through `/api/takes/[id]/audio`.
-import { BlobNotFoundError, del, get, head, list } from "@vercel/blob";
+import {
+  BlobNotFoundError,
+  del,
+  get,
+  head,
+  issueSignedToken,
+  list,
+  presignUrl,
+} from "@vercel/blob";
 import { takePathname, userPrefix } from "./paths";
 
 export { takePathname, userPrefix };
@@ -65,6 +73,33 @@ export async function statBlob(pathname: string) {
     if (error instanceof BlobNotFoundError) return null;
     throw error;
   }
+}
+
+/** How long a signed address can be used to read a recording. */
+export const SIGNED_URL_MS = 15 * 60_000;
+
+/**
+ * An address that reads one recording, for the acoustic service and the speech
+ * provider. It needs no credential, so it is never stored, logged or sent to a
+ * browser.
+ */
+export async function signedReadUrl(pathname: string): Promise<string> {
+  const validUntil = Date.now() + SIGNED_URL_MS;
+  const token = await withDeadline((abortSignal) =>
+    issueSignedToken({
+      pathname,
+      operations: ["get"],
+      validUntil,
+      abortSignal,
+    }),
+  );
+  const { presignedUrl } = await presignUrl(token, {
+    operation: "get",
+    pathname,
+    validUntil,
+    access: "private",
+  });
+  return presignedUrl;
 }
 
 /** Throws at the first failure; deleting the same pathnames again is safe. */

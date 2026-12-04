@@ -1,0 +1,461 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { requestAnalysis } from "@/analysis/actions";
+import { NavGuardProvider } from "@/components/shell/nav-guard";
+import {
+  installViewport,
+  testRouter,
+  WithRouter,
+} from "@/components/shell/testing";
+import { installFakeRecording } from "@/recording/testing";
+import { TalkScreen, type TalkSummary } from "../TalkScreen";
+import type { TakeSummary } from "../TakesList";
+import { finished, underWay } from "./testing";
+import type { AnalysisData } from "./types";
+
+vi.mock("next/navigation", async () => {
+  const { testRouter } = await import("@/components/shell/testing");
+  return {
+    useRouter: () => ({ ...testRouter, refresh: vi.fn() }),
+    unstable_rethrow: () => {},
+  };
+});
+vi.mock("@vercel/blob/client", () => ({ upload: vi.fn() }));
+vi.mock("@/takes/actions", () => ({
+  saveTake: vi.fn(),
+  removeTake: vi.fn(),
+  discardUpload: vi.fn(),
+}));
+vi.mock("@/talks/actions", () => ({
+  removeTalk: vi.fn(),
+  saveScript: vi.fn(),
+}));
+vi.mock("@/analysis/actions", () => ({ requestAnalysis: vi.fn() }));
+
+const talk: TalkSummary = {
+  id: "talk-1",
+  title: "Q3 product pitch",
+  type: "pitch",
+  audience: "Leadership team",
+  description: "",
+  script: "Rivers matter.",
+  goals: [],
+  timeLimitMinSec: null,
+  timeLimitMaxSec: 50,
+  talkDate: null,
+  hasQa: false,
+};
+
+const take = (analysis?: TakeSummary["analysis"]): TakeSummary => ({
+  id: "a",
+  durationMs: 60_000,
+  createdAt: "2026-12-01T12:00:00Z",
+  analysis,
+});
+
+/** What the status route answers with, in turn; the last one repeats. */
+let answers: (AnalysisData | null | number)[];
+const fetched = vi.fn(async () => {
+  const next = answers.length > 1 ? answers.shift()! : answers[0]!;
+  return typeof next === "number"
+    ? new Response(null, { status: next })
+    : Response.json({ analysis: next });
+});
+
+const played: { at: number }[] = [];
+
+const show = ({
+  status,
+  on = true,
+  used = true,
+}: {
+  status?: TakeSummary["analysis"];
+  on?: boolean;
+  used?: boolean;
+}) =>
+  render(
+    <WithRouter>
+      <NavGuardProvider>
+        <TalkScreen
+          userId="u1"
+          talk={talk}
+          takes={[take(on ? (status ?? null) : undefined)]}
+          analysis={on ? { used } : undefined}
+        />
+      </NavGuardProvider>
+    </WithRouter>,
+  );
+
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const click = (name: string | RegExp) =>
+  act(async () => {
+    fireEvent.click(button(name));
+  });
+const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+const panel = () =>
+  screen.getByRole("region", { name: "Feedback on Baseline" });
+const queryPanel = () =>
+  screen.queryByRole("region", { name: "Feedback on Baseline" });
+const popEntry = () => {
+  window.history.replaceState(null, "");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-02T15:00:00Z"));
+  window.history.replaceState(null, "");
+  vi.spyOn(window.history, "back").mockImplementation(popEntry);
+  testRouter.push.mockReset();
+  answers = [finished()];
+  fetched.mockClear();
+  vi.stubGlobal("fetch", fetched);
+  vi.mocked(requestAnalysis).mockReset();
+  played.length = 0;
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
+    this: HTMLMediaElement,
+  ) {
+    played.push({ at: this.currentTime });
+    return Promise.resolve();
+  });
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("with analysis switched off", () => {
+  it("shows nothing about it and asks for nothing", async () => {
+    show({ on: false });
+    await advance(10_000);
+
+    expect(document.body.textContent).not.toMatch(
+      /feedback|AssemblyAI|Google|analys/i,
+    );
+    expect(fetched).not.toHaveBeenCalled();
+  });
+});
+
+describe("before analysis is first used", () => {
+  const SAID = /audio goes to AssemblyAI[\s\S]*Google[\s\S]*Neither trains/;
+
+  it("says plainly where the audio and text go", () => {
+    show({ used: false });
+
+    expect(screen.getAllByText(SAID).length).toBeGreaterThan(0);
+  });
+
+  it("says so beside the recorder, even on a talk with takes", async () => {
+    installViewport(true);
+    installFakeRecording();
+    show({ used: false });
+
+    expect(
+      within(document.querySelector<HTMLElement>("[data-recorder]")!).getByText(
+        SAID,
+      ),
+    ).toBeVisible();
+  });
+
+  it("never claims that nothing is retained", () => {
+    show({ used: false });
+
+    expect(document.body.textContent).not.toMatch(/retain|stored|keep/i);
+  });
+});
+
+describe("a take that has no analysis", () => {
+  it("explains, sends on request and follows the progress", async () => {
+    answers = [null, underWay(), finished()];
+    vi.mocked(requestAnalysis).mockResolvedValue({ status: "started" });
+    show({ used: false });
+
+    await click(/Get feedback/);
+    expect(within(panel()).getByText(/AssemblyAI/)).toBeVisible();
+    expect(requestAnalysis).not.toHaveBeenCalled();
+
+    await click("Send for feedback");
+    expect(requestAnalysis).toHaveBeenCalledWith("a");
+    expect(
+      within(panel()).getByRole("list", { name: "Progress" }),
+    ).toHaveTextContent("Listening to your voice");
+
+    await advance(3_000);
+    expect(within(panel()).getByText("End on the ask")).toBeVisible();
+    expect(
+      within(panel()).queryByRole("list", { name: "Progress" }),
+    ).toBeNull();
+  });
+
+  it.each([
+    [{ status: "signed-out" } as const, /signed out/i],
+    [{ status: "failed" } as const, /couldn’t start/i],
+    [{ status: "disabled" } as const, /isn’t available/i],
+  ])("says what happened on %o", async (result, words) => {
+    answers = [null];
+    vi.mocked(requestAnalysis).mockResolvedValue(result);
+    show({});
+    await click(/Get feedback/);
+    await click("Send for feedback");
+
+    expect(within(panel()).getByRole("alert")).toHaveTextContent(words);
+  });
+
+  it("survives the request not arriving", async () => {
+    answers = [null];
+    vi.mocked(requestAnalysis).mockRejectedValue(new Error("offline"));
+    show({});
+    await click(/Get feedback/);
+    await click("Send for feedback");
+
+    expect(within(panel()).getByRole("alert")).toHaveTextContent(
+      /couldn’t reach/i,
+    );
+    expect(button("Send for feedback")).toBeEnabled();
+  });
+});
+
+describe("an analysis under way", () => {
+  it("is polled until it is done, and then no more", async () => {
+    const { acoustics, transcript, measures } = finished();
+    answers = [
+      underWay({ status: "judging", acoustics, transcript, measures }),
+      finished(),
+    ];
+    show({ status: "queued" });
+    await advance(3_000);
+    expect(button(/Feedback in progress/)).toBeVisible();
+
+    await advance(3_000);
+    expect(button(/See feedback/)).toBeVisible();
+    const calls = fetched.mock.calls.length;
+    await advance(60_000);
+    expect(fetched.mock.calls.length).toBe(calls);
+  });
+
+  it("shows what has arrived while the rest is on its way", async () => {
+    const { acoustics, transcript, measures } = finished();
+    answers = [
+      underWay({ status: "judging", acoustics, transcript, measures }),
+    ];
+    show({ status: "judging" });
+    await click(/Feedback in progress/);
+
+    const view = within(panel());
+    expect(view.getByRole("heading", { name: "Delivery" })).toBeVisible();
+    expect(view.getByText("Transcript")).toBeVisible();
+    expect(view.queryByRole("heading", { name: /next fix/i })).toBeNull();
+    expect(view.getByRole("status")).toHaveTextContent(
+      "Step 4 of 5: Judging content and delivery",
+    );
+  });
+
+  it("says when it can't be reached, and carries on", async () => {
+    answers = [500, finished()];
+    show({ status: "queued" });
+    await click(/Feedback in progress/);
+    expect(within(panel()).getByRole("alert")).toHaveTextContent(
+      /couldn’t reach/i,
+    );
+
+    await advance(10_000);
+    expect(within(panel()).getByText("End on the ask")).toBeVisible();
+  });
+
+  it("stops asking once signed out", async () => {
+    answers = [401];
+    show({ status: "queued" });
+    await click(/Feedback in progress/);
+    await advance(60_000);
+
+    expect(within(panel()).getByRole("alert")).toHaveTextContent(/signed out/i);
+    expect(fetched).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("finished feedback", () => {
+  const open = async () => {
+    show({ status: "done" });
+    await click(/See feedback/);
+    return within(panel());
+  };
+
+  it("reads as a note: praise, the fix, more praise, then the data", async () => {
+    const view = await open();
+
+    const order = [
+      "Your first line landed.",
+      "End on the ask",
+      "You paused after the problem.",
+      "Where you are",
+      "Delivery",
+      "Script coverage",
+    ].map((text) => panel().textContent!.indexOf(text));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order).not.toContain(-1);
+    expect(view.getByRole("heading", { name: "Your next fix" })).toBeVisible();
+    expect(view.getByText("Say the number, then stop.")).toBeVisible();
+  });
+
+  it("gives three levels in words and no overall score", async () => {
+    const view = await open();
+
+    for (const level of ["Level 3 of 5", "Level 4 of 5", "Level 2 of 5"]) {
+      expect(view.getByText(level, { exact: false })).toBeInTheDocument();
+    }
+    expect(panel().textContent).not.toMatch(/overall|score/i);
+  });
+
+  it("gives the delivery measures and the script's fate", async () => {
+    await open();
+    const text = panel().textContent!;
+
+    expect(text).toContain("192 words a minute");
+    expect(text).toContain("0:10 over your 0:50 limit");
+    expect(text).toContain("1 filler");
+    expect(text).toContain("2 pauses");
+    expect(text).toContain("62%");
+    expect(text).toContain("Not heard");
+  });
+
+  it("plays a moment from where it starts, and stops it at its end", async () => {
+    const view = await open();
+    const audio = view.getByLabelText<HTMLAudioElement>("Baseline playback");
+    expect(audio).toHaveAttribute("src", "/api/takes/a/audio");
+
+    await click("Play this moment, 0:40 to 0:52");
+    expect(played).toEqual([{ at: 40 }]);
+
+    vi.mocked(HTMLMediaElement.prototype.pause).mockClear();
+    audio.currentTime = 52.1;
+    fireEvent.timeUpdate(audio);
+    expect(audio.pause).toHaveBeenCalled();
+  });
+
+  it("takes focus, closes on Escape and gives focus back", async () => {
+    await open();
+    expect(
+      screen.getByRole("heading", { name: "Feedback on Baseline" }),
+    ).toHaveFocus();
+
+    await act(async () => {
+      fireEvent.keyDown(panel(), { key: "Escape" });
+    });
+
+    expect(queryPanel()).toBeNull();
+    expect(button(/See feedback/)).toHaveFocus();
+  });
+
+  it("is a screen of its own when narrow, which Back closes", async () => {
+    await open();
+    expect(screen.queryByRole("button", { name: "Record a take" })).toBeNull();
+
+    await act(async () => popEntry());
+
+    expect(queryPanel()).toBeNull();
+    expect(button("Record a take")).toBeVisible();
+  });
+});
+
+describe("when it didn't work out", () => {
+  const open = async (data: AnalysisData) => {
+    answers = [data];
+    show({ status: data.status });
+    await click(
+      /Feedback didn’t finish|Feedback is waiting|Not enough speech|in progress/,
+    );
+    return within(panel());
+  };
+
+  it("offers another try after a failure, keeping what was measured", async () => {
+    const view = await open(
+      finished({
+        status: "failed",
+        errorCode: "coaching-failed",
+        canRetry: true,
+        coaching: null,
+      }),
+    );
+    vi.mocked(requestAnalysis).mockResolvedValue({ status: "started" });
+    answers = [finished()];
+    expect(view.getByRole("heading", { name: "Delivery" })).toBeVisible();
+
+    await click("Try again");
+
+    expect(requestAnalysis).toHaveBeenCalledWith("a");
+    expect(within(panel()).getByText("End on the ask")).toBeVisible();
+  });
+
+  it("offers no retry for silence", async () => {
+    const view = await open(underWay({ status: "no-speech" }));
+
+    expect(view.getByText("Not enough speech to give feedback")).toBeVisible();
+    expect(view.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("says when a limit lifts", async () => {
+    const view = await open(
+      underWay({
+        status: "limited",
+        errorCode: "daily-limit",
+        retryAfter: "2026-12-03T15:00:00.000Z",
+      }),
+    );
+
+    expect(view.getByText(/Ask again after Dec 3/)).toBeVisible();
+    expect(view.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+});
+
+describe("beside the recorder", () => {
+  beforeEach(() => {
+    installViewport(true);
+    installFakeRecording();
+  });
+
+  it("keeps an unsaved recording while feedback is read", async () => {
+    show({ status: "done" });
+    await click("Start recording");
+    await advance(2_000);
+    await click("Stop recording");
+
+    await click(/See feedback/);
+    expect(button("Save take")).toBeInTheDocument();
+    await click("Close feedback");
+
+    expect(button("Save take")).toBeInTheDocument();
+  });
+
+  it("keeps a script being typed, and in sight", async () => {
+    show({ status: "done" });
+    await click("Edit script");
+    const field = screen.getByRole("textbox");
+    fireEvent.change(field, { target: { value: "Half a thought" } });
+
+    await click(/See feedback/);
+
+    expect(screen.getByRole("textbox")).toHaveValue("Half a thought");
+    expect(screen.getByRole("textbox")).toBeVisible();
+  });
+
+  it("gives the script its place back while recording", async () => {
+    show({ status: "done" });
+    await click(/See feedback/);
+
+    await click("Start recording");
+
+    expect(queryPanel()).toBeNull();
+    expect(screen.getByRole("heading", { name: "Script" })).toBeVisible();
+  });
+});

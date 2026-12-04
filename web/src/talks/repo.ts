@@ -1,5 +1,6 @@
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
+import { removeTranscriptsOfDeleted } from "@/analysis/jobs";
 import type { Db } from "@/db/client";
 import { takes, talks, type Talk } from "@/db/schema";
 import { releaseUploads } from "@/takes/quota";
@@ -88,7 +89,7 @@ export async function deleteTalk(
   talkId: string,
 ): Promise<void> {
   if (!isUuid(talkId)) return;
-  await db.transaction(async (tx) => {
+  const deleted = await db.transaction(async (tx) => {
     // Locked until the end: a take being saved to this talk has to wait, then
     // fails, instead of being cascaded away with its audio left in the store.
     const [talk] = await tx
@@ -96,14 +97,17 @@ export async function deleteTalk(
       .from(talks)
       .where(ownTalk(userId, talkId))
       .for("update");
-    if (!talk) return;
+    if (!talk) return [];
     const audio = await tx
-      .select({ pathname: takes.blobPathname })
+      .select({ id: takes.id, pathname: takes.blobPathname })
       .from(takes)
       .where(and(eq(takes.talkId, talk.id), eq(takes.userId, userId)));
     const pathnames = audio.map((take) => take.pathname);
     await deleteBlobs(pathnames);
     await releaseUploads(tx, pathnames);
     await tx.delete(talks).where(ownTalk(userId, talk.id));
+    return audio.map((take) => take.id);
   });
+  // After the commit: the rows aren't locked while the provider is asked.
+  await removeTranscriptsOfDeleted(db, { takeIds: deleted });
 }

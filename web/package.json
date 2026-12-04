@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test",
-    "pretypecheck": "next typegen"
+    "pretypecheck": "next typegen",
+    "eval": "tsx eval/run.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
@@ -40,6 +41,7 @@
     "jsdom": "^31.0.1",
     "prettier": "^3.10.1",
     "tailwindcss": "4.3.3",
+    "tsx": "4.23.15",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   },

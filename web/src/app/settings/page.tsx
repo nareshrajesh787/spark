@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { DeleteAccountForm } from "@/account/DeleteAccountForm";
 import { SignOutButton } from "@/account/SignOutButton";
+import { analysisEnabled } from "@/analysis/enabled";
 import { requireUser } from "@/auth/session";
 import { Card } from "@/components/ui/Card";
-import { SparkMark } from "@/components/ui/icons";
+import { Bloom } from "@/components/ui/Bloom";
+import { SENT_FOR_FEEDBACK } from "../talks/[id]/PrivacyNote";
 
 export default async function SettingsPage() {
   const user = await requireUser();
@@ -42,7 +44,7 @@ export default async function SettingsPage() {
         className="lg:col-start-2 lg:row-span-2 lg:row-start-2 lg:flex lg:flex-col lg:justify-between lg:gap-8 lg:self-stretch lg:rounded-xl lg:p-8"
       >
         <div className="max-lg:hidden">
-          <SparkMark />
+          <Bloom weight="mark" size={48} />
         </div>
         <div>
           <h2 className="mb-3 text-xl lg:text-2xl">Your privacy</h2>
@@ -50,6 +52,9 @@ export default async function SettingsPage() {
             Your recordings are private to you and never used to train AI. You
             can delete them anytime.
           </p>
+          {analysisEnabled(process.env) && (
+            <p className="mt-3">{SENT_FOR_FEEDBACK}</p>
+          )}
         </div>
       </Card>
 

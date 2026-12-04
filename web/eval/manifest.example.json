@@ -1,0 +1,35 @@
+{
+  "takes": [
+    {
+      "id": "pitch-strong",
+      "file": "pitch-strong.m4a",
+      "type": "pitch",
+      "title": "Support assistant pitch",
+      "audience": "Leadership team",
+      "script": "",
+      "goals": [],
+      "timeLimitMaxSec": 120,
+      "annotations": {
+        "durationMs": 94000,
+        "wordCount": 221,
+        "fillers": 3,
+        "pauses": 18
+      }
+    },
+    {
+      "id": "pitch-rushed",
+      "file": "pitch-rushed.m4a",
+      "type": "pitch",
+      "title": "Support assistant pitch",
+      "audience": "Leadership team",
+      "timeLimitMaxSec": 120
+    }
+  ],
+  "pairs": [
+    {
+      "better": "pitch-strong",
+      "worse": "pitch-rushed",
+      "dimension": "Delivery"
+    }
+  ]
+}

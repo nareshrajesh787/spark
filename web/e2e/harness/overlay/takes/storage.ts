@@ -14,6 +14,13 @@ export async function statBlob(pathname: string) {
   return { pathname, size: bytes.length, contentType, isPrivate: true };
 }
 
+export const SIGNED_URL_MS = 15 * 60_000;
+
+/** Nothing outside the harness can read its files, so this leads nowhere. */
+export async function signedReadUrl(pathname: string): Promise<string> {
+  return `https://harness.invalid/${pathname}`;
+}
+
 export async function deleteBlobs(pathnames: string[]): Promise<void> {
   for (const pathname of pathnames) blobs.delete(pathname);
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, Figtree } from "next/font/google";
+import { siteURL } from "@/brand/site";
 import "./globals.css";
 
 const bricolage = Bricolage_Grotesque({
@@ -14,8 +15,10 @@ const figtree = Figtree({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(siteURL(process.env)),
   title: "Spark",
   description: "AI speaking coach",
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

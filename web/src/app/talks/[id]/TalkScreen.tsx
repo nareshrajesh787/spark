@@ -13,7 +13,9 @@ import { DeleteTalkButton } from "@/talks/DeleteTalkButton";
 import { TALK_TYPE_LABELS, timeLimitLabel } from "@/talks/labels";
 import type { TalkType } from "@/talks/schema";
 import { TalkCountdown } from "@/talks/TalkCountdown";
-import { BackGuardProvider } from "@/components/shell/back-guard";
+import { BackGuardProvider, useBackGuard } from "@/components/shell/back-guard";
+import { FeedbackPanel } from "./analysis/FeedbackPanel";
+import { useAnalyses } from "./analysis/use-analyses";
 import { CompareTakes, type NamedTake } from "./CompareTakes";
 import { PrivacyNote } from "./PrivacyNote";
 import { ScriptPanel } from "./ScriptPanel";
@@ -38,6 +40,11 @@ type TalkScreenProps = {
   userId: string;
   talk: TalkSummary;
   takes: TakeSummary[];
+  /** Given only while analysis is switched on. */
+  analysis?: {
+    /** Whether this account has had a take analysed before. */
+    used: boolean;
+  };
 };
 
 export function TalkScreen(props: TalkScreenProps) {
@@ -52,7 +59,7 @@ export function TalkScreen(props: TalkScreenProps) {
  * The talk page. On a wide window the script sits beside the recorder; on a
  * narrow one the recorder is a screen of its own, opened from the page.
  */
-function TalkWorkspace({ userId, talk, takes }: TalkScreenProps) {
+function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
   const router = useRouter();
   const isDesktop = useIsDesktop();
   /** The recorder is to stay, and fills a narrow window. */
@@ -73,9 +80,34 @@ function TalkWorkspace({ userId, talk, takes }: TalkScreenProps) {
   const [openings, setOpenings] = useState(0);
   const compareButton = useRef<HTMLButtonElement>(null);
   const recordButton = useRef<HTMLButtonElement>(null);
+  /** The take whose feedback is open. */
+  const [reading, setReading] = useState<string | null>(null);
   const first = takes.length === 0;
   /** A narrow window showing the recording screen: the rest steps aside. */
   const away = recording && !isDesktop;
+  const readingIndex = analysis
+    ? takes.findIndex((take) => take.id === reading)
+    : -1;
+  const readingTake = takes[readingIndex];
+  // Deleted since it was opened.
+  if (reading && !readingTake) setReading(null);
+  const privacy = !analysis ? "off" : analysis.used ? "used" : "new";
+  const { entries, statusOf, refresh } = useAnalyses(
+    takes,
+    readingTake?.id ?? null,
+  );
+  /** Beside the recorder, the script gets its place back while recording. */
+  const scriptWanted = isDesktop && micLive && talk.script !== "";
+  const feedbackShown = !!readingTake && !away && !scriptWanted;
+  /** A narrow window showing feedback: the rest steps aside. */
+  const readingScreen = feedbackShown && !isDesktop;
+  const aside = away || readingScreen;
+  const feedbackBack = useBackGuard({
+    armed: readingScreen,
+    held: false,
+    onHeld: () => {},
+    onBack: closeFeedback,
+  });
   const limit = timeLimitLabel(talk.timeLimitMinSec, talk.timeLimitMaxSec);
 
   const pair = takes.flatMap((take, index): NamedTake[] =>
@@ -86,7 +118,21 @@ function TalkWorkspace({ userId, talk, takes }: TalkScreenProps) {
   // Over for good once the window is narrow or one of the takes has gone.
   if (compared && !comparing) setCompared(null);
 
+  function closeFeedback() {
+    const id = reading;
+    // Closed first, so the button is there to take focus back.
+    flushSync(() => setReading(null));
+    document.querySelector<HTMLElement>(`[data-feedback="${id}"]`)?.focus();
+  }
+
+  function toggleFeedback(id: string) {
+    if (id === reading) return feedbackBack.leave(closeFeedback);
+    setCompared(null);
+    setReading(id);
+  }
+
   function openComparison(ids: [string, string]) {
+    setReading(null);
     setCompared(ids);
     setOpenings((count) => count + 1);
   }
@@ -116,10 +162,10 @@ function TalkWorkspace({ userId, talk, takes }: TalkScreenProps) {
     <main
       className={cx(
         "mx-auto flex w-full flex-1 flex-col outline-none max-lg:max-w-xl lg:max-w-6xl lg:gap-5 lg:px-8 lg:py-6",
-        !away && "max-lg:pb-8 sm:max-lg:pt-6",
+        !aside && "max-lg:pb-8 sm:max-lg:pt-6",
       )}
     >
-      {!away && (
+      {!aside && (
         <header
           data-surface="narrow-block"
           className="flex flex-col max-lg:rounded-b-xl max-lg:bg-block max-lg:px-gutter max-lg:pt-3 max-lg:pb-6 max-lg:text-onblock sm:max-lg:rounded-xl"
@@ -151,7 +197,9 @@ function TalkWorkspace({ userId, talk, takes }: TalkScreenProps) {
               )}
             </ul>
           </div>
-          {first && <PrivacyNote className="mb-4 lg:hidden" />}
+          {first && (
+            <PrivacyNote analysis={privacy} className="mb-4 lg:hidden" />
+          )}
           <Button
             ref={recordButton}
             size="lg"
@@ -184,19 +232,39 @@ function TalkWorkspace({ userId, talk, takes }: TalkScreenProps) {
         <div
           className={cx(
             "flex min-w-0 flex-col gap-4",
-            script.editing ? "max-lg:px-4 max-lg:pt-5" : "max-lg:hidden",
+            script.editing || readingScreen
+              ? "max-lg:px-4 max-lg:pt-5"
+              : "max-lg:hidden",
           )}
         >
-          <ScriptPanel talk={talk} onStateChange={setScript} />
-          <div className="contents max-lg:hidden">
-            <DeskNotes talk={talk} />
+          {readingTake && (
+            // One place at every width, so resizing never remounts it.
+            <FeedbackPanel
+              key={readingTake.id}
+              take={readingTake}
+              name={takeName(readingIndex)}
+              entry={entries[readingTake.id]}
+              narrow={!isDesktop}
+              hidden={!feedbackShown}
+              silenced={micLive}
+              onRefresh={() => refresh(readingTake.id)}
+              onClose={() => feedbackBack.leave(closeFeedback)}
+            />
+          )}
+          {/* An editor left open stays in sight, below any feedback. */}
+          <div className="contents" hidden={feedbackShown && !script.editing}>
+            <ScriptPanel talk={talk} onStateChange={setScript} />
+            <div className="contents max-lg:hidden">
+              <DeskNotes talk={talk} />
+            </div>
           </div>
         </div>
 
         <div
           className={cx(
             "flex min-w-0 flex-1 flex-col lg:gap-5",
-            !away && "max-lg:gap-6 max-lg:px-4 max-lg:pt-5",
+            !aside && "max-lg:gap-6 max-lg:px-4 max-lg:pt-5",
+            readingScreen && "max-lg:hidden",
           )}
         >
           {/* One place at every width, so resizing never remounts it. */}
@@ -207,6 +275,7 @@ function TalkWorkspace({ userId, talk, takes }: TalkScreenProps) {
               talk={talk}
               takeName={takeName(takes.length)}
               first={first}
+              privacy={privacy}
               onEngagedChange={onEngagedChange}
               onMicChange={setMicLive}
               revealKey={openings}
@@ -224,19 +293,30 @@ function TalkWorkspace({ userId, talk, takes }: TalkScreenProps) {
           {/* Fresh after each visit to the recording screen: nothing playing. */}
           <div
             key={visit}
-            hidden={away}
+            hidden={aside}
             className="flex flex-1 flex-col gap-6 lg:gap-5"
           >
             <TakesList
               takes={takes}
               savedNotice={returned === "saved" ? "Take saved." : ""}
-              silenced={micLive || away}
+              silenced={micLive || aside}
               onCompare={isDesktop ? openComparison : undefined}
               compareRef={compareButton}
+              feedback={
+                analysis && {
+                  statusOf,
+                  openId: readingTake?.id ?? null,
+                  blocked: scriptWanted,
+                  onToggle: toggleFeedback,
+                }
+              }
             />
             <TalkNotes talk={talk} />
             <div className="mt-auto flex flex-col gap-4 px-2 sm:mt-4 lg:mt-0 lg:px-0">
-              {!first && <PrivacyNote className="text-muted" />}
+              {/* Not twice: beside the recorder it is already said. */}
+              {!first && !(isDesktop && privacy === "new") && (
+                <PrivacyNote analysis={privacy} className="text-muted" />
+              )}
               {(isDesktop && engaged) || script.unsaved ? (
                 // Deleting the talk would take the unsaved work with it.
                 <p className="text-xs text-muted">

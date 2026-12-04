@@ -1,0 +1,11 @@
+{
+  "id": "0072a82b-aa22-4962-add2-6121c36c17c6",
+  "status": "queued",
+  "audio_url": "https://example.com/audio.webm",
+  "text": null,
+  "words": null,
+  "language_code": null,
+  "disfluencies": true,
+  "speech_models": ["assemblyai-stt-3-7", "universal-2"],
+  "error": null
+}

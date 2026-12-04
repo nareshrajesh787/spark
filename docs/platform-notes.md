@@ -53,7 +53,7 @@ Preview and production share the one database and the one blob store.
 | `BLOB_READ_WRITE_TOKEN` | yes | yes | Blob store connection. No `BLOB_STORE_ID` is set, so there is no second store to disagree with |
 | `BETTER_AUTH_SECRET`, `CRON_SECRET` | yes | yes | random, different per environment, stored as secrets (not readable back) |
 | `BETTER_AUTH_URL` | unset: derived from `VERCEL_URL` | `https://spark-orcin-one.vercel.app` | manual |
-| `GEMINI_API_KEY` | no | no | deliberately not uploaded yet |
+| `ANALYSIS_ENABLED`, `ASSEMBLYAI_API_KEY`, `GEMINI_API_KEY`, `ACOUSTIC_SECRET`, `ANALYSIS_MONTHLY_CAP_USD` | leave unset | not set yet | analysis is off until they are: [turning on AI feedback](turning-on-analysis.md) |
 
 To call a `CRON_SECRET` route on a preview, set a new preview value with
 `vercel env add CRON_SECRET preview --force --sensitive`, keeping a copy, then
@@ -93,8 +93,29 @@ Every response from the web app carries
 `X-Content-Type-Options: nosniff`,
 `Referrer-Policy: strict-origin-when-cross-origin` and
 `Permissions-Policy: microphone=(self), camera=(), geolocation=()`
-(`web/security-headers.mjs`). The acoustic service doesn't get them. Checked with
+(`web/security-headers.mjs`). The acoustic service doesn't get them; it has no
+public route. Checked with
 `next start`, and recording in Chromium against the local stand-ins (**local**).
+
+## Acoustic service
+
+Since Plan 2 the service has no public rewrite in `vercel.json`: only `web`
+reaches it, through the `ACOUSTIC_URL` binding
+([docs](https://vercel.com/docs/services/bindings)), and each analysis also needs
+`ACOUSTIC_SECRET`. `/acoustic/health/parselmouth` is gone. The acoustic checks
+under [Checks](#checks) describe the earlier public service. **Not verified** on a
+deployment: the binding without a rewrite, and the function's size (about 238 MB
+of Linux dependencies, local estimate). See [`acoustic/README.md`](../acoustic/README.md).
+
+## Analysis
+
+Added by Plan 2 and off unless `ANALYSIS_ENABLED=true`. A Workflow per take
+(`web/src/workflows/analyze-take.ts`), at most 10 analyses an account in 24 hours
+and US$5 of estimated provider spend a month. The daily cron also deletes
+leftover provider transcripts. Run locally through the real Workflow runtime with
+stand-in providers (**local**). **Not verified**: Workflow with these steps on
+Vercel, signed read addresses from the real store (and whether making one counts
+as a Blob operation), both providers' APIs, and the spend lock on real Postgres.
 
 ## Limits
 
@@ -203,7 +224,8 @@ Never point it at production: it creates and deletes accounts.
 
 `pnpm --dir web e2e` needs no cloud service or `.env.local`:
 `web/e2e/harness/start.mjs` runs a copy of the app (`web/.e2e-app/`) with PGlite
-and an in-memory blob store. The stand-ins live under `web/e2e/harness/`, outside
+and an in-memory blob store. A second copy (`web/.e2e-app-analysis/`, on the next
+port) has analysis on with stand-in providers, for `feedback.spec.ts`. The stand-ins live under `web/e2e/harness/`, outside
 `src`, so no build contains them. Chromium records from its fake device and
 WebKit from its mock one. The test browsers are muted (`--mute-audio`, and the
 `silence` script in `web/e2e/support.ts` for WebKit).

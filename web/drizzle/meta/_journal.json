@@ -36,6 +36,13 @@
       "when": 1796338356666,
       "tag": "0004_upload_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796371027530,
+      "tag": "0005_analyses",
+      "breakpoints": true
     }
   ]
 }

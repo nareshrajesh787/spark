@@ -7,10 +7,10 @@ Open items carried out of Plan 1 (Foundations). Later plans should pick these up
 Production auto-deploys from `main` (decided 2026-12-03), so these are now urgent:
 the site is publicly reachable from the first merge.
 
-- Measure recording length on the server and reject over-limit audio before any paid model call (Plan 2).
+- Done (Plan 2): recording length is measured on the server before any paid call.
 - Done (2026-12-03): limits on stored audio and daily uploads, per account and for the whole site (`web/src/takes/quota.ts`).
-- The global spend cap (Plan 2).
-- Stop exposing the acoustic service publicly: use the service binding or signed requests (Plan 2).
+- Done (Plan 2): the monthly spend cap and the daily limit per account.
+- Done (Plan 2): the acoustic service has no public route and needs a shared secret.
 - Done (2026-12-03): delete the temporary ping workflow and its route.
 - Done (2026-12-03): production builds apply database migrations (see `docs/platform-notes.md`).
 - Separate preview and production database and audio storage.
@@ -51,7 +51,7 @@ the site is publicly reachable from the first merge.
 
 ## Licensing
 
-- Parselmouth is GPLv3 and the public repo has no `LICENSE` for new code. Decide before Plan 2 builds on it.
+- Done (Plan 2): `acoustic/` is GPL-3.0-or-later. The rest of the repo still has no `LICENSE`.
 
 ## From the desktop round's final review
 
@@ -62,3 +62,25 @@ the site is publicly reachable from the first merge.
 - Before the first data migration or parallel builds: advisory lock; omit row data from migration errors.
 - Smaller: sidebar remounts between sections; focus is lost on some resizes; table rows highlight but only the first cell clicks; an upload finishing over 70 minutes late is untracked.
 - Flaky: in WebKit, `desktop.spec.ts` "narrowing and widening" sometimes finds the saved take's playback stuck at 0:00 (2 to 5 of 15 runs, with and without the unsaved-take player); a save also failed once under load.
+
+## From Plan 2 (analysis)
+
+Before and at switching on: [turning on AI feedback](../../turning-on-analysis.md).
+
+- Run `pnpm eval` on real recordings (`web/eval/README.md`) and tune the delivery
+  norms, filler rules and alignment thresholds, which are first guesses. The
+  recording set does not exist yet.
+- Not proven: the spend lock under real concurrency; AssemblyAI deleting an
+  unfinished or already deleted job (a failure is retried daily and makes the
+  cron answer 500).
+- Accepted: a transcript whose submission answer was lost can't be deleted by
+  us; the daily limit resets if an account is deleted and made again; one account
+  can use a large share of the monthly cap; a transcript of a deleted or failed
+  take can live a day or two at the provider; the charge ledger keeps random user
+  and take ids for up to 62 days.
+- Filler detection and rubrics assume English.
+- Feedback screens: no change against the previous take or talk readiness
+  (spec 4.3, 4.6, Plan 3); no real screen-reader or iPhone check; not seen with
+  real provider output.
+- The privacy wording about AssemblyAI and Google is worth the author's read.
+- The 20-minute take against the 300 s function limit is unmeasured on Vercel.

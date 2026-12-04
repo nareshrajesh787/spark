@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
+import { startAnalysis } from "@/analysis/start";
 import { logSafely } from "@/auth/log";
 import { currentUser, SIGNED_OUT } from "@/auth/session";
 import { getDb } from "@/db/client";
@@ -20,9 +21,18 @@ export type SaveTakeResult =
   /** `error` is ready to show. */
   | { ok: false; error: string; signedOut?: true };
 
+/** Never fails the save: the take is kept, and its analysis can be asked for. */
+async function analyseSaved(userId: string, takeId: string) {
+  try {
+    await startAnalysis(getDb(), userId, takeId);
+  } catch (error) {
+    logSafely("error", "Starting the analysis failed", error);
+  }
+}
+
 /**
- * Saves an uploaded recording as the signed-in user's take. Safe to call again
- * with the same input.
+ * Saves an uploaded recording as the signed-in user's take, and starts its
+ * analysis when that is switched on. Safe to call again with the same input.
  */
 export async function saveTake(input: TakeInput): Promise<SaveTakeResult> {
   // Not `requireUser()`: its redirect would take the unsaved recording with it.
@@ -30,6 +40,7 @@ export async function saveTake(input: TakeInput): Promise<SaveTakeResult> {
   if (!user) return { ok: false, signedOut: true, error: SIGNED_OUT };
   try {
     const take = await createTake(getDb(), user.id, input);
+    await analyseSaved(user.id, take.id);
     return { ok: true, takeId: take.id };
   } catch (error) {
     // Returned, not thrown: production hides a thrown error's message.

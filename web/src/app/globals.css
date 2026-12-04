@@ -39,7 +39,41 @@
   }
 }
 
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 0.75rem;
+  }
+}
+
+@keyframes grow-across {
+  from {
+    scale: 0 1;
+  }
+}
+
+@keyframes grow-up {
+  from {
+    scale: 1 0;
+  }
+}
+
 @layer components {
+  /* Results that arrive while they are being waited for settle into place. */
+  .arriving > * {
+    animation: arrive var(--duration-slow) var(--ease-out) backwards;
+  }
+
+  .level-segment {
+    transform-origin: left;
+    animation: grow-across var(--duration-slow) var(--ease-out) backwards;
+  }
+
+  .level-bar {
+    transform-origin: bottom;
+    animation: grow-up var(--duration-slow) var(--ease-out) backwards;
+  }
+
   /* Applied by Field to whatever input, select or textarea it wraps. */
   .field-control:where(
     :not([type="checkbox"], [type="radio"], [type="range"])

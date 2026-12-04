@@ -3,16 +3,21 @@ import {
   bigint,
   boolean,
   date,
+  doublePrecision,
   foreignKey,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
-import { TALK_TYPES } from "../talks/schema";
+import type { Coaching, Judgment } from "../analysis/judgments";
+import type { Transcribed } from "../analysis/providers/transcriber";
+import type { Acoustics, Alignment, Measures } from "../analysis/types";
+import { TALK_TYPES, type TalkType } from "../talks/schema";
 
 const createdAt = () =>
   timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -177,6 +182,8 @@ export const takes = pgTable(
   (table) => [
     index("takes_user_id_idx").on(table.userId),
     index("takes_talk_id_idx").on(table.talkId),
+    // Target of the analyses foreign key, which ties an analysis to its owner.
+    unique("takes_id_user_id_unique").on(table.id, table.userId),
     // A null `talkId` is not checked; otherwise the talk must be the same user's.
     foreignKey({
       columns: [table.talkId, table.userId],
@@ -185,6 +192,109 @@ export const takes = pgTable(
   ],
 );
 
+export const ANALYSIS_STATUSES = [
+  "queued",
+  "transcribing",
+  "measuring",
+  "judging",
+  "done",
+  "failed",
+  "limited",
+  "no-speech",
+] as const;
+
+/** The talk as it was when its take's analysis started. */
+export type TalkSnapshot = {
+  type: TalkType;
+  title: string;
+  description: string;
+  audience: string;
+  script: string;
+  goals: string[];
+  timeLimitMinSec: number | null;
+  timeLimitMaxSec: number | null;
+  talkDate: string | null;
+};
+
+/** The analysis of a take, filled in step by step. Goes when the take does. */
+export const analyses = pgTable(
+  "analyses",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    takeId: uuid("take_id").notNull().unique(),
+    userId: userId(),
+    status: text("status", { enum: ANALYSIS_STATUSES })
+      .notNull()
+      .default("queued"),
+    /** Goes up with each retry; an earlier run's steps then do nothing. */
+    run: integer("run").notNull().default(1),
+    talk: jsonb("talk").$type<TalkSnapshot>().notNull(),
+    acoustics: jsonb("acoustics").$type<Acoustics>(),
+    transcript: jsonb("transcript").$type<Transcribed>(),
+    measures: jsonb("measures").$type<Measures>(),
+    alignment: jsonb("alignment").$type<Alignment>(),
+    judgment: jsonb("judgment").$type<Judgment>(),
+    coaching: jsonb("coaching").$type<Coaching>(),
+    rubricVersion: text("rubric_version"),
+    speechModel: text("speech_model"),
+    languageModel: text("language_model"),
+    /** The transcription under way or done at the provider, if any. */
+    providerJobId: text("provider_job_id"),
+    /** Set just before submitting, so that no one else submits as well. */
+    submitClaimedAt: timestamptz("submit_claimed_at"),
+    costUsd: doublePrecision("cost_usd").notNull().default(0),
+    errorCode: text("error_code"),
+    retryAfter: timestamptz("retry_after"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    index("analyses_user_id_idx").on(table.userId),
+    foreignKey({
+      columns: [table.takeId, table.userId],
+      foreignColumns: [takes.id, takes.userId],
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
+ * What each run of an analysis may spend, which the monthly cap and the daily
+ * limit count. See `analysis/limits.ts`. No foreign keys: spend, and any
+ * transcript still to be deleted at the provider, outlive deletion.
+ */
+export const analysisCharges = pgTable(
+  "analysis_charges",
+  {
+    /** `{analysisId}:{run}`, so a run is charged once. */
+    id: text("id").primaryKey(),
+    analysisId: uuid("analysis_id").notNull(),
+    takeId: uuid("take_id").notNull(),
+    userId: text("user_id").notNull(),
+    reservedUsd: doublePrecision("reserved_usd").notNull(),
+    spentUsd: doublePrecision("spent_usd").notNull().default(0),
+    /** Paid calls begun whose cost hasn't been recorded. */
+    openCalls: integer("open_calls").notNull().default(0),
+    /** Some call's real cost will never be known. */
+    unknown: boolean("unknown").notNull().default(false),
+    /** The run is over. */
+    settled: boolean("settled").notNull().default(false),
+    providerJobId: text("provider_job_id"),
+    /** The length the provider billed, when more than was measured. */
+    billedMs: doublePrecision("billed_ms"),
+    /** Deleting the least lately tried first, so no failure holds up others. */
+    jobRemovalTriedAt: timestamptz("job_removal_tried_at"),
+    jobRemovedAt: timestamptz("job_removed_at"),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("analysis_charges_user_id_idx").on(table.userId, table.createdAt),
+    index("analysis_charges_created_at_idx").on(table.createdAt),
+    index("analysis_charges_analysis_id_idx").on(table.analysisId),
+  ],
+);
+
+export type Analysis = typeof analyses.$inferSelect;
+export type AnalysisCharge = typeof analysisCharges.$inferSelect;
 export type Talk = typeof talks.$inferSelect;
 export type Take = typeof takes.$inferSelect;
 export type User = typeof user.$inferSelect;

@@ -1,5 +1,6 @@
 // Runs the app for the end-to-end tests with no cloud services: a copy of it,
 // in `.e2e-app/`, with PGlite for the database and an in-memory blob store.
+// With `HARNESS_ANALYSIS=true` it is `.e2e-app-analysis/`, with feedback on.
 // The stand-ins are laid over the copy only, so no build or deployment of the
 // app contains them. The copy has no `.env*` files.
 import { PGlite } from "@electric-sql/pglite";
@@ -15,7 +16,10 @@ if (process.env.VERCEL || process.env.NODE_ENV === "production") {
 }
 
 const web = fileURLToPath(new URL("../..", import.meta.url));
-const app = `${web}.e2e-app`;
+// Feedback is off unless asked for; the providers are then stand-ins.
+const analysis = process.env.HARNESS_ANALYSIS === "true";
+// A copy for each, so that both can run at once.
+const app = `${web}.e2e-app${analysis ? "-analysis" : ""}`;
 const port = process.env.PORT ?? "3100";
 const database = `${app}/.db`;
 
@@ -41,6 +45,14 @@ await cp(`${web}e2e/harness/overlay/takes`, `${app}/src/takes`, {
 await cp(`${web}e2e/harness/overlay/app`, `${app}/src/app`, {
   recursive: true,
 });
+if (analysis) {
+  await cp(`${web}e2e/harness/overlay/analysis`, `${app}/src/analysis`, {
+    recursive: true,
+  });
+  await cp(`${web}e2e/harness/overlay/analysis-app`, `${app}/src/app`, {
+    recursive: true,
+  });
+}
 for (const name of ["guard.ts", "blobs.ts"]) {
   await cp(`${web}e2e/harness/overlay/${name}`, `${app}/src/${name}`);
 }
@@ -67,7 +79,7 @@ await client.close();
 const env = Object.fromEntries(
   Object.entries(process.env).filter(
     ([name]) =>
-      !/^(DATABASE_|PG|POSTGRES|BLOB_|VERCEL|NEXT_PUBLIC_|BETTER_AUTH|GOOGLE_|GEMINI_|CRON_)/.test(
+      !/^(DATABASE_|PG|POSTGRES|BLOB_|VERCEL|NEXT_PUBLIC_|BETTER_AUTH|GOOGLE_|GEMINI_|CRON_|ANALYSIS_|ASSEMBLYAI_|ACOUSTIC_)/.test(
         name,
       ),
   ),
@@ -84,6 +96,7 @@ const server = spawn(`${web}node_modules/.bin/next`, ["dev", "--port", port], {
     BLOB_READ_WRITE_TOKEN: "vercel_blob_rw_harness_notasecret",
     NEXT_PUBLIC_VERCEL_BLOB_API_URL: `http://localhost:${port}/api/harness-blob`,
     NEXT_TELEMETRY_DISABLED: "1",
+    ...(analysis && { ANALYSIS_ENABLED: "true" }),
   },
 });
 for (const signal of ["SIGINT", "SIGTERM"]) {

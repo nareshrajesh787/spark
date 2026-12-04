@@ -2,11 +2,12 @@
 import { del, head } from "@vercel/blob";
 import { sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { start } from "workflow/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { captureConsole } from "@/auth/console-testing";
 import { cookieFrom, post, signUpBody, testAuth } from "@/auth/testing";
 import type { Db } from "@/db/client";
-import { takes, uploadGrants, user } from "@/db/schema";
+import { analyses, takes, uploadGrants, user } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import {
   discardUpload,
@@ -35,6 +36,7 @@ vi.mock("@/auth/auth", async (importOriginal) => ({
   getAuth: () => request.auth,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("workflow/api", () => ({ start: vi.fn() }));
 vi.mock("@/db/client", () => ({ getDb: () => request.db }));
 vi.mock("@vercel/blob", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@vercel/blob")>()),
@@ -64,7 +66,43 @@ describe("saveTake", () => {
       .mockImplementation(store.head as never);
   });
 
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it("starts an analysis of the saved take, once", async () => {
+    vi.stubEnv("ANALYSIS_ENABLED", "true");
+    vi.mocked(start).mockReset();
+
+    await saveTake(input);
+    await saveTake(input);
+
+    const [row] = await db.select().from(analyses);
+    expect(row).toMatchObject({ takeId: TAKE_ID, userId, status: "queued" });
+    expect(vi.mocked(start).mock.calls.map((call) => call[1])).toEqual([
+      [{ analysisId: row!.id, userId, run: 1 }],
+    ]);
+  });
+
+  it("starts nothing while analysis is off", async () => {
+    vi.stubEnv("ANALYSIS_ENABLED", "");
+    vi.mocked(start).mockReset();
+
+    await saveTake(input);
+
+    expect(start).not.toHaveBeenCalled();
+    expect(await db.select().from(analyses)).toEqual([]);
+  });
+
+  it("keeps the take saved when its analysis can't be started", async () => {
+    vi.stubEnv("ANALYSIS_ENABLED", "true");
+    await db.execute(sql`alter table "analyses" rename to "gone"`);
+    const output = captureConsole();
+
+    expect(await saveTake(input)).toEqual({ ok: true, takeId: TAKE_ID });
+    expect(output()).toContain("Starting the analysis failed");
+  });
 
   it("saves the take for the signed-in user and returns only its id", async () => {
     const result = await saveTake({

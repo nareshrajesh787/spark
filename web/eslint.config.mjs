@@ -16,6 +16,7 @@ const eslintConfig = defineConfig([
     "src/app/.well-known/**",
     // The e2e harness's copy of the app.
     ".e2e-app/**",
+    ".e2e-app-analysis/**",
   ]),
 ]);
 
