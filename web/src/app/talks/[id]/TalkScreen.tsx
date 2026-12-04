@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useIsDesktop } from "@/components/shell/use-is-desktop";
 import { BackLink } from "@/components/ui/BackLink";
 import { Badge } from "@/components/ui/Badge";
@@ -13,6 +14,7 @@ import { TALK_TYPE_LABELS, timeLimitLabel } from "@/talks/labels";
 import type { TalkType } from "@/talks/schema";
 import { TalkCountdown } from "@/talks/TalkCountdown";
 import { BackGuardProvider } from "./back-guard";
+import { CompareTakes, type NamedTake } from "./CompareTakes";
 import { PrivacyNote } from "./PrivacyNote";
 import { ScriptPanel } from "./ScriptPanel";
 import { TakeRecorder } from "./TakeRecorder";
@@ -63,11 +65,30 @@ function TalkWorkspace({ userId, talk, takes }: TalkScreenProps) {
   const [returned, setReturned] = useState<"left" | "saved" | null>(null);
   /** Counts openings of the recording screen. */
   const [visit, setVisit] = useState(0);
+  /** The microphone has been asked for, or is recording. */
+  const [micLive, setMicLive] = useState(false);
+  /** The ids of the two takes being compared, on a wide window. */
+  const [compared, setCompared] = useState<[string, string] | null>(null);
+  const compareButton = useRef<HTMLButtonElement>(null);
   const recordButton = useRef<HTMLButtonElement>(null);
   const first = takes.length === 0;
   /** A narrow window showing the recording screen: the rest steps aside. */
   const away = recording && !isDesktop;
   const limit = timeLimitLabel(talk.timeLimitMinSec, talk.timeLimitMaxSec);
+
+  const pair = takes.flatMap((take, index): NamedTake[] =>
+    compared?.includes(take.id) ? [{ ...take, name: takeName(index) }] : [],
+  );
+  const comparing: [NamedTake, NamedTake] | null =
+    isDesktop && pair.length === 2 ? [pair[0]!, pair[1]!] : null;
+  // Over for good once the window is narrow or one of the takes has gone.
+  if (compared && !comparing) setCompared(null);
+
+  function closeComparison() {
+    // Closed first, so focus doesn't leave with it.
+    flushSync(() => setCompared(null));
+    compareButton.current?.focus();
+  }
 
   useEffect(() => {
     if (!recording && returned === "left") recordButton.current?.focus();
@@ -139,6 +160,17 @@ function TalkWorkspace({ userId, talk, takes }: TalkScreenProps) {
         </header>
       )}
 
+      {comparing && (
+        <CompareTakes
+          // Fresh for each pair, so it takes focus again.
+          key={compared!.join()}
+          takes={comparing}
+          limitSec={{ min: talk.timeLimitMinSec, max: talk.timeLimitMaxSec }}
+          silenced={micLive}
+          onClose={closeComparison}
+        />
+      )}
+
       <div className="flex flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_23rem] lg:items-start lg:gap-5">
         {/* Kept when narrow, only hidden, so nothing typed here is lost. */}
         {/* An editor left open stays in sight, with any question it asks. */}
@@ -169,6 +201,7 @@ function TalkWorkspace({ userId, talk, takes }: TalkScreenProps) {
               takeName={takeName(takes.length)}
               first={first}
               onEngagedChange={onEngagedChange}
+              onMicChange={setMicLive}
               onLeave={() => {
                 setReturned("left");
                 setRecording(false);
@@ -189,6 +222,9 @@ function TalkWorkspace({ userId, talk, takes }: TalkScreenProps) {
             <TakesList
               takes={takes}
               savedNotice={returned === "saved" ? "Take saved." : ""}
+              silenced={micLive || away}
+              onCompare={isDesktop ? setCompared : undefined}
+              compareRef={compareButton}
             />
             <TalkNotes talk={talk} />
             <div className="mt-auto flex flex-col gap-4 px-2 sm:mt-4 lg:mt-0 lg:px-0">

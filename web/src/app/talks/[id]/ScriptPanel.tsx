@@ -70,7 +70,8 @@ export function ScriptPanel({
     held: unsaved,
     onHeld: () => setAsking("back"),
     discard: close,
-    work: saving ? "saving" : draft?.text,
+    // Not a string while saving, so no text typed can pass for it.
+    work: saving || draft?.text,
   });
 
   const report = useEffectEvent(() => onStateChange?.({ editing, unsaved }));
@@ -202,6 +203,7 @@ export function ScriptPanel({
           {asking && unsaved && !saving ? (
             <div
               role="group"
+              data-confirmation
               aria-labelledby={questionId}
               className="flex flex-col gap-3 rounded-lg border-2 border-control p-4"
             >

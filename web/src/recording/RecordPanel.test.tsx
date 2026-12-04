@@ -644,3 +644,338 @@ describe("RecordPanel with its screen", () => {
     },
   );
 });
+
+/** What the shortcut and the drop target are tried with. */
+const desk = (
+  props: Partial<React.ComponentProps<typeof RecordPanel>> = {},
+) => {
+  const onComplete = vi.fn();
+  const tree = (extra: typeof props) => (
+    <StrictMode>
+      <input aria-label="A box" />
+      <textarea aria-label="A long box" />
+      <select aria-label="A choice" />
+      <div contentEditable suppressContentEditableWarning data-testid="rich">
+        <span data-testid="inside-rich">words</span>
+      </div>
+      <p data-testid="elsewhere">Elsewhere</p>
+      <RecordPanel
+        desktopControls
+        maxDurationMs={TALK_MAX_MS}
+        onComplete={onComplete}
+        {...props}
+        {...extra}
+      />
+    </StrictMode>
+  );
+  const view = render(tree({}));
+  return {
+    onComplete,
+    ...view,
+    update: (extra: typeof props) => view.rerender(tree(extra)),
+  };
+};
+
+const press = async (init: KeyboardEventInit = {}, target?: Element) => {
+  let allowed = true;
+  await act(async () => {
+    allowed = fireEvent.keyDown(target ?? document.body, { key: "r", ...init });
+  });
+  return allowed;
+};
+const recordButton = () =>
+  screen.getByRole("button", { name: /recording|record again|microphone/i });
+
+describe("RecordPanel R shortcut", () => {
+  it("starts and stops recording, like the button", async () => {
+    const { onComplete } = desk();
+
+    await press();
+    expect(recordButton()).toHaveAccessibleName("Stop recording");
+    await advance(2_000);
+    await press({ key: "R", shiftKey: true });
+
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the hint without changing the button's name", () => {
+    desk();
+
+    const button = screen.getByRole("button", { name: "Start recording" });
+    expect(button).toHaveAttribute("aria-keyshortcuts", "r");
+    expect(button.querySelector("kbd")).toHaveTextContent("R");
+  });
+
+  it("is off without desktop controls", async () => {
+    desk({ desktopControls: false });
+
+    await press();
+
+    expect(fake.getUserMedia).not.toHaveBeenCalled();
+    const button = screen.getByRole("button", { name: "Start recording" });
+    expect(button).not.toHaveAttribute("aria-keyshortcuts");
+    expect(button.querySelector("kbd")).toBeNull();
+    expect(screen.queryByText(/drop an audio file/i)).toBeNull();
+  });
+
+  it("stops listening once gone", async () => {
+    const view = desk();
+    view.unmount();
+
+    await press();
+
+    expect(fake.getUserMedia).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["in a text box", () => screen.getByRole("textbox", { name: "A box" })],
+    ["in a text area", () => screen.getByLabelText("A long box")],
+    ["in a select", () => screen.getByLabelText("A choice")],
+    ["in editable text", () => screen.getByTestId("rich")],
+    ["inside editable text", () => screen.getByTestId("inside-rich")],
+    ["on the file input", () => fileInput()],
+  ])("is ignored %s", async (_, target) => {
+    desk();
+
+    expect(await press({}, target())).toBe(true);
+
+    expect(fake.getUserMedia).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Ctrl", { ctrlKey: true }],
+    ["Meta", { metaKey: true }],
+    ["Alt", { altKey: true }],
+    ["key repeat", { repeat: true }],
+    ["composition", { isComposing: true }],
+    ["another key", { key: "e" }],
+  ])("is ignored with %s", async (_, init) => {
+    desk();
+
+    expect(await press(init)).toBe(true);
+
+    expect(fake.getUserMedia).not.toHaveBeenCalled();
+  });
+
+  it("is ignored while any confirmation is open", async () => {
+    desk();
+    const question = document.createElement("div");
+    question.setAttribute("data-confirmation", "");
+    document.body.append(question);
+
+    await press();
+    question.remove();
+
+    expect(fake.getUserMedia).not.toHaveBeenCalled();
+  });
+
+  it("asks before replacing an unsaved recording, and then waits", async () => {
+    desk({ replaceWarning: "Discard it?" });
+    await press();
+    await advance(1_000);
+    await press();
+    await advance(1_000);
+
+    await press();
+    expect(screen.getByRole("group", { name: "Discard it?" })).toBeVisible();
+    await press();
+
+    expect(screen.getByRole("group", { name: "Discard it?" })).toBeVisible();
+    expect(fake.getUserMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it("does nothing while locked", async () => {
+    desk({ locked: true });
+
+    await press();
+
+    expect(fake.getUserMedia).not.toHaveBeenCalled();
+  });
+});
+
+/** A drag of files, as the browser reports one. Returns whether it ran on. */
+const drag = async (
+  type: "dragOver" | "drop" | "dragLeave",
+  target: Element,
+  files: File[] = [],
+  types = ["Files"],
+) => {
+  const dataTransfer = { types, files, dropEffect: "copy" };
+  let allowed = true;
+  await act(async () => {
+    allowed = fireEvent[type](target, { dataTransfer });
+  });
+  return { allowed, dataTransfer };
+};
+const panel = () => screen.getByRole("region", { name: "Record or upload" });
+
+describe("RecordPanel drag and drop", () => {
+  it("takes a dropped file as the file input would, the first of several", async () => {
+    const { onComplete } = desk();
+
+    const { allowed } = await drag("drop", panel(), [
+      audioFile("audio/mpeg", "first.mp3"),
+      audioFile("audio/mpeg", "second.mp3"),
+    ]);
+    await advance(0);
+
+    expect(allowed).toBe(false);
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("status")).toHaveTextContent("first.mp3");
+  });
+
+  it("shows where to drop while a file is over the panel", async () => {
+    desk();
+    expect(screen.getByText("or drop an audio file here")).toBeVisible();
+
+    const over = await drag("dragOver", panel());
+    expect(over.allowed).toBe(false);
+    expect(over.dataTransfer.dropEffect).toBe("copy");
+    expect(panel()).toHaveAttribute("data-drag-over");
+
+    await drag("dragOver", screen.getByTestId("elsewhere"));
+    expect(panel()).not.toHaveAttribute("data-drag-over");
+
+    await drag("dragOver", panel());
+    // Out of the window.
+    await drag("dragLeave", panel());
+    expect(panel()).not.toHaveAttribute("data-drag-over");
+  });
+
+  it("clears the drag-over state on drop", async () => {
+    desk();
+    await drag("dragOver", panel());
+
+    await drag("drop", panel(), [audioFile()]);
+
+    expect(panel()).not.toHaveAttribute("data-drag-over");
+  });
+
+  it("refuses a dropped file of the wrong type", async () => {
+    const { onComplete } = desk();
+
+    await drag("drop", panel(), [audioFile("text/plain", "notes.txt")]);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(/isn't supported/i);
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it("refuses a dropped file that is too long", async () => {
+    media.duration = TALK_MAX_MS / 1000 + 60;
+    const { onComplete } = desk();
+
+    await drag("drop", panel(), [audioFile()]);
+    await advance(0);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(/the limit is 20:00/i);
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it("asks before a dropped file replaces a recording", async () => {
+    const { onComplete } = desk({ replaceWarning: "Discard it?" });
+    await click(/start recording/i);
+    await advance(1_000);
+    await click(/stop recording/i);
+
+    await drag("drop", panel(), [audioFile()]);
+    await advance(0);
+
+    expect(
+      screen.getByRole("group", {
+        name: "Replace your unsaved recording with talk.mp3?",
+      }),
+    ).toBeVisible();
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["while recording", {}, true],
+    ["while locked", { locked: true }, false],
+  ])("ignores a drop %s", async (_, props, recordFirst) => {
+    const { onComplete } = desk(props);
+    if (recordFirst) await click(/start recording/i);
+
+    const over = await drag("dragOver", panel());
+    expect(over.dataTransfer.dropEffect).toBe("none");
+    expect(panel()).not.toHaveAttribute("data-drag-over");
+    const { allowed } = await drag("drop", panel(), [audioFile()]);
+    await advance(0);
+
+    expect(allowed).toBe(false);
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+    if (recordFirst) expect(recordButton()).toHaveAccessibleName(/stop/i);
+  });
+
+  it("does nothing with a file dropped elsewhere, and stays on the page", async () => {
+    const { onComplete } = desk();
+    const elsewhere = screen.getByTestId("elsewhere");
+
+    const over = await drag("dragOver", elsewhere);
+    const dropped = await drag("drop", elsewhere, [audioFile()]);
+    await advance(0);
+
+    expect(over.allowed).toBe(false);
+    expect(over.dataTransfer.dropEffect).toBe("none");
+    expect(dropped.allowed).toBe(false);
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it("leaves dragged text alone", async () => {
+    desk();
+    const box = screen.getByLabelText("A long box");
+
+    expect((await drag("dragOver", box, [], ["text/plain"])).allowed).toBe(
+      true,
+    );
+    expect((await drag("drop", box, [], ["text/plain"])).allowed).toBe(true);
+  });
+
+  it("leaves drops to the browser without desktop controls, and once gone", async () => {
+    const off = desk({ desktopControls: false });
+    expect((await drag("drop", panel(), [audioFile()])).allowed).toBe(true);
+    off.unmount();
+
+    const gone = desk();
+    gone.unmount();
+    expect((await drag("drop", document.body, [audioFile()])).allowed).toBe(
+      true,
+    );
+  });
+
+  it("holds a file read while the panel became locked", async () => {
+    media.outcome = "hang";
+    let ready = () => {};
+    vi.mocked(HTMLMediaElement.prototype.load).mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      if (!this.getAttribute("src")) return;
+      Object.defineProperty(this, "duration", { get: () => 10 });
+      ready = () => this.dispatchEvent(new Event("loadedmetadata"));
+    });
+    const view = desk();
+    await choose(audioFile("audio/mpeg", "late.mp3"));
+    view.update({ locked: true });
+
+    await act(async () => ready());
+
+    expect(view.onComplete).not.toHaveBeenCalled();
+    view.update({ locked: false });
+    expect(screen.getByRole("group", { name: /late\.mp3/ })).toBeVisible();
+  });
+
+  it("reports when the microphone is in use, until gone", async () => {
+    const onMicChange = vi.fn();
+    const view = desk({ onMicChange });
+    expect(onMicChange).not.toHaveBeenCalled();
+
+    await click(/start recording/i);
+    expect(onMicChange).toHaveBeenLastCalledWith(true);
+    await click(/stop recording/i);
+    expect(onMicChange).toHaveBeenLastCalledWith(false);
+
+    await click(/record again/i);
+    view.unmount();
+    expect(onMicChange).toHaveBeenLastCalledWith(false);
+  });
+});

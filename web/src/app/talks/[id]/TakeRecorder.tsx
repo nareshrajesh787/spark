@@ -42,6 +42,7 @@ export function TakeRecorder({
   takeName,
   first,
   onEngagedChange,
+  onMicChange,
   onLeave,
   onSaved,
 }: {
@@ -52,6 +53,8 @@ export function TakeRecorder({
   first: boolean;
   /** Whether there is anything here that unmounting would lose. */
   onEngagedChange: (engaged: boolean) => void;
+  /** The microphone has been asked for, or is recording. */
+  onMicChange: (live: boolean) => void;
   /** The screen is to close. Never called while `inline`. */
   onLeave: () => void;
   onSaved: () => void;
@@ -248,6 +251,7 @@ export function TakeRecorder({
       {leaving && unsaved && !saving && (
         <div
           role="group"
+          data-confirmation
           aria-labelledby={questionId}
           className="flex w-full flex-col items-center gap-3 rounded-lg bg-surf p-4"
         >
@@ -300,6 +304,8 @@ export function TakeRecorder({
           if (next) setStarted((count) => count + 1);
         }}
         onBusyChange={setBusy}
+        onMicChange={onMicChange}
+        desktopControls={inline}
         locked={saving}
         replaceWarning={
           take ? "This take isn’t saved. Discard it and record again?" : null
@@ -341,6 +347,7 @@ export function TakeRecorder({
                 (discarding ? (
                   <div
                     role="group"
+                    data-confirmation
                     aria-labelledby={discardId}
                     className="flex flex-col items-center gap-3 rounded-lg bg-surf p-4"
                   >

@@ -134,6 +134,7 @@ function LeaveQuestion({
       <div
         ref={dialog}
         role="alertdialog"
+        data-confirmation
         // Leaving loses everything held, so every question names it.
         aria-labelledby={holds.map(({ key }) => id + key).join(" ")}
         onKeyDown={(event) => {

@@ -69,6 +69,16 @@ function clock(ms: number, round: (n: number) => number = Math.floor) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
+/** Whether keys pressed there are text, or a choice being typed. */
+function isTypingIn(target: EventTarget | null) {
+  return (
+    target instanceof Element &&
+    target.closest(
+      'input, textarea, select, [contenteditable]:not([contenteditable="false"])',
+    ) !== null
+  );
+}
+
 /** An in-page question before something is thrown away. */
 function Confirm({
   question,
@@ -87,6 +97,7 @@ function Confirm({
   return (
     <div
       role="group"
+      data-confirmation
       aria-labelledby={questionId}
       className="flex flex-col items-center gap-3 rounded-lg bg-surf p-4"
     >
@@ -112,6 +123,8 @@ export function RecordPanel({
   onClear,
   onRecordingChange,
   onBusyChange,
+  onMicChange,
+  desktopControls = false,
   focusOnMount = false,
   locked = false,
   replaceWarning = null,
@@ -129,6 +142,13 @@ export function RecordPanel({
   onRecordingChange?: (recording: boolean) => void;
   /** Waiting for the microphone, or reading a chosen file. */
   onBusyChange?: (busy: boolean) => void;
+  /** The microphone has been asked for, or is recording. */
+  onMicChange?: (live: boolean) => void;
+  /**
+   * A file can be dropped on the panel, and `R` works the record button. While
+   * on, a file dropped elsewhere in the window does nothing.
+   */
+  desktopControls?: boolean;
   /** Takes focus to the record button, as when replacing an earlier panel. */
   focusOnMount?: boolean;
   /** Keeps the current file: nothing can be recorded or chosen meanwhile. */
@@ -153,6 +173,14 @@ export function RecordPanel({
   const stoppedByUser = useRef(false);
   const ignoreClicksUntil = useRef(0);
   const button = useRef<HTMLButtonElement>(null);
+  const section = useRef<HTMLElement>(null);
+  /** A file is being dragged over the panel, which would take it. */
+  const [dragOver, setDragOver] = useState(false);
+  /** As of now, for work that finishes later. */
+  const lockedNow = useRef(locked);
+  useLayoutEffect(() => {
+    lockedNow.current = locked;
+  }, [locked]);
 
   const busy = state === "requesting" || upload.reading;
   const reportRecording = useEffectEvent((recording: boolean) =>
@@ -166,6 +194,14 @@ export function RecordPanel({
   useLayoutEffect(() => {
     reportBusy(busy);
   }, [busy]);
+
+  const micLive = state === "requesting" || state === "recording";
+  const reportMic = useEffectEvent((live: boolean) => onMicChange?.(live));
+  useLayoutEffect(() => {
+    if (!micLive) return;
+    reportMic(true);
+    return () => reportMic(false);
+  }, [micLive]);
 
   const takeFocus = useRef(focusOnMount);
   useEffect(() => {
@@ -202,6 +238,11 @@ export function RecordPanel({
     // The button changes meaning in place, so the second click of a double
     // click must not stop what the first one started.
     if (event.detail > 1) return;
+    press();
+  }
+
+  /** What the record button does, however it is pressed. */
+  function press() {
     if (state === "recording") {
       stoppedByUser.current = true;
       return recorder.stop();
@@ -240,11 +281,16 @@ export function RecordPanel({
   // drop keyboard focus.
   const fileBlocked = locked || state === "recording" || upload.reading;
 
-  async function onChoose(event: ChangeEvent<HTMLInputElement>) {
+  function onChoose(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
     const file = input.files?.[0];
     // Lets the same file be chosen again.
     input.value = "";
+    void chooseFile(file);
+  }
+
+  /** Checks a file chosen or dropped, then hands it over. */
+  async function chooseFile(file: File | undefined) {
     if (!file || fileBlocked) return;
     setConfirming(false);
     setHeld(null);
@@ -292,8 +338,12 @@ export function RecordPanel({
         durationMs,
       },
     };
-    // A file can be chosen again; a recording replaced by mistake is gone.
-    if (replaceWarning && handedOver.current && state === "stopped") {
+    // A file can be chosen again; a recording replaced by mistake is gone. Nor
+    // may anything be replaced if the panel was locked while the file was read.
+    if (
+      lockedNow.current ||
+      (replaceWarning && handedOver.current && state === "stopped")
+    ) {
       setUpload((previous) => ({ ...previous, reading: false }));
       return setHeld(chosen);
     }
@@ -306,6 +356,53 @@ export function RecordPanel({
     setUpload({ ...NO_UPLOAD, file: { name, durationMs: file.durationMs } });
     handOver(file);
   }
+
+  const onShortcut = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    if (event.key.toLowerCase() !== "r" || event.defaultPrevented) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.repeat || event.isComposing || isTypingIn(event.target)) return;
+    // A question on the page is answered first.
+    if (document.querySelector("[data-confirmation]")) return;
+    event.preventDefault();
+    press();
+  });
+
+  const onDrag = useEffectEvent((event: DragEvent) => {
+    // Dragged text and links behave as usual.
+    if (!event.dataTransfer?.types.includes("Files")) return;
+    // Otherwise the browser would open the file in place of the page.
+    event.preventDefault();
+    const inside = section.current?.contains(event.target as Node) ?? false;
+    const welcome = inside && !fileBlocked;
+    if (event.type === "drop") {
+      setDragOver(false);
+      if (welcome) void chooseFile(event.dataTransfer.files[0]);
+      return;
+    }
+    event.dataTransfer.dropEffect = welcome ? "copy" : "none";
+    setDragOver(welcome);
+  });
+
+  useEffect(() => {
+    if (!desktopControls) return;
+    const key = (event: globalThis.KeyboardEvent) => onShortcut(event);
+    const drag = (event: DragEvent) => onDrag(event);
+    // No element is entered when a drag leaves the window.
+    const leave = (event: DragEvent) => {
+      if (!event.relatedTarget) setDragOver(false);
+    };
+    window.addEventListener("keydown", key);
+    window.addEventListener("dragover", drag);
+    window.addEventListener("drop", drag);
+    window.addEventListener("dragleave", leave);
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("dragover", drag);
+      window.removeEventListener("drop", drag);
+      window.removeEventListener("dragleave", leave);
+      setDragOver(false);
+    };
+  }, [desktopControls]);
 
   const recording = state === "recording";
   const remainingMs = maxDurationMs - elapsedMs;
@@ -359,8 +456,10 @@ export function RecordPanel({
 
   return (
     <section
+      ref={section}
       aria-label="Record or upload"
-      className="flex w-full flex-1 flex-col items-center gap-3 text-center"
+      data-drag-over={dragOver || undefined}
+      className="flex w-full flex-1 flex-col items-center gap-3 rounded-lg text-center outline-dashed outline-2 outline-offset-8 outline-transparent data-drag-over:bg-surf data-drag-over:outline-control"
     >
       <div className="relative aspect-square w-full max-w-80 lg:max-w-48">
         <Bloom level={recording ? level : 0} />
@@ -454,6 +553,7 @@ export function RecordPanel({
           onKeyDown={onKeyDown}
           // Not `disabled`, which would drop keyboard focus.
           aria-disabled={busy || locked}
+          aria-keyshortcuts={desktopControls ? "r" : undefined}
           className={secondary ? undefined : "min-h-17"}
         >
           <span
@@ -464,6 +564,14 @@ export function RecordPanel({
             )}
           />
           {BUTTON_LABELS[state]}
+          {desktopControls && (
+            <kbd
+              aria-hidden="true"
+              className="grid size-6 shrink-0 place-items-center rounded-sm border-2 border-current font-sans text-xs font-bold"
+            >
+              R
+            </kbd>
+          )}
         </Button>
         {state === "requesting" && (
           <Button ref={cancelRef} variant="ghost" onClick={recorder.reset}>
@@ -489,6 +597,9 @@ export function RecordPanel({
           className="file-input"
         />
       </label>
+      {desktopControls && !recording && (
+        <p className="text-xs text-muted">or drop an audio file here</p>
+      )}
     </section>
   );
 }

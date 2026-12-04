@@ -1,7 +1,14 @@
 "use client";
 
 import { unstable_rethrow } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useTransition,
+  type Ref,
+} from "react";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
 import { CloseIcon, PlayIcon, TrashIcon } from "@/components/ui/icons";
@@ -23,15 +30,34 @@ export type TakeSummary = {
 export function TakesList({
   takes,
   savedNotice = "",
+  silenced = false,
+  onCompare,
+  compareRef,
 }: {
   takes: TakeSummary[];
   /** Announced, with focus moved to the list. */
   savedNotice?: string;
+  /** Nothing may play: the microphone is in use, or the list is hidden. */
+  silenced?: boolean;
+  /** Offers comparing two takes, whose ids it gets oldest first. */
+  onCompare?: (ids: [string, string]) => void;
+  /** The button that begins comparing, to give focus back to. */
+  compareRef?: Ref<HTMLButtonElement>;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [notice, setNotice] = useState(savedNotice);
   const [playing, setPlaying] = useState<string | null>(null);
+  /** Takes picked to compare; null when not picking. */
+  const [picked, setPicked] = useState<string[] | null>(null);
   const noticeId = useId();
+  const pickId = useId();
+  const canCompare = onCompare !== undefined && takes.length >= 2;
+  const picking = canCompare ? picked : null;
+  /** In the list's order, and without any since deleted. */
+  const chosen = takes
+    .map((take) => take.id)
+    .filter((id) => picking?.includes(id));
+  if (silenced && playing) setPlaying(null);
   const [given, setGiven] = useState(savedNotice);
   if (given !== savedNotice) {
     setGiven(savedNotice);
@@ -46,6 +72,12 @@ export function TakesList({
       heading.current?.focus();
     }
   }, [savedNotice]);
+
+  function compare() {
+    if (chosen.length !== 2) return;
+    setPicked(null);
+    onCompare?.([chosen[0]!, chosen[1]!]);
+  }
 
   function onDeleted(name: string) {
     setNotice(`${name} deleted.`);
@@ -67,7 +99,34 @@ export function TakesList({
         <p id={noticeId} role="status" className="text-sm font-semibold">
           {notice}
         </p>
+        {canCompare && (
+          <Button
+            ref={compareRef}
+            variant="ghost"
+            size="sm"
+            className="ml-auto self-center"
+            onClick={() => setPicked(picking ? null : [])}
+          >
+            {picking ? "Cancel comparing" : "Compare takes"}
+          </Button>
+        )}
       </div>
+      {picking && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p id={pickId} aria-live="polite" className="text-sm font-semibold">
+            Choose two takes. {chosen.length} of 2 chosen.
+          </p>
+          <Button
+            size="sm"
+            // Not `disabled`, so it can be found before two are chosen.
+            aria-disabled={chosen.length !== 2}
+            aria-describedby={pickId}
+            onClick={compare}
+          >
+            Show comparison
+          </Button>
+        </div>
+      )}
       {takes.length === 0 ? (
         <p className="rounded-lg border-2 border-dashed border-line p-5 text-muted">
           No takes yet. Your first take is your baseline: the one every later
@@ -82,6 +141,21 @@ export function TakesList({
                 take={take}
                 name={takeName(index)}
                 playing={playing === take.id}
+                silenced={silenced}
+                pick={
+                  picking
+                    ? {
+                        checked: chosen.includes(take.id),
+                        full: chosen.length === 2,
+                        onChange: (checked) =>
+                          setPicked(
+                            checked
+                              ? [...chosen, take.id]
+                              : chosen.filter((id) => id !== take.id),
+                          ),
+                      }
+                    : null
+                }
                 onPlay={(play) => setPlaying(play ? take.id : null)}
                 onDeleted={onDeleted}
               />
@@ -97,12 +171,21 @@ function TakeRow({
   take,
   name,
   playing,
+  silenced,
+  pick,
   onPlay,
   onDeleted,
 }: {
   take: TakeSummary;
   name: string;
   playing: boolean;
+  silenced: boolean;
+  /** Choosing it for comparison, while that is under way. */
+  pick: {
+    checked: boolean;
+    full: boolean;
+    onChange: (checked: boolean) => void;
+  } | null;
   onPlay: (play: boolean) => void;
   onDeleted: (name: string) => void;
 }) {
@@ -115,14 +198,30 @@ function TakeRow({
   return (
     <li className="flex flex-col gap-3 rounded-lg bg-surf p-2.5">
       <div className="flex items-center gap-3">
+        {pick && (
+          <label className="grid size-control-sm shrink-0 cursor-pointer place-items-center has-disabled:cursor-not-allowed">
+            <input
+              type="checkbox"
+              aria-label={`Compare ${name}`}
+              checked={pick.checked}
+              disabled={pick.full && !pick.checked}
+              onChange={(event) => pick.onChange(event.target.checked)}
+              className="size-5 cursor-[inherit] accent-block disabled:opacity-55"
+            />
+          </label>
+        )}
         <button
           type="button"
           aria-label={playing ? `Close ${name} player` : `Play ${name}`}
+          // Not `disabled`, which would drop keyboard focus.
+          aria-disabled={silenced || undefined}
+          title={silenced ? "Playback is off while you record" : undefined}
           onClick={() => {
+            if (silenced) return;
             setBroken(false);
             onPlay(!playing);
           }}
-          className="grid size-control-sm shrink-0 cursor-pointer place-items-center rounded-md bg-block text-onblock ease-out hover:brightness-110"
+          className="grid size-control-sm shrink-0 cursor-pointer place-items-center rounded-md bg-block text-onblock ease-out hover:brightness-110 aria-disabled:cursor-not-allowed aria-disabled:opacity-55"
         >
           {playing ? <CloseIcon /> : <PlayIcon />}
         </button>
@@ -215,6 +314,7 @@ function Confirmation({
   return (
     <div
       role="group"
+      data-confirmation
       aria-labelledby={questionId}
       className="flex flex-col gap-3 border-t-2 border-line px-1 pt-3 pb-1"
     >

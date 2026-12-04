@@ -74,10 +74,15 @@ const pressBack = () => act(async () => popEntry());
 let resize: (wide: boolean) => void;
 const widen = (wide: boolean) => act(async () => resize(wide));
 
-const tree = (value: TalkSummary) => (
+const twoTakes = [
+  { id: "a", durationMs: 292_000, createdAt: "2026-11-24T12:00:00Z" },
+  { id: "b", durationMs: 301_000, createdAt: "2026-11-27T12:00:00Z" },
+];
+
+const tree = (value: TalkSummary, takes: typeof twoTakes = []) => (
   <WithRouter>
     <NavGuardProvider>
-      <TalkScreen userId="u1" talk={value} takes={[]} />
+      <TalkScreen userId="u1" talk={value} takes={takes} />
     </NavGuardProvider>
   </WithRouter>
 );
@@ -457,6 +462,25 @@ describe("TalkScreen on a wide window", () => {
       expect(window.history.back).not.toHaveBeenCalled();
     });
 
+    it("asks again about a script that reads “saving” once its save fails", async () => {
+      const save = later(failed);
+      vi.mocked(saveScript).mockReturnValue(save.promise);
+      show();
+      await record();
+      await edit("saving");
+      await pressBack();
+      await click("Leave and discard");
+      expect(screen.getByText(LOSE)).toBeVisible();
+      await click("Save script");
+      await save.arrive();
+
+      await click("Leave and discard");
+
+      expect(screen.getByText(LOSE_SCRIPT)).toBeVisible();
+      expect(box()).toHaveValue("saving");
+      expect(window.history.back).not.toHaveBeenCalled();
+    });
+
     it("keeps that script when a narrow window's recording is given up", async () => {
       await giveUpScriptThenFailToSaveIt();
       await widen(false);
@@ -630,5 +654,219 @@ describe("TalkScreen on a wide window", () => {
 
     expect(window.history.back).toHaveBeenCalledOnce();
     expect(button("Start recording")).toBeVisible();
+  });
+
+  describe("comparing, playing and the shortcut", () => {
+    const showTakes = (takes = twoTakes) => render(tree(talk, takes));
+    const compare = async () => {
+      await click("Compare takes");
+      for (const name of ["Compare Baseline", "Compare Take 2"]) {
+        await act(async () => {
+          fireEvent.click(screen.getByRole("checkbox", { name }));
+        });
+      }
+      await click("Show comparison");
+    };
+    const view = () => screen.queryByRole("region", { name: "Compare takes" });
+    const audios = () => document.querySelectorAll("audio");
+    const pressR = (target: Element = document.body) =>
+      act(async () => {
+        fireEvent.keyDown(target, { key: "r" });
+      });
+
+    it("opens a comparison against the time limit and gives focus back", async () => {
+      showTakes();
+
+      await compare();
+
+      expect(view()).toHaveTextContent("0:01 over");
+      expect(view()).toHaveTextContent("Take 2 is 0:09 longer than Baseline.");
+      expect(screen.getAllByRole("main")).toHaveLength(1);
+      await click("Close comparison");
+      expect(view()).toBeNull();
+      expect(button("Compare takes")).toHaveFocus();
+    });
+
+    it("keeps a recording through opening and closing the comparison", async () => {
+      showTakes();
+      await click("Start recording");
+      await advance(1000);
+
+      await compare();
+      expect(view()!.querySelector("audio")).toBeNull();
+      await advance(1000);
+      await click("Close comparison");
+      await click("Stop recording");
+      await compare();
+      await click("Close comparison");
+      await click("Save take");
+
+      expect(saveTake).toHaveBeenCalledWith(
+        expect.objectContaining({ durationMs: 2000 }),
+      );
+      expect(discardUpload).not.toHaveBeenCalled();
+    });
+
+    it("closes the comparison on a narrow window, for good", async () => {
+      showTakes();
+      await compare();
+
+      await widen(false);
+      expect(view()).toBeNull();
+      expect(audios()).toHaveLength(0);
+      expect(queryButton("Compare takes")).toBeNull();
+      await widen(true);
+
+      expect(view()).toBeNull();
+    });
+
+    it("closes the comparison when one of its takes is gone", () => {
+      const page = showTakes();
+      return compare().then(() => {
+        page.rerender(tree(talk, twoTakes.slice(0, 1)));
+        expect(view()).toBeNull();
+        page.rerender(tree(talk, twoTakes));
+        expect(view()).toBeNull();
+      });
+    });
+
+    it("stops a take's player when a recording starts", async () => {
+      showTakes();
+      await click("Play Baseline");
+      expect(audios()).toHaveLength(1);
+
+      await pressR();
+
+      expect(audios()).toHaveLength(0);
+      expect(button("Play Baseline")).toHaveAttribute("aria-disabled", "true");
+      await advance(1000);
+      await pressR();
+      expect(button("Play Baseline")).not.toHaveAttribute("aria-disabled");
+      expect(audios()).toHaveLength(0);
+    });
+
+    it("stops playback while the microphone is being asked for", async () => {
+      const { getUserMedia } = installFakeRecording();
+      getUserMedia.mockReturnValue(new Promise(() => {}));
+      showTakes();
+      await compare();
+
+      await click("Start recording");
+
+      expect(audios()).toHaveLength(0);
+    });
+
+    it("stops a player that narrowing the window would hide", async () => {
+      showTakes();
+      await record();
+      await click("Play Baseline");
+      expect(audios()).toHaveLength(1);
+
+      await widen(false);
+
+      expect(audios()).toHaveLength(0);
+    });
+
+    it("leaves a player that stays in sight when the window narrows", async () => {
+      showTakes();
+      await click("Play Baseline");
+
+      await widen(false);
+
+      expect(audios()).toHaveLength(1);
+    });
+
+    it("has no shortcut on a narrow window", async () => {
+      const { getUserMedia } = installFakeRecording();
+      showTakes();
+      await widen(false);
+      await click("Record a take");
+
+      await pressR();
+
+      expect(getUserMedia).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        "discarding a recording",
+        async () => {
+          await record();
+          await click("Discard recording");
+        },
+      ],
+      [
+        "leaving by a link",
+        async () => {
+          await record();
+          await follow();
+        },
+      ],
+      [
+        "leaving by Back",
+        async () => {
+          await record();
+          await pressBack();
+        },
+      ],
+      [
+        "deleting a take",
+        async () => {
+          await click("Delete Baseline");
+        },
+      ],
+      [
+        "deleting the talk",
+        async () => {
+          await click("Delete talk");
+        },
+      ],
+      [
+        "cancelling script changes",
+        async () => {
+          await click("Edit script");
+          await act(async () => {
+            fireEvent.change(screen.getByRole("textbox"), {
+              target: { value: "new" },
+            });
+          });
+          await click("Cancel");
+        },
+      ],
+    ])("ignores R while asking about %s", async (_, ask) => {
+      const { getUserMedia } = installFakeRecording();
+      showTakes();
+      await ask();
+      const before = getUserMedia.mock.calls.length;
+
+      await pressR();
+
+      expect(getUserMedia).toHaveBeenCalledTimes(before);
+      expect(queryButton("Stop recording")).toBeNull();
+    });
+
+    it("keeps an unsaved recording when R is pressed or a file is dropped", async () => {
+      showTakes();
+      await record();
+
+      await pressR();
+      expect(button("Keep it")).toHaveFocus();
+      await click("Keep it");
+      await act(async () => {
+        fireEvent.drop(
+          screen.getByRole("region", { name: "Record or upload" }),
+          {
+            dataTransfer: {
+              types: ["Files"],
+              files: [new File(["x"], "n.txt", { type: "text/plain" })],
+            },
+          },
+        );
+      });
+
+      expect(button("Save take")).toBeVisible();
+      expect(guarded()).toBe(true);
+      expect(discardUpload).not.toHaveBeenCalled();
+    });
   });
 });

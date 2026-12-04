@@ -56,6 +56,7 @@ function Confirmation({
   return (
     <div
       role="group"
+      data-confirmation
       aria-labelledby={questionId}
       className="flex flex-col gap-3"
     >

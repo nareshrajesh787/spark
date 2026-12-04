@@ -123,3 +123,72 @@ describe("TakesList", () => {
     expect(button("Yes, delete it")).toBeEnabled();
   });
 });
+
+describe("TakesList comparing and silence", () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const box = (name: string) =>
+    screen.getByRole("checkbox", { name: `Compare ${name}` });
+  const queryButton = (name: string) => screen.queryByRole("button", { name });
+
+  it("offers comparing only with two takes and somewhere to show it", () => {
+    const view = render(<TakesList takes={takes} />);
+    expect(queryButton("Compare takes")).toBeNull();
+
+    view.rerender(<TakesList takes={takes.slice(0, 1)} onCompare={() => {}} />);
+    expect(queryButton("Compare takes")).toBeNull();
+
+    view.rerender(<TakesList takes={takes.slice(0, 2)} onCompare={() => {}} />);
+    expect(button("Compare takes")).toBeVisible();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("compares exactly two chosen takes, oldest first", () => {
+    const onCompare = vi.fn();
+    render(<TakesList takes={takes} onCompare={onCompare} />);
+    fireEvent.click(button("Compare takes"));
+
+    fireEvent.click(box("Take 3"));
+    expect(screen.getByText("Choose two takes. 1 of 2 chosen.")).toBeVisible();
+    fireEvent.click(button("Show comparison"));
+    expect(onCompare).not.toHaveBeenCalled();
+    expect(button("Show comparison")).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(box("Baseline"));
+
+    expect(box("Take 2")).toBeDisabled();
+    fireEvent.click(button("Show comparison"));
+    expect(onCompare).toHaveBeenCalledExactlyOnceWith(["a", "c"]);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("forgets the choice when comparing is cancelled", () => {
+    render(<TakesList takes={takes} onCompare={() => {}} />);
+    fireEvent.click(button("Compare takes"));
+    fireEvent.click(box("Take 3"));
+
+    fireEvent.click(button("Cancel comparing"));
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(button("Compare takes"));
+
+    expect(box("Take 3")).not.toBeChecked();
+  });
+
+  it("closes the player when silenced and starts none until it ends", () => {
+    const view = render(<TakesList takes={takes} />);
+    fireEvent.click(button("Play Baseline"));
+
+    view.rerender(<TakesList takes={takes} silenced />);
+    expect(view.container.querySelector("audio")).toBeNull();
+    expect(button("Play Baseline")).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(button("Play Baseline"));
+    expect(view.container.querySelector("audio")).toBeNull();
+
+    view.rerender(<TakesList takes={takes} />);
+    expect(view.container.querySelector("audio")).toBeNull();
+    fireEvent.click(button("Play Baseline"));
+    expect(view.container.querySelector("audio")).not.toBeNull();
+  });
+});
