@@ -52,3 +52,12 @@ the site is publicly reachable from the first merge.
 ## Licensing
 
 - Parselmouth is GPLv3 and the public repo has no `LICENSE` for new code. Decide before Plan 2 builds on it.
+
+## From the desktop round's final review
+
+- Refuse a production migration without `DATABASE_URL_UNPOOLED`; time out `close()` after a failed migration.
+- Under-18 accounts see a "signed out" message on save.
+- New talk opened directly: "Leave and discard" on Back can leave an emptied form.
+- Week chart tooltip opens on mouse focus; after Escape it stays hidden until the pointer returns.
+- Before the first data migration or parallel builds: advisory lock; omit row data from migration errors.
+- Smaller: sidebar remounts between sections; focus is lost on some resizes; table rows highlight but only the first cell clicks; an upload finishing over 70 minutes late is untracked.
