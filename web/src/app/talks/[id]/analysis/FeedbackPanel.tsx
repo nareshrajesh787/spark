@@ -254,7 +254,12 @@ function Results({
         : delivery}
       {data.alignment && <ScriptCoverage alignment={data.alignment} />}
       {data.transcript && data.transcript.words.length > 0 && (
-        <Transcript words={data.transcript.words} />
+        <Transcript
+          words={data.transcript.words}
+          type={talk.type}
+          measures={measures}
+          coaching={coaching}
+        />
       )}
     </>
   );
