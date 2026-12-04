@@ -20,6 +20,7 @@ import { uploadMimeType } from "./mime";
 import { readDurationMs } from "./read-duration";
 import { TimeBlocks } from "./TimeBlocks";
 import { useRecorder, type RecorderState } from "./use-recorder";
+import { useShortcutSetting } from "./use-shortcut-setting";
 
 const LAST_MINUTE_MS = 60_000;
 /** Spark's own full-length takes can measure a touch over the cap. */
@@ -125,6 +126,7 @@ export function RecordPanel({
   onBusyChange,
   onMicChange,
   desktopControls = false,
+  revealKey,
   focusOnMount = false,
   locked = false,
   replaceWarning = null,
@@ -145,10 +147,16 @@ export function RecordPanel({
   /** The microphone has been asked for, or is recording. */
   onMicChange?: (live: boolean) => void;
   /**
-   * A file can be dropped on the panel, and `R` works the record button. While
-   * on, a file dropped elsewhere in the window does nothing.
+   * A file can be dropped on the panel, and `R` works the record button unless
+   * switched off there. While on, a file dropped elsewhere in the window does
+   * nothing.
    */
   desktopControls?: boolean;
+  /**
+   * Change it when something may have pushed the record button out of view,
+   * to have it brought back if recording.
+   */
+  revealKey?: number;
   /** Takes focus to the record button, as when replacing an earlier panel. */
   focusOnMount?: boolean;
   /** Keeps the current file: nothing can be recorded or chosen meanwhile. */
@@ -176,11 +184,18 @@ export function RecordPanel({
   const section = useRef<HTMLElement>(null);
   /** A file is being dragged over the panel, which would take it. */
   const [dragOver, setDragOver] = useState(false);
-  /** As of now, for work that finishes later. */
-  const lockedNow = useRef(locked);
+  const [shortcutWanted, setShortcutWanted] = useShortcutSetting();
+  const shortcut = desktopControls && shortcutWanted;
+  /** Counts the times the panel has been locked. */
+  const locks = useRef(0);
   useLayoutEffect(() => {
-    lockedNow.current = locked;
+    if (locked) locks.current += 1;
   }, [locked]);
+  /** The parent's present one, for a file that takes a while to read. */
+  const complete = useRef(onComplete);
+  useLayoutEffect(() => {
+    complete.current = onComplete;
+  });
 
   const busy = state === "requesting" || upload.reading;
   const reportRecording = useEffectEvent((recording: boolean) =>
@@ -199,6 +214,10 @@ export function RecordPanel({
   const reportMic = useEffectEvent((live: boolean) => onMicChange?.(live));
   useLayoutEffect(() => {
     if (!micLive) return;
+    // The parent removes any player now, and focus must not go with it.
+    if (document.activeElement instanceof HTMLAudioElement) {
+      button.current?.focus();
+    }
     reportMic(true);
     return () => reportMic(false);
   }, [micLive]);
@@ -212,7 +231,7 @@ export function RecordPanel({
 
   function handOver(file: RecordedFile) {
     handedOver.current = true;
-    onComplete(file);
+    complete.current(file);
   }
 
   const deliver = useEffectEvent((recording: Blob, type: string) => {
@@ -311,6 +330,7 @@ export function RecordPanel({
 
     const controller = new AbortController();
     reading.current = controller;
+    const locksBefore = locks.current;
     setUpload((previous) => ({ ...previous, reading: true, error: null }));
     let durationMs: number;
     try {
@@ -339,9 +359,10 @@ export function RecordPanel({
       },
     };
     // A file can be chosen again; a recording replaced by mistake is gone. Nor
-    // may anything be replaced if the panel was locked while the file was read.
+    // may anything be replaced unasked if the panel was locked, even briefly,
+    // while the file was read: a save may have begun.
     if (
-      lockedNow.current ||
+      locks.current !== locksBefore ||
       (replaceWarning && handedOver.current && state === "stopped")
     ) {
       setUpload((previous) => ({ ...previous, reading: false }));
@@ -384,19 +405,30 @@ export function RecordPanel({
   });
 
   useEffect(() => {
-    if (!desktopControls) return;
+    if (!shortcut) return;
     const key = (event: globalThis.KeyboardEvent) => onShortcut(event);
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [shortcut]);
+
+  // Stop must not be left below the fold.
+  useEffect(() => {
+    if (!desktopControls || state !== "recording") return;
+    // Missing under jsdom.
+    button.current?.scrollIntoView?.({ block: "nearest" });
+  }, [desktopControls, state, revealKey]);
+
+  useEffect(() => {
+    if (!desktopControls) return;
     const drag = (event: DragEvent) => onDrag(event);
     // No element is entered when a drag leaves the window.
     const leave = (event: DragEvent) => {
       if (!event.relatedTarget) setDragOver(false);
     };
-    window.addEventListener("keydown", key);
     window.addEventListener("dragover", drag);
     window.addEventListener("drop", drag);
     window.addEventListener("dragleave", leave);
     return () => {
-      window.removeEventListener("keydown", key);
       window.removeEventListener("dragover", drag);
       window.removeEventListener("drop", drag);
       window.removeEventListener("dragleave", leave);
@@ -459,7 +491,8 @@ export function RecordPanel({
       ref={section}
       aria-label="Record or upload"
       data-drag-over={dragOver || undefined}
-      className="flex w-full flex-1 flex-col items-center gap-3 rounded-lg text-center outline-dashed outline-2 outline-offset-8 outline-transparent data-drag-over:bg-surf data-drag-over:outline-control"
+      // No outline otherwise: forced colours would paint even a clear one.
+      className="flex w-full flex-1 flex-col items-center gap-3 rounded-lg text-center data-drag-over:bg-surf data-drag-over:outline-2 data-drag-over:outline-offset-8 data-drag-over:outline-control data-drag-over:outline-dashed"
     >
       <div className="relative aspect-square w-full max-w-80 lg:max-w-48">
         <Bloom level={recording ? level : 0} />
@@ -553,7 +586,7 @@ export function RecordPanel({
           onKeyDown={onKeyDown}
           // Not `disabled`, which would drop keyboard focus.
           aria-disabled={busy || locked}
-          aria-keyshortcuts={desktopControls ? "r" : undefined}
+          aria-keyshortcuts={shortcut ? "r" : undefined}
           className={secondary ? undefined : "min-h-17"}
         >
           <span
@@ -564,7 +597,7 @@ export function RecordPanel({
             )}
           />
           {BUTTON_LABELS[state]}
-          {desktopControls && (
+          {shortcut && (
             <kbd
               aria-hidden="true"
               className="grid size-6 shrink-0 place-items-center rounded-sm border-2 border-current font-sans text-xs font-bold"
@@ -577,6 +610,19 @@ export function RecordPanel({
           <Button ref={cancelRef} variant="ghost" onClick={recorder.reset}>
             Cancel
           </Button>
+        )}
+        {desktopControls && (
+          // A single-key shortcut has to be one that can be turned off.
+          <label className="flex min-h-control-sm cursor-pointer items-center gap-3 self-center text-sm font-semibold">
+            Keyboard shortcut (R)
+            <input
+              type="checkbox"
+              role="switch"
+              checked={shortcutWanted}
+              onChange={(event) => setShortcutWanted(event.target.checked)}
+              className="switch"
+            />
+          </label>
         )}
       </div>
 
@@ -597,7 +643,7 @@ export function RecordPanel({
           className="file-input"
         />
       </label>
-      {desktopControls && !recording && (
+      {desktopControls && !fileBlocked && (
         <p className="text-xs text-muted">or drop an audio file here</p>
       )}
     </section>

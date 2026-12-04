@@ -43,6 +43,7 @@ export function TakeRecorder({
   first,
   onEngagedChange,
   onMicChange,
+  revealKey,
   onLeave,
   onSaved,
 }: {
@@ -55,6 +56,8 @@ export function TakeRecorder({
   onEngagedChange: (engaged: boolean) => void;
   /** The microphone has been asked for, or is recording. */
   onMicChange: (live: boolean) => void;
+  /** Changes when the record button may have been pushed out of view. */
+  revealKey: number;
   /** The screen is to close. Never called while `inline`. */
   onLeave: () => void;
   onSaved: () => void;
@@ -306,6 +309,7 @@ export function TakeRecorder({
         onBusyChange={setBusy}
         onMicChange={onMicChange}
         desktopControls={inline}
+        revealKey={revealKey}
         locked={saving}
         replaceWarning={
           take ? "This take isn’t saved. Discard it and record again?" : null

@@ -69,6 +69,8 @@ function TalkWorkspace({ userId, talk, takes }: TalkScreenProps) {
   const [micLive, setMicLive] = useState(false);
   /** The ids of the two takes being compared, on a wide window. */
   const [compared, setCompared] = useState<[string, string] | null>(null);
+  /** Counts the times a comparison has been asked for. */
+  const [openings, setOpenings] = useState(0);
   const compareButton = useRef<HTMLButtonElement>(null);
   const recordButton = useRef<HTMLButtonElement>(null);
   const first = takes.length === 0;
@@ -83,6 +85,11 @@ function TalkWorkspace({ userId, talk, takes }: TalkScreenProps) {
     isDesktop && pair.length === 2 ? [pair[0]!, pair[1]!] : null;
   // Over for good once the window is narrow or one of the takes has gone.
   if (compared && !comparing) setCompared(null);
+
+  function openComparison(ids: [string, string]) {
+    setCompared(ids);
+    setOpenings((count) => count + 1);
+  }
 
   function closeComparison() {
     // Closed first, so focus doesn't leave with it.
@@ -162,8 +169,8 @@ function TalkWorkspace({ userId, talk, takes }: TalkScreenProps) {
 
       {comparing && (
         <CompareTakes
-          // Fresh for each pair, so it takes focus again.
-          key={compared!.join()}
+          // Fresh each time it is asked for, so it takes focus again.
+          key={openings}
           takes={comparing}
           limitSec={{ min: talk.timeLimitMinSec, max: talk.timeLimitMaxSec }}
           silenced={micLive}
@@ -202,6 +209,7 @@ function TalkWorkspace({ userId, talk, takes }: TalkScreenProps) {
               first={first}
               onEngagedChange={onEngagedChange}
               onMicChange={setMicLive}
+              revealKey={openings}
               onLeave={() => {
                 setReturned("left");
                 setRecording(false);
@@ -223,7 +231,7 @@ function TalkWorkspace({ userId, talk, takes }: TalkScreenProps) {
               takes={takes}
               savedNotice={returned === "saved" ? "Take saved." : ""}
               silenced={micLive || away}
-              onCompare={isDesktop ? setCompared : undefined}
+              onCompare={isDesktop ? openComparison : undefined}
               compareRef={compareButton}
             />
             <TalkNotes talk={talk} />

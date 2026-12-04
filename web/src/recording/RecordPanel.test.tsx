@@ -6,6 +6,7 @@ import {
   screen,
 } from "@testing-library/react";
 import { StrictMode } from "react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PRACTICE_MAX_MS, TALK_MAX_MS } from "./limits";
 import { RecordPanel } from "./RecordPanel";
@@ -977,5 +978,206 @@ describe("RecordPanel drag and drop", () => {
     await click(/record again/i);
     view.unmount();
     expect(onMicChange).toHaveBeenLastCalledWith(false);
+  });
+});
+
+/** A file whose length is read only when the test says so. */
+const slowFile = () => {
+  const reader = { ready: () => {} };
+  vi.mocked(HTMLMediaElement.prototype.load).mockImplementation(function (
+    this: HTMLMediaElement,
+  ) {
+    if (!this.getAttribute("src")) return;
+    Object.defineProperty(this, "duration", { get: () => 10 });
+    reader.ready = () => this.dispatchEvent(new Event("loadedmetadata"));
+  });
+  return reader;
+};
+
+const shortcutSwitch = () =>
+  screen.getByRole("switch", { name: "Keyboard shortcut (R)" });
+const toggleShortcut = () => act(async () => shortcutSwitch().click());
+
+describe("RecordPanel shortcut switch", () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it("is on at first, and only with desktop controls", () => {
+    const view = desk();
+    expect(shortcutSwitch()).toBeChecked();
+    view.unmount();
+
+    desk({ desktopControls: false });
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
+
+  it("turns off the key, the hint and the announcement, and remembers", async () => {
+    const listening = vi.spyOn(window, "addEventListener");
+    const view = desk();
+
+    await toggleShortcut();
+    await press();
+
+    expect(shortcutSwitch()).not.toBeChecked();
+    expect(fake.getUserMedia).not.toHaveBeenCalled();
+    expect(recordButton()).not.toHaveAttribute("aria-keyshortcuts");
+    expect(recordButton().querySelector("kbd")).toBeNull();
+    view.unmount();
+    listening.mockClear();
+    desk();
+    expect(shortcutSwitch()).not.toBeChecked();
+    expect(listening.mock.calls.map(([type]) => type)).not.toContain("keydown");
+
+    await toggleShortcut();
+    await press();
+    expect(fake.getUserMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves dropping files on when off", async () => {
+    const { onComplete } = desk();
+    await toggleShortcut();
+
+    await drag("drop", panel(), [audioFile()]);
+    await advance(0);
+
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders on the server as on, whatever was stored", () => {
+    window.localStorage.setItem("spark.shortcut.r", "off");
+
+    const html = renderToString(
+      <RecordPanel
+        desktopControls
+        maxDurationMs={1000}
+        onComplete={() => {}}
+      />,
+    );
+
+    expect(html).toContain('aria-keyshortcuts="r"');
+  });
+
+  // Last: what it chooses outlives the test, as it would the page.
+  it("still switches when storage is unavailable", async () => {
+    vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new DOMException("denied", "SecurityError");
+    });
+    desk();
+    expect(shortcutSwitch()).toBeChecked();
+
+    await toggleShortcut();
+    await press();
+
+    expect(shortcutSwitch()).not.toBeChecked();
+    expect(fake.getUserMedia).not.toHaveBeenCalled();
+    await toggleShortcut();
+    await press();
+    expect(fake.getUserMedia).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("RecordPanel focus, view and drop hint", () => {
+  const scroll = vi.fn();
+  beforeEach(() => {
+    scroll.mockReset();
+    Element.prototype.scrollIntoView = scroll;
+  });
+  afterEach(() => {
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
+  it("takes focus from a player a recording is about to remove", async () => {
+    desk();
+    const player = document.createElement("audio");
+    player.tabIndex = 0;
+    document.body.append(player);
+    player.focus();
+    expect(player).toHaveFocus();
+
+    await press({}, player);
+
+    expect(recordButton()).toHaveFocus();
+    player.remove();
+  });
+
+  it("leaves focus elsewhere where it is", async () => {
+    desk();
+    const elsewhere = screen.getByTestId("elsewhere");
+    elsewhere.tabIndex = 0;
+    elsewhere.focus();
+
+    await press({}, elsewhere);
+
+    expect(elsewhere).toHaveFocus();
+  });
+
+  it("brings the button into view when recording starts, and when asked", async () => {
+    const view = desk({ revealKey: 0 });
+    view.update({ revealKey: 1 });
+    expect(scroll).not.toHaveBeenCalled();
+
+    await press();
+    expect(scroll).toHaveBeenLastCalledWith({ block: "nearest" });
+    expect(scroll.mock.contexts.at(-1)).toBe(recordButton());
+    scroll.mockClear();
+    view.update({ revealKey: 2 });
+    expect(scroll).toHaveBeenCalled();
+  });
+
+  it("does not scroll without desktop controls", async () => {
+    desk({ desktopControls: false });
+
+    await click(/start recording/i);
+
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it("offers dropping only while a drop would be taken", async () => {
+    slowFile();
+    const view = desk();
+    const hint = () => screen.queryByText("or drop an audio file here");
+
+    view.update({ locked: true });
+    expect(hint()).toBeNull();
+    view.update({ locked: false });
+    expect(hint()).toBeVisible();
+    await choose(audioFile());
+    expect(hint()).toBeNull();
+  });
+
+  it("outlines the panel only while a file is over it", () => {
+    desk();
+
+    const outlines = panel()
+      .className.split(" ")
+      .filter((name) => name.includes("outline"));
+
+    expect(outlines.length).toBeGreaterThan(0);
+    for (const name of outlines) expect(name).toMatch(/^data-drag-over:/);
+  });
+
+  it("holds a file if the panel was locked at any time while reading", async () => {
+    const reader = slowFile();
+    const view = desk();
+    await choose(audioFile("audio/mpeg", "late.mp3"));
+    view.update({ locked: true });
+    view.update({ locked: false });
+
+    await act(async () => reader.ready());
+
+    expect(view.onComplete).not.toHaveBeenCalled();
+    expect(screen.getByRole("group", { name: /late\.mp3/ })).toBeVisible();
+  });
+
+  it("hands a slow file to the parent as it is by then", async () => {
+    const reader = slowFile();
+    const view = desk();
+    await choose(audioFile());
+    const later = vi.fn();
+    view.update({ onComplete: later });
+
+    await act(async () => reader.ready());
+
+    expect(later).toHaveBeenCalledTimes(1);
+    expect(view.onComplete).not.toHaveBeenCalled();
   });
 });
