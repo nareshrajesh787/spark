@@ -15,12 +15,8 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { Coaching, Judgment } from "../analysis/judgments";
-import type {
-  Acoustics,
-  Alignment,
-  Measures,
-  Transcript,
-} from "../analysis/types";
+import type { Transcribed } from "../analysis/providers/transcriber";
+import type { Acoustics, Alignment, Measures } from "../analysis/types";
 import { TALK_TYPES, type TalkType } from "../talks/schema";
 
 const createdAt = () =>
@@ -234,7 +230,7 @@ export const analyses = pgTable(
     run: integer("run").notNull().default(1),
     talk: jsonb("talk").$type<TalkSnapshot>().notNull(),
     acoustics: jsonb("acoustics").$type<Acoustics>(),
-    transcript: jsonb("transcript").$type<Transcript>(),
+    transcript: jsonb("transcript").$type<Transcribed>(),
     measures: jsonb("measures").$type<Measures>(),
     alignment: jsonb("alignment").$type<Alignment>(),
     judgment: jsonb("judgment").$type<Judgment>(),
@@ -283,6 +279,10 @@ export const analysisCharges = pgTable(
     /** The run is over. */
     settled: boolean("settled").notNull().default(false),
     providerJobId: text("provider_job_id"),
+    /** The length the provider billed, when more than was measured. */
+    billedMs: doublePrecision("billed_ms"),
+    /** Deleting the least lately tried first, so no failure holds up others. */
+    jobRemovalTriedAt: timestamptz("job_removal_tried_at"),
     jobRemovedAt: timestamptz("job_removed_at"),
     createdAt: createdAt(),
   },

@@ -1,5 +1,6 @@
 // Server only.
 import { and, asc, eq, isNull, lt, or } from "drizzle-orm";
+import { removeTranscriptsOfDeleted } from "@/analysis/jobs";
 import { logSafely } from "@/auth/log";
 import type { Db } from "@/db/client";
 import { deletedUsers, user, verification } from "@/db/schema";
@@ -16,7 +17,9 @@ import { deleteUserBlobs, userPrefix } from "@/takes/storage";
  *    and sign-in methods with it (all cascade), and their verification records.
  *    Their stored uploads are released; any whose token may still work stay
  *    counted until they expire. A tombstone with the id is left behind.
- * 3. The folder again, for uploads that arrived meanwhile.
+ * 3. Any transcripts still at the speech provider are deleted, if it answers
+ *    soon; the daily clean-up of analyses gets the rest. Then the folder again,
+ *    for uploads that arrived meanwhile.
  * 4. Later, `sweepDeletedAccounts` goes through the folder once more and drops
  *    the tombstone. That covers a failure in step 3 (logged, not thrown: the
  *    account is gone, so its owner has nothing left to retry), a commit in step
@@ -49,6 +52,7 @@ export async function deleteAccount(db: Db, userId: string): Promise<void> {
     await releaseUserUploads(tx, userId);
     await tx.insert(deletedUsers).values({ userId });
   });
+  await removeTranscriptsOfDeleted(db, { userId });
   try {
     await deleteUserBlobs(userId);
   } catch (error) {

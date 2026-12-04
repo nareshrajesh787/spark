@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, StrictStr, ValidationError
 
-from analyze import AudioError, decode, measure
+from analyze import AudioError, measure, read
 from auth import Refusal, require_secret
 
 # The size limit of a take (`web/src/takes/limits.ts`).
@@ -114,10 +114,10 @@ def analyze_take(
         with tempfile.NamedTemporaryFile() as file:
             download(url, file, transport)
             try:
-                samples = decode(file.name)
+                samples, span = read(file.name)
             except AudioError as error:
                 raise Refusal(422, error.code) from None
-        return measure(samples)
+        return measure(samples, span)
     finally:
         slots.release()
 

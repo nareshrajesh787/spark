@@ -64,15 +64,23 @@ export function fakeTranscriber({
 }: {
   words: Word[];
   pendingPolls?: number;
-}): Transcriber & { submitted: string[]; removed: string[] } {
+}): Transcriber & {
+  submitted: string[];
+  /** The `endAtMs` of each submission. */
+  ends: (number | undefined)[];
+  removed: string[];
+} {
   const submitted: string[] = [];
+  const ends: (number | undefined)[] = [];
   const removed: string[] = [];
   let pending = pendingPolls;
   return {
     submitted,
+    ends,
     removed,
-    async submit(audioUrl) {
+    async submit(audioUrl, options) {
       submitted.push(audioUrl);
+      ends.push(options?.endAtMs);
       return `fake-job-${submitted.length}`;
     },
     async poll(jobId) {

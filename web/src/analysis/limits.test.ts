@@ -43,9 +43,67 @@ describe("spend and daily limits", () => {
   let db: Db;
   beforeEach(async () => void (db = await createTestDb()));
 
+  const HOUR_LATER = new Date(NOW.getTime() + 3_600_000);
+  const NEXT_MONTH = new Date("2027-01-01T00:00:00Z");
+
+  /** A run that is over, having spent `usd`. */
+  async function spent(n: number, usd: number, unknown = false) {
+    await reserveSpend(db, charge(n, usd), options);
+    await precharge(db, charge(n, usd).id, usd, options);
+    await resolveCharge(db, charge(n, usd).id, {
+      precharged: usd,
+      actual: usd,
+      unknown,
+    });
+    await settleCharge(db, charge(n, usd).id);
+  }
+
+  it("says to try again soon when only runs under way fill the cap", async () => {
+    await spent(1, 1);
+    await reserveSpend(db, charge(2, 4), options);
+
+    expect(await reserveSpend(db, charge(3, 0.5), options)).toEqual({
+      ok: false,
+      code: "monthly-cap",
+      retryAfter: HOUR_LATER,
+    });
+    // Also for someone only being told they are at the cap.
+    expect(await checkLimits(db, "user-b", 0, options)).toMatchObject({
+      retryAfter: HOUR_LATER,
+    });
+  });
+
+  it.each([
+    ["spent", () => spent(1, 5)],
+    ["held by calls whose cost is unknown", () => spent(1, 5, true)],
+    [
+      "held by a run long dead",
+      () =>
+        reserveSpend(db, charge(1, 5), {
+          ...options,
+          now: new Date(NOW.getTime() - 3 * 3_600_000),
+        }),
+    ],
+  ])("says to wait for next month when the cap is %s", async (_, fill) => {
+    await fill();
+
+    expect(await reserveSpend(db, charge(2, 0.5), options)).toMatchObject({
+      retryAfter: NEXT_MONTH,
+    });
+  });
+
+  it("says next month for an analysis too dear even once runs finish", async () => {
+    await spent(1, 3);
+    await reserveSpend(db, charge(2, 1), options);
+
+    expect(await reserveSpend(db, charge(3, 2.5), options)).toMatchObject({
+      retryAfter: NEXT_MONTH,
+    });
+  });
+
   it("reserves up to the cap and no further", async () => {
-    expect(await reserveSpend(db, charge(1, 3), options)).toEqual({ ok: true });
-    expect(await reserveSpend(db, charge(2, 2), options)).toEqual({ ok: true });
+    await spent(1, 3);
+    await spent(2, 2);
     expect(await reserveSpend(db, charge(3, 0.01), options)).toEqual({
       ok: false,
       code: "monthly-cap",

@@ -49,6 +49,22 @@ describe("submit", () => {
     });
   });
 
+  it("asks for no more audio than was measured", async () => {
+    const { fetch, transcriber } = setup(submitted);
+
+    await transcriber.submit(AUDIO, { endAtMs: 65_000.4 });
+
+    expect(JSON.parse(String(sent(fetch).init.body)).audio_end_at).toBe(65_001);
+  });
+
+  it("keeps the length the provider heard", async () => {
+    const { transcriber } = setup({ ...completed, audio_duration: 3600 });
+
+    expect(await transcriber.poll(JOB)).toMatchObject({
+      audioDurationMs: 3_600_000,
+    });
+  });
+
   it("uses the configured speech model", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () =>
       Response.json(submitted),
@@ -131,6 +147,7 @@ describe("poll", () => {
     await expect(transcriber.poll(JOB)).resolves.toEqual({
       providerJobId: JOB,
       language: "en",
+      audioDurationMs: 2_000,
       words: [
         { text: "Um,", startMs: 120, endMs: 360, confidence: 0.91 },
         { text: "hello", startMs: 900, endMs: 1220, confidence: 0.99 },

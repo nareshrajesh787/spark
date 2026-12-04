@@ -35,6 +35,8 @@ CREATE TABLE "analysis_charges" (
 	"unknown" boolean DEFAULT false NOT NULL,
 	"settled" boolean DEFAULT false NOT NULL,
 	"provider_job_id" text,
+	"billed_ms" double precision,
+	"job_removal_tried_at" timestamp with time zone,
 	"job_removed_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );

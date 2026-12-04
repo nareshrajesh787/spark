@@ -20,6 +20,8 @@ const transcriptSchema = z.discriminatedUnion("status", [
   z.object({
     status: z.literal("completed"),
     language_code: z.string().nullish(),
+    /** Whole seconds, of the file. */
+    audio_duration: z.number().nonnegative().nullish(),
     words: z
       .array(
         z.object({
@@ -57,12 +59,15 @@ export function createAssemblyAi({
   const jobUrl = (jobId: string) => `${BASE}/${encodeURIComponent(jobId)}`;
 
   return {
-    async submit(audioUrl) {
+    async submit(audioUrl, { endAtMs } = {}) {
       try {
         const response = await call(BASE, {
           method: "POST",
           body: JSON.stringify({
             audio_url: audioUrl,
+            // Bills no more than this, however long the file turns out to be:
+            // https://www.assemblyai.com/docs/billing-and-pricing
+            ...(endAtMs !== undefined && { audio_end_at: Math.ceil(endAtMs) }),
             speech_models: model
               ? [model]
               : [DEFAULT_ASSEMBLYAI_MODEL, FALLBACK_MODEL],
@@ -107,6 +112,9 @@ export function createAssemblyAi({
       if (job.status !== "completed") return "pending";
       return {
         providerJobId: jobId,
+        ...(job.audio_duration != null && {
+          audioDurationMs: job.audio_duration * 1000,
+        }),
         language: job.language_code ?? "en",
         words: (job.words ?? []).map(({ text, start, end, confidence }) => ({
           text,

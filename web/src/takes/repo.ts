@@ -1,5 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
+import { removeTranscriptsOfDeleted } from "@/analysis/jobs";
 import { logSafely } from "@/auth/log";
 import type { Db } from "@/db/client";
 import { TAKE_KINDS, takes, type Take } from "@/db/schema";
@@ -255,4 +256,5 @@ export async function deleteTake(
   await deleteBlobs([take.blobPathname]);
   await releaseUploads(db, [take.blobPathname]);
   await db.delete(takes).where(ownTake(userId, take.id));
+  await removeTranscriptsOfDeleted(db, { takeIds: [take.id] });
 }

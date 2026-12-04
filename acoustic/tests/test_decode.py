@@ -1,9 +1,19 @@
 import av
 import numpy as np
 import pytest
-from media import CONTAINERS, encode, one_frame, silence, tone
+from media import (
+    CONTAINERS,
+    as_recorded,
+    encode,
+    one_frame,
+    silence,
+    tone,
+    two_tracks,
+    with_cover_art,
+    with_video,
+)
 
-from analyze import SAMPLE_RATE, AudioError, decode
+from analyze import SAMPLE_RATE, AudioError, decode, measure, read
 
 
 @pytest.mark.parametrize("kind", CONTAINERS)
@@ -123,3 +133,47 @@ def test_refuses_an_overlong_frame_before_resampling_it(tmp_path, monkeypatch, r
 
     assert error.value.code == "too-long"
     assert resampled == []
+
+
+@pytest.mark.parametrize("make", [two_tracks, with_video])
+def test_refuses_anything_but_one_audio_stream(tmp_path, make):
+    path = make(tmp_path / "take")
+
+    with pytest.raises(AudioError) as error:
+        decode(path)
+
+    assert error.value.code == "undecodable"
+
+
+def test_cover_art_is_not_a_video_stream(tmp_path):
+    path = with_cover_art(tmp_path / "a.mp3")
+    with av.open(str(path)) as file:
+        assert file.streams.video  # or the test shows nothing
+
+    assert len(decode(path)) / SAMPLE_RATE == pytest.approx(2, abs=0.15)
+
+
+@pytest.mark.parametrize("kind", CONTAINERS)
+def test_the_length_of_ordinary_audio_is_what_it_holds(tmp_path, kind):
+    path = encode(tmp_path / f"a.{CONTAINERS[kind][0]}", tone(3), kind)
+
+    assert measure(*read(path))["durationMs"] == pytest.approx(3000, abs=150)
+
+
+@pytest.mark.parametrize("kind", ["chrome", "safari", "firefox"])
+def test_reads_what_browsers_record(tmp_path, kind):
+    path = as_recorded(tmp_path / "take", kind)
+
+    assert measure(*read(path))["durationMs"] == pytest.approx(3000, abs=150)
+
+
+def test_missing_stretches_of_timestamps_count_towards_the_length(tmp_path):
+    path = encode(tmp_path / "a.webm", tone(5), "webm/opus", gap_after=1000)
+
+    samples, extent = read(path)
+    result = measure(samples, extent)
+
+    assert len(samples) / SAMPLE_RATE == pytest.approx(5, abs=0.15)
+    assert result["durationMs"] == pytest.approx(1_005_000, abs=200)
+    # Windows describe the sound there is, so none lies past it.
+    assert result["pitch"]["windows"][-1]["endMs"] <= 5200

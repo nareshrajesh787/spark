@@ -33,7 +33,12 @@ Authorization: Bearer <ACOUSTIC_SECRET>
 ## What is measured
 
 - Audio is decoded to mono 16 kHz. WebM, MP4/M4A, MP3, WAV, Ogg and AAC are
-  accepted, at 8 kHz or more; the download is deleted when the request ends.
+  accepted, at 8 kHz or more, with exactly one audio stream and no video (cover
+  art aside); anything else is `undecodable`. The download is deleted when the
+  request ends.
+- **Length** (`durationMs`) is the longer of the sound decoded and the span of
+  its timestamps, so gaps count. The 20-minute limit applies to both. The other
+  measures, windows included, describe the decoded sound.
 - **Pitch** (Praat, 60-500 Hz): `medianHz`, and `rangeSemitones` between the
   5th and 95th percentiles. With no voiced sound both are 0. A 15 s window with
   under 200 ms of voiced sound has `medianHz: null`.

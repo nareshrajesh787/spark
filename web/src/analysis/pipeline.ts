@@ -23,6 +23,8 @@ import {
 } from "./judge";
 import {
   analysisCostUsd,
+  capRetryAfter,
+  chargeOverrun,
   monthlyCapUsd,
   precharge,
   reserveSpend,
@@ -45,7 +47,7 @@ import {
   modelCostUsd,
   transcriptionCostUsd,
 } from "./providers/pricing";
-import type { Transcriber } from "./providers/transcriber";
+import type { Transcribed, Transcriber } from "./providers/transcriber";
 import {
   activeRun,
   isActive,
@@ -263,17 +265,17 @@ export async function reserveStep(deps: Deps, ref: Ref): Promise<StepResult> {
   });
 }
 
-const overCap = (deps: Deps, ref: Ref) => {
-  const now = deps.now();
-  const retryAfter = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1),
-  );
+async function overCap(deps: Deps, ref: Ref, usd: number) {
+  const retryAfter = await capRetryAfter(deps.db, usd, {
+    capUsd: monthlyCapUsd(deps.env),
+    now: deps.now(),
+  });
   return end(deps, ref, {
     status: "limited",
     errorCode: "monthly-cap",
     retryAfter,
   });
-};
+}
 
 /**
  * Records a submitted job: in the ledger first and whatever has happened to the
@@ -342,12 +344,14 @@ export async function submitStep(deps: Deps, ref: Ref): Promise<StepResult> {
   }
   if (!added) {
     await release();
-    return overCap(deps, ref);
+    return overCap(deps, ref, cost);
   }
 
   let jobId: string;
   try {
-    jobId = await transcriber.submit(audioUrl);
+    jobId = await transcriber.submit(audioUrl, {
+      endAtMs: longestExpected(analysis),
+    });
   } catch (error) {
     if (!(error instanceof ProviderError)) throw error;
     if (error.retryable) {
@@ -387,6 +391,21 @@ export async function submitStep(deps: Deps, ref: Ref): Promise<StepResult> {
   }
 }
 
+/** The most audio a transcription of this take should find. */
+const longestExpected = ({ acoustics }: Analysis) =>
+  acoustics!.durationMs + DECODE_TOLERANCE_MS;
+
+/**
+ * The length the provider heard, if the file holds more than was measured: what
+ * is billed can't be trusted to our measure of it.
+ */
+function unexpectedLength(analysis: Analysis, transcript: Transcribed) {
+  const heard = transcript.audioDurationMs;
+  return heard !== undefined && heard > longestExpected(analysis)
+    ? heard
+    : null;
+}
+
 /** Asks for the transcript, and saves it once it is ready. */
 export async function pollStep(
   deps: Deps,
@@ -394,7 +413,8 @@ export async function pollStep(
 ): Promise<StepResult | "pending"> {
   const found = await current(deps, ref);
   if (!found) return "stop";
-  const { transcript, providerJobId } = found.analysis;
+  const { analysis } = found;
+  const { transcript, providerJobId } = analysis;
   if (transcript) return "next";
   if (!providerJobId) return fail(deps, ref, "submit-unknown");
 
@@ -415,6 +435,20 @@ export async function pollStep(
   if (result === "pending") {
     return (await save(deps, ref, {})) ? "pending" : "stop";
   }
+  const billedMs = unexpectedLength(analysis, result);
+  if (billedMs !== null) {
+    const cost = (ms: number) => transcriptionCostUsd(ms, speechModel(deps));
+    // To the ledger first, whatever has become of the take.
+    await chargeOverrun(deps.db, providerJobId, {
+      billedMs,
+      extraUsd: cost(billedMs) - cost(analysis.acoustics!.durationMs),
+    });
+    return end(deps, ref, {
+      status: "failed",
+      errorCode: "too-long",
+      transcript: result,
+    });
+  }
   return proceed(deps, ref, { status: "measuring", transcript: result });
 }
 
@@ -424,6 +458,10 @@ export async function measureStep(deps: Deps, ref: Ref): Promise<StepResult> {
   const analysis = found?.analysis;
   if (!analysis?.transcript || !analysis.acoustics) return "stop";
   const { talk, transcript, acoustics } = analysis;
+  // Again here, for a retry, which finds the transcript already saved.
+  if (unexpectedLength(analysis, transcript) !== null) {
+    return fail(deps, ref, "too-long");
+  }
   if (transcript.words.length < MIN_WORDS) return noSpeech(deps, ref);
   if (analysis.measures) return "next";
   return proceed(deps, ref, {
@@ -456,6 +494,10 @@ class RunGoneError extends Error {
 }
 class OverCapError extends Error {
   override name = "OverCapError";
+
+  constructor(readonly usd: number) {
+    super("The monthly cap is reached");
+  }
 }
 class DisabledError extends Error {
   override name = "DisabledError";
@@ -487,7 +529,7 @@ function charged(
       });
       const options = { capUsd: monthlyCapUsd(deps.env) };
       if (!(await precharge(deps.db, id, worst, options))) {
-        throw new OverCapError();
+        throw new OverCapError(worst);
       }
       const record = (usage: Usage | undefined, unknown: boolean) => {
         if (usage) answeredBy = usage.model;
@@ -527,7 +569,7 @@ async function modelFailure(
   code: "judging-failed" | "coaching-failed",
 ): Promise<"stop"> {
   if (error instanceof RunGoneError) return "stop";
-  if (error instanceof OverCapError) return overCap(deps, ref);
+  if (error instanceof OverCapError) return overCap(deps, ref, error.usd);
   if (error instanceof DisabledError) return fail(deps, ref, "disabled");
   if (error instanceof NotEnoughSpeechError) return noSpeech(deps, ref);
   if (error instanceof InvalidOutputError) return fail(deps, ref, code);

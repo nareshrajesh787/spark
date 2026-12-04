@@ -299,7 +299,7 @@ def test_a_failed_request_gives_its_slot_back(tmp_path, monkeypatch, blob):
 def test_holds_a_slot_while_measuring(tmp_path, monkeypatch, blob):
     free = []
 
-    def spy(samples):
+    def spy(*measured):
         taken = 0
         while main.slots.acquire(blocking=False):
             taken += 1

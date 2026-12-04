@@ -15,6 +15,7 @@ import {
   start,
   type Fakes,
 } from "@/analysis/pipeline-testing";
+import { DELETION_WAIT_MS } from "@/analysis/jobs";
 import { monthSpendUsd } from "@/analysis/limits";
 import {
   coachStep,
@@ -63,7 +64,10 @@ describe("the analysis of a take", () => {
     fakes = fakeDeps(db);
     live.deps = fakes.deps;
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
 
   /** Runs the steps up to and including a saved transcript. */
   async function transcribed(ref: Ref) {
@@ -366,6 +370,90 @@ describe("the analysis of a take", () => {
     });
   });
 
+  describe("when the provider heard more than was measured", () => {
+    const HOUR_COST = 0.21;
+
+    function heard(audioDurationMs: number) {
+      const poll = fakes.transcriber.poll.bind(fakes.transcriber);
+      return vi
+        .spyOn(fakes.transcriber, "poll")
+        .mockImplementation(async (jobId) => {
+          const result = await poll(jobId);
+          return result === "pending" ? result : { ...result, audioDurationMs };
+        });
+    }
+
+    it("asks the provider to stop where the measured audio does", async () => {
+      const { ref } = await seedTake(fakes);
+
+      await analyzeTake(ref);
+
+      expect(fakes.transcriber.ends).toEqual([65_000]);
+    });
+
+    it("charges what is billed, fails the take and judges nothing", async () => {
+      heard(3_600_000);
+      const { take, ref } = await seedTake(fakes);
+
+      await analyzeTake(ref);
+
+      const saved = await analysisOf(db, take.id);
+      expect(saved).toMatchObject({ status: "failed", errorCode: "too-long" });
+      expect(fakes.model.requests).toEqual([]);
+      const [charge] = await charges(db);
+      expect(charge!.spentUsd).toBeCloseTo(HOUR_COST);
+      expect(saved.costUsd).toBeCloseTo(HOUR_COST);
+      expect(await monthSpendUsd(db, fakes.deps.now())).toBeCloseTo(HOUR_COST);
+      expect(fakes.transcriber.removed).toEqual(["fake-job-1"]);
+    });
+
+    it("charges it once, and still judges nothing on a retry", async () => {
+      heard(3_600_000);
+      const { take, ref } = await seedTake(fakes);
+      await listenStep(fakes.deps, ref);
+      await reserveStep(fakes.deps, ref);
+      await submitStep(fakes.deps, ref);
+      await pollStep(fakes.deps, ref);
+      await pollStep(fakes.deps, ref);
+
+      await analyzeTake((await retry(take.id)).ref);
+
+      expect((await analysisOf(db, take.id)).errorCode).toBe("too-long");
+      expect(fakes.model.requests).toEqual([]);
+      expect(fakes.transcriber.submitted).toHaveLength(1);
+      expect((await analysisOf(db, take.id)).costUsd).toBeCloseTo(HOUR_COST);
+    });
+
+    it("charges it even if the take is deleted as the answer arrives", async () => {
+      const { take, ref } = await seedTake(fakes);
+      captureConsole();
+      vi.spyOn(fakes.transcriber, "poll").mockImplementation(
+        async (providerJobId) => {
+          await deleteTake(db, USER, take.id);
+          return {
+            words: makeWords(145),
+            language: "en",
+            providerJobId,
+            audioDurationMs: 3_600_000,
+          };
+        },
+      );
+
+      await analyzeTake(ref);
+
+      expect(await monthSpendUsd(db, fakes.deps.now())).toBeCloseTo(HOUR_COST);
+    });
+
+    it("allows for the provider rounding the length", async () => {
+      heard(65_000);
+      const { take, ref } = await seedTake(fakes);
+
+      await analyzeTake(ref);
+
+      expect((await analysisOf(db, take.id)).status).toBe("done");
+    });
+  });
+
   describe("retries", () => {
     it("repeats no paid call when steps run twice", async () => {
       const { take, ref } = await seedTake(fakes);
@@ -640,6 +728,66 @@ describe("the analysis of a take", () => {
       ["the talk", ({ talkId }) => deleteTalk(db, USER, talkId)],
       ["the account", () => deleteAccount(db, USER)],
     ];
+
+    // The deletion's own attempt finds no provider key here, and says so.
+    beforeEach(() => void captureConsole());
+
+    it.each(deletions)(
+      "removes the provider's transcript right away when %s goes",
+      async (_, remove) => {
+        const { take, talk, ref } = await seedTake(fakes);
+        await listenStep(fakes.deps, ref);
+        await reserveStep(fakes.deps, ref);
+        await submitStep(fakes.deps, ref);
+        vi.stubEnv("ASSEMBLYAI_API_KEY", "test-key");
+        const fetch = vi
+          .spyOn(globalThis, "fetch")
+          .mockImplementation(async () => new Response("{}"));
+
+        await remove({ takeId: take.id, talkId: talk.id });
+
+        expect(
+          fetch.mock.calls.map(([url, init]) => [url, init!.method]),
+        ).toEqual([
+          ["https://api.assemblyai.com/v2/transcript/fake-job-1", "DELETE"],
+        ]);
+        expect((await charges(db))[0]!.jobRemovedAt).not.toBeNull();
+      },
+    );
+
+    it.each(deletions)(
+      "still deletes %s when the provider can't be reached",
+      async (_, remove) => {
+        const { take, talk, ref } = await seedTake(fakes);
+        await listenStep(fakes.deps, ref);
+        await reserveStep(fakes.deps, ref);
+        await submitStep(fakes.deps, ref);
+        vi.stubEnv("ASSEMBLYAI_API_KEY", "test-key");
+        vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("down"));
+
+        await remove({ takeId: take.id, talkId: talk.id });
+
+        expect(await db.select().from(analyses)).toEqual([]);
+        expect((await charges(db))[0]!.jobRemovedAt).toBeNull();
+      },
+    );
+
+    it("doesn't keep a deletion waiting for a provider that never answers", async () => {
+      const { take, ref } = await seedTake(fakes);
+      await listenStep(fakes.deps, ref);
+      await reserveStep(fakes.deps, ref);
+      await submitStep(fakes.deps, ref);
+      vi.stubEnv("ASSEMBLYAI_API_KEY", "test-key");
+      vi.spyOn(globalThis, "fetch").mockImplementation(
+        () => new Promise<never>(() => {}),
+      );
+      const began = Date.now();
+
+      await deleteTake(db, USER, take.id);
+
+      expect(Date.now() - began).toBeLessThan(DELETION_WAIT_MS + 5_000);
+      expect(await db.select().from(analyses)).toEqual([]);
+    });
 
     it.each(deletions)(
       "stops, resurrecting nothing, when %s goes during transcription",

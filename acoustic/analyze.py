@@ -1,10 +1,12 @@
 """Decodes a take and measures its pitch and loudness."""
 
+import math
 from collections.abc import Iterator
 
 import av
 import numpy as np
 import parselmouth
+from av.stream import Disposition
 
 SAMPLE_RATE = 16_000
 # The longest take is 20 minutes; recorders overshoot a little.
@@ -48,59 +50,106 @@ class AudioError(Exception):
 
 
 def decode(path) -> np.ndarray:
-    """The first audio stream as mono 16 kHz samples."""
+    """The audio as mono 16 kHz samples."""
+    return read(path)[0]
+
+
+def read(path) -> tuple[np.ndarray, float]:
+    """The audio as mono 16 kHz samples, and the seconds its timestamps span.
+
+    The span can be far longer than the sound: stretches without samples are
+    time all the same, to whoever transcribes the file."""
     chunks: list[np.ndarray] = []
+    span = _Span()
     try:
         with av.open(str(path), options=_OPEN_OPTIONS) as file:
-            if not file.streams.audio:
-                raise AudioError("undecodable")
-            chunks.extend(_resampled(file))
+            chunks.extend(_resampled(file, _only_audio(file), span))
     except (av.FFmpegError, ValueError) as error:
         raise AudioError("undecodable") from error
     if not sum(map(len, chunks)):
         raise AudioError("undecodable")
-    return np.concatenate(chunks)
+    return np.concatenate(chunks), span.seconds
 
 
-def _resampled(file) -> Iterator[np.ndarray]:
+def _only_audio(file):
+    """The file's one audio stream. With a second, or with video, what is
+    measured here need not be what is transcribed, and billed, elsewhere."""
+    video = [
+        stream
+        for stream in file.streams.video
+        # Cover art is a still picture in the file's tags.
+        if not stream.disposition & Disposition.attached_pic
+    ]
+    if len(file.streams.audio) != 1 or video:
+        raise AudioError("undecodable")
+    return file.streams.audio[0]
+
+
+class _Span:
+    """From the earliest timestamp seen to the latest end."""
+
+    def __init__(self):
+        self.start = math.inf
+        self.end = -math.inf
+
+    def add(self, start: float, length: float):
+        self.start = min(self.start, start)
+        self.end = max(self.end, start + length)
+        if self.seconds > MAX_SECONDS:
+            raise AudioError("too-long")
+
+    @property
+    def seconds(self) -> float:
+        return max(self.end - self.start, 0.0)
+
+
+def _resampled(file, stream, span: _Span) -> Iterator[np.ndarray]:
     resampler = av.AudioResampler(format="flt", layout="mono", rate=SAMPLE_RATE)
-    first = None
     seconds = 0.0
-    for packet in file.demux(file.streams.audio[0]):
+    decoded = False
+    for packet in file.demux(stream):
+        # Taken before decoding, which may alter the packet.
+        timed = packet.pts is not None and (
+            float(packet.pts * packet.time_base),
+            float((packet.duration or 0) * packet.time_base),
+        )
         try:
             frames = packet.decode()
         except av.InvalidDataError:
-            continue  # a damaged packet costs a moment, not the take
+            frames = []  # a damaged packet costs a moment, not the take
         for frame in frames:
             # Both limits apply before resampling, which allocates for the result.
             if frame.sample_rate < MIN_SAMPLE_RATE:
                 raise AudioError("undecodable")
-            seconds += frame.samples / frame.sample_rate
+            length = frame.samples / frame.sample_rate
+            seconds += length
             if seconds > MAX_SECONDS:
                 raise AudioError("too-long")
             if frame.time is not None:
-                # Gaps in the timestamps are time too, though they hold no samples.
-                first = frame.time if first is None else first
-                if frame.time - first > MAX_SECONDS:
-                    raise AudioError("too-long")
+                span.add(frame.time, length)
                 frame.pts = None
+            decoded = True
             for out in resampler.resample(frame):
                 yield out.to_ndarray()[0]
-    if first is not None:
+        # Packets too, as one that cannot be decoded still takes up its time.
+        if timed:
+            span.add(*timed)
+    if decoded:
         for out in resampler.resample(None):
             yield out.to_ndarray()[0]
 
 
-def measure(samples: np.ndarray) -> dict:
+def measure(samples: np.ndarray, span_seconds: float = 0.0) -> dict:
     """`Acoustics`, as `web/src/analysis/types.ts` declares it. Levels are in
-    dB relative to full scale."""
+    dB relative to full scale. `durationMs` is the longer of the sound decoded
+    and the span of its timestamps; everything else describes the sound."""
     duration_ms = round(len(samples) * 1000 / SAMPLE_RATE)
     windows = [
         (start, min(start + WINDOW_MS, duration_ms))
         for start in range(0, duration_ms, WINDOW_MS)
     ]
     return {
-        "durationMs": duration_ms,
+        "durationMs": max(duration_ms, round(span_seconds * 1000)),
         "pitch": _pitch(samples, windows),
         "loudness": _loudness(samples, windows, duration_ms),
     }

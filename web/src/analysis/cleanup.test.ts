@@ -7,6 +7,7 @@ import { analyses, analysisCharges } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import { deleteTake } from "@/takes/repo";
 import { cleanUpAnalyses } from "./cleanup";
+import { removeTranscripts } from "./jobs";
 import { listenStep, reserveStep, submitStep } from "./pipeline";
 import {
   analysisOf,
@@ -56,6 +57,7 @@ describe("the daily clean-up of analyses", () => {
   });
 
   it("removes the transcript of a deleted take, even with analysis off", async () => {
+    captureConsole();
     const { take } = await submitted();
     await deleteTake(db, "user-a", take.id);
     fakes.env.ANALYSIS_ENABLED = "false";
@@ -141,6 +143,33 @@ describe("the daily clean-up of analyses", () => {
       transcriptsRemoved: 2,
     });
     vi.useRealTimers();
+  });
+
+  it("doesn't let transcripts that won't delete starve the others", async () => {
+    captureConsole();
+    await db.insert(analysisCharges).values(
+      [1, 2, 3].map((n) => ({
+        id: `gone:${n}`,
+        analysisId: crypto.randomUUID(),
+        takeId: crypto.randomUUID(),
+        userId: "user-a",
+        reservedUsd: 0.1,
+        providerJobId: `job-${n}`,
+        createdAt: new Date(fakes.deps.now().getTime() - (4 - n) * 1000),
+      })),
+    );
+    const tried: string[] = [];
+    vi.spyOn(fakes.transcriber, "remove").mockImplementation(async (job) => {
+      tried.push(job);
+      if (job !== "job-3") throw new Error("refused");
+    });
+
+    for (let day = 0; day < 4; day++) {
+      await removeTranscripts(fakes.deps, { limit: 1 });
+      later(24 * HOUR);
+    }
+
+    expect(tried).toEqual(["job-1", "job-2", "job-3", "job-1"]);
   });
 
   it("needs no provider key when there is nothing to remove", async () => {

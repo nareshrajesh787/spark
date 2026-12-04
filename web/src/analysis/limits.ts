@@ -7,13 +7,16 @@
 // over and every call's cost is known; from then on, as what was spent. The
 // monthly cap sums the charges made this calendar month (UTC), and the daily
 // limit counts an account's charges of the last 24 hours.
-import { and, asc, eq, gt, gte, lt, sql, sum } from "drizzle-orm";
+import { and, asc, eq, gt, gte, isNull, lt, sql, sum } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { analysisCharges } from "@/db/schema";
 
 export const DAILY_ANALYSES = 10;
 const DEFAULT_CAP_USD = 5;
 const DAY_MS = 24 * 60 * 60_000;
+const HOUR_MS = 60 * 60_000;
+/** Longer than any run takes: an unfinished charge older than this is lost. */
+const IN_FLIGHT_MS = 2 * HOUR_MS;
 /** Sums of fractions of a cent are not exact. */
 const ROUNDING_USD = 1e-9;
 
@@ -53,6 +56,42 @@ export async function monthSpendUsd(db: Db, now: Date): Promise<number> {
   return Number(row?.usd ?? 0);
 }
 
+/**
+ * How much of the month's count is only set aside by runs under way, and may be
+ * given back as they finish.
+ */
+async function heldByRunsUnderWayUsd(db: Db, now: Date): Promise<number> {
+  const [row] = await db
+    .select({ usd: sum(sql`greatest(${reservedUsd} - ${spentUsd}, 0)`) })
+    .from(analysisCharges)
+    .where(
+      and(
+        eq(settled, false),
+        eq(unknown, false),
+        gte(analysisCharges.createdAt, monthStart(now)),
+        gt(analysisCharges.createdAt, new Date(now.getTime() - IN_FLIGHT_MS)),
+      ),
+    );
+  return Number(row?.usd ?? 0);
+}
+
+/**
+ * When to try again after the monthly cap refused `usd`: in an hour if runs
+ * under way are all that stand in the way, and otherwise next month.
+ */
+export async function capRetryAfter(
+  db: Db,
+  usd: number,
+  { capUsd, now }: Options,
+): Promise<Date> {
+  const nextMonth = monthStart(now, 1);
+  const firm =
+    (await monthSpendUsd(db, now)) - (await heldByRunsUnderWayUsd(db, now));
+  const roomLater = firm + usd <= capUsd + ROUNDING_USD && firm < capUsd;
+  if (!roomLater) return nextMonth;
+  return new Date(Math.min(now.getTime() + HOUR_MS, nextMonth.getTime()));
+}
+
 /** What all of an analysis's runs count as. */
 export async function analysisCostUsd(
   db: Db,
@@ -73,8 +112,9 @@ export async function checkLimits(
   db: Db,
   userId: string,
   usd: number,
-  { capUsd, now }: Options,
+  options: Options,
 ): Promise<LimitRefusal | null> {
+  const { capUsd, now } = options;
   const recent = await db
     .select({ createdAt: analysisCharges.createdAt })
     .from(analysisCharges)
@@ -88,7 +128,8 @@ export async function checkLimits(
   const spent = await monthSpendUsd(db, now);
   // Nothing left refuses even an analysis expected to cost nothing.
   if (spent + usd > capUsd + ROUNDING_USD || spent >= capUsd) {
-    return { ok: false, code: "monthly-cap", retryAfter: monthStart(now, 1) };
+    const retryAfter = await capRetryAfter(db, usd, options);
+    return { ok: false, code: "monthly-cap", retryAfter };
   }
   if (recent.length >= DAILY_ANALYSES) {
     // When enough of them have left the window.
@@ -201,6 +242,30 @@ export async function resolveCharge(
       unknown: call.unknown ? true : undefined,
     })
     .where(eq(analysisCharges.id, chargeId));
+}
+
+/**
+ * Adds what a job turned out to cost beyond what its submission was charged.
+ * Past the cap if need be, since it has been billed; and once per job, however
+ * often it is reported. Works from the job id, as the take may be gone.
+ */
+export async function chargeOverrun(
+  db: Db,
+  jobId: string,
+  { billedMs, extraUsd }: { billedMs: number; extraUsd: number },
+): Promise<void> {
+  await db
+    .update(analysisCharges)
+    .set({
+      billedMs,
+      spentUsd: sql`${spentUsd} + ${extraUsd}::double precision`,
+    })
+    .where(
+      and(
+        eq(analysisCharges.providerJobId, jobId),
+        isNull(analysisCharges.billedMs),
+      ),
+    );
 }
 
 /** The run is over: from now on its charge counts as what it spent, if known. */
