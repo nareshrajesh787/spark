@@ -1,5 +1,7 @@
 // What the coach says: something that worked, what to fix, what to keep.
 import type { Coaching } from "@/analysis/judgments";
+import { CheckIcon } from "@/components/ui/icons";
+import { Summary } from "@/components/ui/Summary";
 import { MomentChip, PlayThisMoment } from "./moments";
 
 export function CoachNote({ coaching }: { coaching: Coaching }) {
@@ -8,12 +10,18 @@ export function CoachNote({ coaching }: { coaching: Coaching }) {
   return (
     <div className="flex flex-col gap-5">
       {opener && (
-        <div className="flex flex-col items-start gap-2 px-2">
-          <p className="max-w-prose font-display text-xl font-semibold @md:text-2xl text-balance wrap-anywhere">
+        <section className="flex flex-col items-start gap-3 rounded-xl border-4 border-coral bg-surf px-6 py-5 @md:px-8 @md:py-6">
+          <h3 className="flex items-center gap-2.5 text-xl">
+            <span className="grid size-8 place-items-center rounded-full bg-coral text-oncoral">
+              <CheckIcon />
+            </span>
+            What worked
+          </h3>
+          <p className="max-w-prose text-lg font-semibold text-balance wrap-anywhere">
             {opener.text}
           </p>
           <MomentChip moment={opener.moment} detail="hear it" />
-        </div>
+        </section>
       )}
 
       <section
@@ -69,10 +77,10 @@ export function CoachNote({ coaching }: { coaching: Coaching }) {
       )}
 
       {otherIssues.length > 0 && (
-        <details className="rounded-lg bg-surf px-5">
-          <summary className="flex min-h-control-md cursor-pointer items-center rounded-md font-semibold">
+        <details className="group rounded-lg bg-surf px-5">
+          <Summary className="font-semibold">
             Also noticed, for later ({otherIssues.length})
-          </summary>
+          </Summary>
           <ul className="flex list-disc flex-col gap-1.5 pb-4 pl-5 wrap-anywhere">
             {otherIssues.map((issue, index) => (
               <li key={index}>{issue}</li>

@@ -41,6 +41,12 @@ export const StopIcon = ({ size = 18 }: { size?: number }) => (
   </Icon>
 );
 
+export const ChevronIcon = () => (
+  <Icon size={20}>
+    <path {...stroke} strokeWidth={2.2} d="m5 7.5 5 5 5-5" />
+  </Icon>
+);
+
 export const CheckIcon = () => (
   <Icon size={14}>
     <path {...stroke} strokeWidth={2.6} d="m4 10.5 4 4 8-9" />

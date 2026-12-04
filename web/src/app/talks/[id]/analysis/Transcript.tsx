@@ -1,6 +1,7 @@
 import { findFillers } from "@/analysis/fillers";
 import type { Word } from "@/analysis/types";
 import { cx } from "@/components/ui/cx";
+import { Summary } from "@/components/ui/Summary";
 import { transcriptLines } from "./format";
 import { MomentChip } from "./moments";
 
@@ -8,10 +9,10 @@ export function Transcript({ words }: { words: Word[] }) {
   const { indices } = findFillers(words);
   const fillers = new Set([...indices].map((i) => words[i]));
   return (
-    <details className="rounded-lg bg-surf px-5">
-      <summary className="flex min-h-control-md cursor-pointer items-center rounded-md font-display text-xl font-extrabold">
+    <details className="group rounded-lg bg-surf px-5">
+      <Summary className="font-display text-xl font-extrabold">
         Transcript
-      </summary>
+      </Summary>
       <p className="pb-3 text-sm text-muted">
         Written by a machine, so expect the odd slip. Filler words are
         underlined.

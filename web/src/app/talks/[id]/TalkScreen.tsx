@@ -7,6 +7,7 @@ import { useIsDesktop } from "@/components/shell/use-is-desktop";
 import { BackLink } from "@/components/ui/BackLink";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Summary } from "@/components/ui/Summary";
 import { cx } from "@/components/ui/cx";
 import { takeName } from "@/takes/take-name";
 import { DeleteTalkButton } from "@/talks/DeleteTalkButton";
@@ -391,10 +392,10 @@ function TalkNotes({ talk }: { talk: TalkSummary }) {
   const { description, audience, goals, script } = talk;
   if (!description && !audience && !script && goals.length === 0) return null;
   return (
-    <details className="rounded-lg bg-surf px-4 lg:hidden">
-      <summary className="flex min-h-control-md cursor-pointer items-center rounded-md font-display text-lg font-extrabold">
+    <details className="group rounded-lg bg-surf px-4 lg:hidden">
+      <Summary className="font-display text-lg font-extrabold">
         Your notes
-      </summary>
+      </Summary>
       <div className="flex flex-col gap-4 pb-4 wrap-anywhere">
         <NoteFields talk={talk} />
         {script && (
