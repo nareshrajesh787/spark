@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/Badge";
 import { clockMs, scriptState } from "./format";
 import { MomentChip } from "./moments";
 
-const STATES = {
+export const STATES = {
   said: { label: "Said", tone: "block" },
   partly: { label: "Partly said", tone: "outline" },
   missed: { label: "Not heard", tone: "accent" },

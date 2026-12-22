@@ -134,3 +134,47 @@ test("at the daily limit the take is saved and told when", async ({ page }) => {
   await expect(panel.getByRole("button", { name: "Try again" })).toHaveCount(0);
   await deleteAccount(page);
 });
+
+test("two takes compared by level, with a section replayed", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Comparing takes is offered on wide windows only.");
+  await signUp(page);
+  await createTalk(page, "E2E compare feedback");
+  // A script the stand-in transcript says, so that there is a section to play.
+  await page.getByRole("button", { name: "Edit script" }).click();
+  await page
+    .getByRole("textbox", { name: "Script or outline" })
+    .fill("Good morning, thanks for making the time today.");
+  await page.getByRole("button", { name: "Save script" }).click();
+  await expect(page.getByText("Script saved.")).toBeVisible();
+  for (const count of [1, 2]) {
+    await page.locator('input[type="file"]').setInputFiles(minuteOfSilence());
+    await page.getByRole("button", { name: "Save take" }).click();
+    await expect(
+      page.getByRole("button", { name: /See feedback/ }),
+    ).toHaveCount(count, SLOW);
+  }
+
+  await page.getByRole("button", { name: "Compare takes" }).click();
+  await page.getByRole("checkbox", { name: "Compare Baseline" }).check();
+  await page.getByRole("checkbox", { name: "Compare Take 2" }).check();
+  await page.getByRole("button", { name: "Show comparison" }).click();
+
+  const comparison = page.getByRole("region", { name: "Compare takes" });
+  await expect(
+    comparison.getByRole("region", { name: "Levels" }),
+  ).toContainText("Same as Baseline");
+  await comparison
+    .getByRole("button", { name: /^Play Take 2, section 1,/ })
+    .click();
+  await expect
+    .poll(() =>
+      comparison
+        .locator('audio[aria-label="Take 2 recording"]')
+        .evaluate((a: HTMLAudioElement) => a.paused),
+    )
+    .toBe(false);
+  await deleteAccount(page);
+});

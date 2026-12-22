@@ -18,9 +18,9 @@ export type Entry = {
 
 /**
  * What is known of each take's analysis. Takes whose analysis is under way are
- * asked about until it ends, and the open one is asked about on opening.
+ * asked about until it ends, and open ones are asked about on opening.
  */
-export function useAnalyses(takes: TakeSummary[], openId: string | null) {
+export function useAnalyses(takes: TakeSummary[], openIds: string[]) {
   const [entries, setEntries] = useState<Record<string, Entry>>({});
   /** The newest request for each take; an older one's answer is dropped. */
   const turns = useRef(new Map<string, number>());
@@ -93,9 +93,10 @@ export function useAnalyses(takes: TakeSummary[], openId: string | null) {
     };
   }, [watched, refresh]);
 
+  const open = openIds.join(",");
   useEffect(() => {
-    if (openId) void refresh(openId);
-  }, [openId, refresh]);
+    if (open) open.split(",").forEach((id) => void refresh(id));
+  }, [open, refresh]);
 
   return { entries, statusOf, refresh };
 }

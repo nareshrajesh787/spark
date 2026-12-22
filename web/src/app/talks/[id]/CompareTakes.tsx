@@ -1,12 +1,20 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import type { Span } from "@/analysis/types";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
 import { formatTakeDate } from "@/talks/countdown";
 import { timeLimitLabel } from "@/talks/labels";
 import { clockSeconds } from "@/talks/time";
 import { useToday } from "@/talks/use-today";
+import {
+  CompareFeedback,
+  type ComparedFeedback,
+  type PlayingSection,
+} from "./analysis/CompareFeedback";
+import { playRange } from "./analysis/format";
+import { keyOf } from "./analysis/moments";
 import type { TakeSummary } from "./TakesList";
 
 export type NamedTake = TakeSummary & { name: string };
@@ -44,31 +52,68 @@ export function CompareTakes({
   limitSec,
   onClose,
   silenced = false,
+  feedback,
 }: {
   takes: [NamedTake, NamedTake];
   limitSec: Limit;
   onClose: () => void;
   /** The microphone is in use, which playback would bleed into. */
   silenced?: boolean;
+  /** Given only while analysis is switched on. */
+  feedback?: ComparedFeedback;
 }) {
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
-  const players = useRef(new Set<HTMLAudioElement>());
+  const players = useRef(new Map<string, HTMLAudioElement>());
+  /** The script section asked for, until it has ended or been left. */
+  const [section, setSection] = useState<
+    (NonNullable<PlayingSection> & { range: Span }) | null
+  >(null);
+  // The players have gone, and with them whatever was playing.
+  if (silenced && section) setSection(null);
   const limit = timeLimitLabel(limitSec.min, limitSec.max);
 
   useEffect(() => heading.current?.focus(), []);
 
-  function pauseOthers(playing: HTMLAudioElement) {
-    players.current.forEach((player) => {
-      if (player !== playing) player.pause();
-    });
+  // One voice at a time, here and across the page.
+  useEffect(() => {
+    const yieldTo = ({ target }: Event) => {
+      const own = [...players.current.values()];
+      const others = own.includes(target as HTMLAudioElement)
+        ? document.querySelectorAll("audio")
+        : own;
+      others.forEach((other) => {
+        if (other !== target) other.pause();
+      });
+    };
+    document.addEventListener("play", yieldTo, true);
+    return () => document.removeEventListener("play", yieldTo, true);
+  }, []);
+
+  function register(takeId: string, player: HTMLAudioElement) {
+    players.current.set(takeId, player);
+    return () => {
+      players.current.delete(takeId);
+    };
   }
 
-  function register(player: HTMLAudioElement) {
-    players.current.add(player);
-    return () => {
-      players.current.delete(player);
-    };
+  /** The section of this take is over, or has been left. */
+  const leave = (takeId: string) =>
+    setSection((now) => (now?.takeId === takeId ? null : now));
+
+  function toggleSection(takeId: string, span: Span, durationMs: number) {
+    const player = players.current.get(takeId);
+    if (!player || silenced) return;
+    const key = keyOf(span);
+    if (section?.takeId === takeId && section.key === key) {
+      setSection(null);
+      return player.pause();
+    }
+    const range = playRange(span, durationMs);
+    setSection({ takeId, key, range });
+    player.currentTime = range.startMs / 1000;
+    // Within the click, or Safari refuses.
+    player.play()?.catch(() => leave(takeId));
   }
 
   return (
@@ -107,7 +152,8 @@ export function CompareTakes({
             limit={limitSec}
             silenced={silenced}
             register={register}
-            onPlay={pauseOthers}
+            range={section?.takeId === take.id ? section.range : null}
+            onLeave={() => leave(take.id)}
           />
         ))}
       </div>
@@ -116,6 +162,15 @@ export function CompareTakes({
       </p>
       {silenced && (
         <p className="text-sm text-muted">Playback is off while you record.</p>
+      )}
+      {feedback && (
+        <CompareFeedback
+          takes={takes}
+          {...feedback}
+          playing={section}
+          silenced={silenced}
+          onToggle={toggleSection}
+        />
       )}
     </section>
   );
@@ -126,13 +181,16 @@ function Side({
   limit,
   silenced,
   register,
-  onPlay,
+  range,
+  onLeave,
 }: {
   take: NamedTake;
   limit: Limit;
   silenced: boolean;
-  register: (player: HTMLAudioElement) => () => void;
-  onPlay: (player: HTMLAudioElement) => void;
+  register: (takeId: string, player: HTMLAudioElement) => () => void;
+  /** The section being played, to stop at its end. */
+  range: Span | null;
+  onLeave: () => void;
 }) {
   const nameId = useId();
   const today = useToday();
@@ -167,12 +225,32 @@ function Side({
       </p>
       {!silenced && (
         <audio
-          ref={register}
+          ref={(player) => {
+            if (player) return register(take.id, player);
+          }}
           controls
           preload="metadata"
           src={`/api/takes/${take.id}/audio`}
           aria-label={`${take.name} recording`}
-          onPlay={(event) => onPlay(event.currentTarget)}
+          onPause={(event) => {
+            // Not the late report of a pause already played past.
+            if (event.currentTarget.paused) onLeave();
+          }}
+          onEnded={onLeave}
+          onSeeking={(event) => {
+            // Moved elsewhere by hand: play on from there.
+            const at = event.currentTarget.currentTime * 1000;
+            if (range && (at < range.startMs - 500 || at > range.endMs)) {
+              onLeave();
+            }
+          }}
+          onTimeUpdate={(event) => {
+            const player = event.currentTarget;
+            if (range && player.currentTime * 1000 >= range.endMs) {
+              player.pause();
+              onLeave();
+            }
+          }}
           onError={() => setBroken(true)}
           className="w-full"
         />
