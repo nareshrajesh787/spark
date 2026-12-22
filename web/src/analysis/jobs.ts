@@ -25,6 +25,8 @@ async function finishedWith(
   charge: AnalysisCharge,
 ): Promise<boolean> {
   const jobId = charge.providerJobId!;
+  // Only analyses have jobs.
+  if (!charge.analysisId) return true;
   const [analysis] = await db
     .select()
     .from(analyses)

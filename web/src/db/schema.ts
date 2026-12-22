@@ -265,10 +265,18 @@ export const analyses = pgTable(
 export const analysisCharges = pgTable(
   "analysis_charges",
   {
-    /** `{analysisId}:{run}`, so a run is charged once. */
+    /**
+     * `{analysisId}:{run}`, so a run is charged once; a random id for a
+     * one-off call.
+     */
     id: text("id").primaryKey(),
-    analysisId: uuid("analysis_id").notNull(),
-    takeId: uuid("take_id").notNull(),
+    /** What the charge pays for. Only analyses count to the analysis limit. */
+    kind: text("kind", { enum: ["analysis", "chat", "questions"] })
+      .notNull()
+      .default("analysis"),
+    /** Not set for a one-off call. */
+    analysisId: uuid("analysis_id"),
+    takeId: uuid("take_id"),
     userId: text("user_id").notNull(),
     reservedUsd: doublePrecision("reserved_usd").notNull(),
     spentUsd: doublePrecision("spent_usd").notNull().default(0),

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { analysisCharges } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
+import { DAILY_CHAT_REPLIES, DAILY_QUESTION_PREDICTIONS } from "./allowance";
 import {
   analysisCostUsd,
   checkLimits,
@@ -10,8 +11,10 @@ import {
   monthlyCapUsd,
   monthSpendUsd,
   precharge,
+  reserveCall,
   reserveSpend,
   resolveCharge,
+  settleCall,
   settleCharge,
 } from "./limits";
 
@@ -218,5 +221,145 @@ describe("spend and daily limits", () => {
     expect(
       await precharge(db, charge(1, 1).id, 0.1, { ...options, capUsd: 0 }),
     ).toBe(false);
+  });
+
+  describe("one-off calls", () => {
+    const call = (
+      kind: "chat" | "questions",
+      usd: number,
+      extra: { userId?: string; now?: Date; capUsd?: number } = {},
+    ) =>
+      reserveCall(db, {
+        userId: extra.userId ?? "user-a",
+        kind,
+        worstCaseUsd: usd,
+        now: extra.now ?? NOW,
+        capUsd: extra.capUsd ?? 5,
+      });
+
+    it("has the limits the spec names", () => {
+      expect(DAILY_CHAT_REPLIES).toBe(30);
+      expect(DAILY_QUESTION_PREDICTIONS).toBe(5);
+    });
+
+    it("shares the monthly cap with analyses", async () => {
+      await spent(1, 4);
+      const first = await call("chat", 0.5);
+      expect(first).toMatchObject({ ok: true });
+      expect(await monthSpendUsd(db, NOW)).toBeCloseTo(4.5);
+
+      expect(await call("questions", 0.6)).toMatchObject({
+        ok: false,
+        code: "monthly-cap",
+      });
+      // The cap holds analyses too, against what calls have reserved.
+      expect(await reserveSpend(db, charge(2, 0.6), options)).toMatchObject({
+        ok: false,
+        code: "monthly-cap",
+      });
+    });
+
+    it("holds the cap against two calls at once", async () => {
+      const results = await Promise.all([
+        call("chat", 3),
+        call("questions", 3, { userId: "user-b" }),
+        reserveSpend(db, charge(1, 3), options),
+      ]);
+
+      expect(results.filter((r) => r.ok)).toHaveLength(1);
+      expect(await db.select().from(analysisCharges)).toHaveLength(1);
+    });
+
+    it("settles to what was billed, and keeps the reservation if never settled", async () => {
+      const a = await call("chat", 1);
+      const b = await call("chat", 1);
+      if (!a.ok || !b.ok) throw new Error("expected reservations");
+
+      await settleCall(db, a.chargeId, 0.2);
+      expect(await monthSpendUsd(db, NOW)).toBeCloseTo(1.2);
+
+      // A call that billed more than expected is counted as billed.
+      await settleCall(db, b.chargeId, 1.5);
+      expect(await monthSpendUsd(db, NOW)).toBeCloseTo(1.7);
+      // Settling twice is harmless.
+      await settleCall(db, a.chargeId, 0.2);
+      expect(await monthSpendUsd(db, NOW)).toBeCloseTo(1.7);
+    });
+
+    it("stores only a random id and the user", async () => {
+      const result = await call("chat", 1);
+      if (!result.ok) throw new Error("expected a reservation");
+      const [row] = await db.select().from(analysisCharges);
+
+      expect(row).toMatchObject({
+        id: result.chargeId,
+        userId: "user-a",
+        kind: "chat",
+        analysisId: null,
+        takeId: null,
+      });
+      expect(result.chargeId).toMatch(/^[0-9a-f-]{36}$/);
+    });
+
+    it("allows 30 chat replies per account in 24 hours", async () => {
+      for (let n = 0; n < DAILY_CHAT_REPLIES; n++) {
+        const now = new Date(NOW.getTime() + n * 60_000);
+        expect(await call("chat", 0.001, { now })).toMatchObject({ ok: true });
+      }
+      const later = new Date(NOW.getTime() + 3_600_000);
+
+      expect(await call("chat", 0.001, { now: later })).toEqual({
+        ok: false,
+        code: "chat-daily-limit",
+        retryAfter: new Date(NOW.getTime() + 24 * 3_600_000),
+      });
+      // Another account, another kind, and analyses are not held up.
+      expect(
+        await call("chat", 0.001, { now: later, userId: "user-b" }),
+      ).toMatchObject({ ok: true });
+      expect(await call("questions", 0.001, { now: later })).toMatchObject({
+        ok: true,
+      });
+      expect(
+        await reserveSpend(db, charge(1, 0.01), { ...options, now: later }),
+      ).toEqual({ ok: true });
+      // Free again once the oldest has left the window.
+      expect(
+        await call("chat", 0.001, {
+          now: new Date(NOW.getTime() + 24 * 3_600_000 + 1),
+        }),
+      ).toMatchObject({ ok: true });
+    });
+
+    it("allows 5 question predictions per account in 24 hours", async () => {
+      for (let n = 0; n < DAILY_QUESTION_PREDICTIONS; n++) {
+        await call("questions", 0.001);
+      }
+
+      expect(await call("questions", 0.001)).toMatchObject({
+        ok: false,
+        code: "questions-daily-limit",
+      });
+      expect(await call("chat", 0.001)).toMatchObject({ ok: true });
+    });
+
+    it("does not count calls towards the analysis daily limit", async () => {
+      for (let n = 0; n < 12; n++) await call("chat", 0.001);
+
+      for (let n = 0; n < DAILY_ANALYSES; n++) {
+        expect(await reserveSpend(db, charge(n, 0.001), options)).toEqual({
+          ok: true,
+        });
+      }
+    });
+
+    it("refuses nothing-left even for a free call", async () => {
+      await spent(1, 5);
+
+      expect(await call("chat", 0)).toMatchObject({
+        ok: false,
+        code: "monthly-cap",
+      });
+    });
   });
 });

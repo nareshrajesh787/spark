@@ -43,6 +43,13 @@
       "when": 1796371027530,
       "tag": "0005_analyses",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797974274874,
+      "tag": "0006_call_charges",
+      "breakpoints": true
     }
   ]
 }
