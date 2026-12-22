@@ -246,8 +246,8 @@ function Results({
         </div>
       )}
       {isUnderWay(status) && !canRetry && <Progress steps={steps(data)} />}
-      {coaching && <CoachNote coaching={coaching} />}
-      {judgment && <Levels judgment={judgment} />}
+      {coaching && <CoachNote coaching={coaching} previous={data.previous} />}
+      {judgment && <Levels judgment={judgment} previous={data.previous} />}
       {/* A portal, so its moments still play in this take's player. */}
       {delivery && deliverySlot
         ? createPortal(delivery, deliverySlot)

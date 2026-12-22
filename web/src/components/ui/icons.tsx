@@ -64,3 +64,21 @@ export const TrashIcon = () => (
     <path {...stroke} d="M3.5 6h13M8 6V4h4v2M5.5 6l.8 10.5h7.4L14.5 6" />
   </Icon>
 );
+
+export const ArrowUpIcon = () => (
+  <Icon size={14}>
+    <path {...stroke} strokeWidth={2.4} d="M10 16V4M5 9l5-5 5 5" />
+  </Icon>
+);
+
+export const ArrowDownIcon = () => (
+  <Icon size={14}>
+    <path {...stroke} strokeWidth={2.4} d="M10 4v12M5 11l5 5 5-5" />
+  </Icon>
+);
+
+export const EqualsIcon = () => (
+  <Icon size={14}>
+    <path {...stroke} strokeWidth={2.4} d="M4 7.5h12M4 12.5h12" />
+  </Icon>
+);

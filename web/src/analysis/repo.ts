@@ -1,8 +1,10 @@
 // Stored analyses. Server only. Every query filters by the owner.
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { analyses, takes, type Analysis, type TalkSnapshot } from "@/db/schema";
+import { takeName } from "@/takes/take-name";
+import { DIMENSIONS, type Dimension, type Level } from "./rubrics";
 
 export type { Analysis, TalkSnapshot };
 export type AnalysisStatus = Analysis["status"];
@@ -103,7 +105,7 @@ export async function findAnalysis(
  * An analysis as its owner may see it: no provider ids, costs or anything of
  * where the audio is kept. Results fill in step by step.
  */
-function toView(row: Analysis, now: Date) {
+function toView(row: Analysis, now: Date, previous: Previous | null = null) {
   const { transcript } = row;
   return {
     takeId: row.takeId,
@@ -125,7 +127,55 @@ function toView(row: Analysis, now: Date) {
     speechModel: row.speechModel,
     languageModel: row.languageModel,
     updatedAt: row.updatedAt,
+    previous,
   };
+}
+
+/** What an earlier take of the same talk was told, to show what has changed. */
+export type Previous = {
+  takeName: string;
+  levels: Record<Dimension, Level>;
+  fixTitles: string[];
+};
+
+/**
+ * The latest finished analysis of an earlier take of the same talk, named by
+ * that take's place in the talk. No provider is asked.
+ */
+async function findPrevious(db: Db, row: Analysis): Promise<Previous | null> {
+  if (row.status !== "done") return null;
+  const [own] = await db
+    .select({ talkId: takes.talkId })
+    .from(takes)
+    .where(and(eq(takes.id, row.takeId), eq(takes.userId, row.userId)));
+  if (!own?.talkId) return null;
+  const all = await db
+    .select({ takeId: takes.id, analysis: analyses })
+    .from(takes)
+    .leftJoin(
+      analyses,
+      and(eq(analyses.takeId, takes.id), eq(analyses.userId, takes.userId)),
+    )
+    .where(and(eq(takes.userId, row.userId), eq(takes.talkId, own.talkId)))
+    .orderBy(asc(takes.createdAt), asc(takes.id));
+  const at = all.findIndex((found) => found.takeId === row.takeId);
+  for (let index = at - 1; index >= 0; index--) {
+    const { judgment, coaching, status } = all[index]!.analysis ?? {};
+    if (status !== "done" || !judgment || !coaching) continue;
+    const levels = {} as Record<Dimension, Level>;
+    for (const name of DIMENSIONS) {
+      const found = judgment.dimensions.find((d) => d.name === name);
+      if (!found) break;
+      levels[name] = found.level;
+    }
+    if (Object.keys(levels).length < DIMENSIONS.length) continue;
+    return {
+      takeName: takeName(index),
+      levels,
+      fixTitles: coaching.fixes.map((fix) => fix.title),
+    };
+  }
+  return null;
 }
 
 export type AnalysisView = ReturnType<typeof toView>;
@@ -138,7 +188,7 @@ export async function getAnalysis(
   now = new Date(),
 ): Promise<AnalysisView | null> {
   const row = await findAnalysis(db, userId, takeId);
-  return row && toView(row, now);
+  return row && toView(row, now, await findPrevious(db, row));
 }
 
 /** The status of each analysed take of the user's talk, by take id. */

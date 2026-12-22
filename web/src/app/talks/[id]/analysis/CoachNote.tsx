@@ -1,10 +1,18 @@
 // What the coach says: something that worked, what to fix, what to keep.
 import type { Coaching } from "@/analysis/judgments";
+import type { Previous } from "@/analysis/repo";
 import { CheckIcon } from "@/components/ui/icons";
 import { Summary } from "@/components/ui/Summary";
+import { fixNote } from "./format";
 import { MomentChip, PlayThisMoment } from "./moments";
 
-export function CoachNote({ coaching }: { coaching: Coaching }) {
+export function CoachNote({
+  coaching,
+  previous = null,
+}: {
+  coaching: Coaching;
+  previous?: Previous | null;
+}) {
   const [opener, ...rest] = coaching.strengths;
   const { fixes, otherIssues } = coaching;
   return (
@@ -46,6 +54,13 @@ export function CoachNote({ coaching }: { coaching: Coaching }) {
                 </span>
               )}
               <div className="flex min-w-0 flex-col gap-3 wrap-anywhere">
+                {previous && (
+                  <p className="text-sm font-semibold text-coral">
+                    {fixNote(fix.title, previous.fixTitles) === "back"
+                      ? "Back again"
+                      : "New"}
+                  </p>
+                )}
                 <h4 className="text-2xl">{fix.title}</h4>
                 <p className="max-w-prose text-lg">{fix.why}</p>
                 <p className="max-w-prose border-l-4 border-coral pl-3.5">

@@ -230,3 +230,43 @@ export const distinctStarts = (moments: Span[]) =>
         (m) => clockMs(m.startMs) === clockMs(moment.startMs),
       ) === i,
   );
+
+const COUNTS = ["", "one", "two", "three", "four"];
+
+/** How a level moved since an earlier take, in words (the icon is its twin). */
+export function changeText(
+  before: number,
+  now: number,
+  since: string,
+): { direction: "up" | "same" | "down"; text: string } {
+  const by = Math.abs(now - before);
+  const levels = `${COUNTS[by] ?? by} ${by === 1 ? "level" : "levels"}`;
+  if (now > before)
+    return { direction: "up", text: `Up ${levels} since ${since}` };
+  if (now < before) {
+    return { direction: "down", text: `Down ${levels} since ${since}` };
+  }
+  return { direction: "same", text: `Same as ${since}` };
+}
+
+const wordsOf = (title: string) =>
+  new Set(title.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
+
+/**
+ * Whether a fix was given before: at least half of the words of the shorter
+ * title are in the other, ignoring case.
+ */
+export function fixNote(title: string, before: string[]): "back" | "new" {
+  const words = wordsOf(title);
+  return before.some((earlier) => {
+    const other = wordsOf(earlier);
+    const shorter = words.size <= other.size ? words : other;
+    const longer = shorter === words ? other : words;
+    if (shorter.size === 0) return false;
+    let shared = 0;
+    for (const word of shorter) if (longer.has(word)) shared++;
+    return shared * 2 >= shorter.size;
+  })
+    ? "back"
+    : "new";
+}

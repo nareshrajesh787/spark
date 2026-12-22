@@ -389,6 +389,45 @@ describe("finished feedback", () => {
     expect(panel().textContent).not.toMatch(/overall|score/i);
   });
 
+  describe("against the previous take", () => {
+    const previous = (fixTitles: string[]) => ({
+      takeName: "Take 2",
+      levels: { Content: 2, Organization: 4, Delivery: 3 } as const,
+      fixTitles,
+    });
+    const openWith = async (fixTitles: string[] | null) => {
+      answers = [finished({ previous: fixTitles && previous(fixTitles) })];
+      return open();
+    };
+
+    it("says in words how each level moved", async () => {
+      const view = await openWith(["Slow down"]);
+
+      expect(view.getByText("Up one level since Take 2")).toBeInTheDocument();
+      expect(view.getByText("Same as Take 2")).toBeInTheDocument();
+      expect(view.getByText("Down one level since Take 2")).toBeInTheDocument();
+    });
+
+    it("marks a fix that is back again, and one that is new", async () => {
+      const back = await openWith(["End on the ask"]);
+      expect(back.getByText("Back again")).toBeInTheDocument();
+      expect(back.queryByText("New")).not.toBeInTheDocument();
+      cleanup();
+
+      const fresh = await openWith(["Slow down"]);
+      expect(fresh.getByText("New")).toBeInTheDocument();
+      expect(fresh.queryByText("Back again")).not.toBeInTheDocument();
+    });
+
+    it("shows nothing of it on the first take", async () => {
+      const view = await openWith(null);
+
+      expect(view.queryByText(/since|Same as/)).not.toBeInTheDocument();
+      expect(view.queryByText("Back again")).not.toBeInTheDocument();
+      expect(view.queryByText("New")).not.toBeInTheDocument();
+    });
+  });
+
   it("gives the delivery measures and the script's fate", async () => {
     await open();
     const text = panel().textContent!;
