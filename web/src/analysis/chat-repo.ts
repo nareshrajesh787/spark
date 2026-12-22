@@ -1,6 +1,6 @@
 // Stored questions to the coach and their replies. Server only. Every query
 // filters by the owner.
-import { and, desc, eq, isNotNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { chatExchanges } from "@/db/schema";
 import type { ChatTurn } from "./providers/model";
@@ -28,6 +28,16 @@ export async function listMessages(
     { role: "user" as const, text: question },
     { role: "model" as const, text: reply! },
   ]);
+}
+
+/** Whether a question is stored with no reply: under way, or lost mid-reply. */
+export async function hasUnanswered(db: Db, userId: string, takeId: string) {
+  const rows = await db
+    .select({ id: chatExchanges.id })
+    .from(chatExchanges)
+    .where(and(ofTake(userId, takeId), isNull(chatExchanges.reply)))
+    .limit(1);
+  return rows.length > 0;
 }
 
 export async function addQuestion(

@@ -234,6 +234,17 @@ describe("AskCoach", () => {
     ).toBeTruthy();
   });
 
+  it("clears a question that was never answered", async () => {
+    fetched.mockResolvedValueOnce(
+      Response.json({ messages: [], unanswered: true }),
+    );
+    await open();
+    await act(async () => fireEvent.click(button("Clear chat")));
+
+    expect(fetched.mock.calls.at(-1)![1]).toMatchObject({ method: "DELETE" });
+    expect(screen.queryByRole("button", { name: "Clear chat" })).toBeNull();
+  });
+
   it("offers to load the chat again when that failed", async () => {
     fetched.mockRejectedValueOnce(new Error("offline"));
     render(<AskCoach takeId="a" topFix="x" durationMs={1000} />);

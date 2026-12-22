@@ -114,6 +114,8 @@ export function AskCoach({
   /** Undefined until loaded. */
   const [messages, setMessages] = useState<Message[]>();
   const [unloaded, setUnloaded] = useState(false);
+  /** A stored question with no reply, which is not shown. */
+  const [unanswered, setUnanswered] = useState(false);
   const [draft, setDraft] = useState("");
   /** The question being answered, and the reply so far. */
   const [pending, setPending] = useState<{ question: string; reply: string }>();
@@ -132,7 +134,9 @@ export function AskCoach({
     try {
       const response = await fetch(url, { cache: "no-store" });
       if (!response.ok) throw new Error();
-      setMessages((await response.json()).messages);
+      const stored = await response.json();
+      setMessages(stored.messages);
+      setUnanswered(!!stored.unanswered);
     } catch {
       setUnloaded(true);
     }
@@ -206,6 +210,7 @@ export function AskCoach({
       if (response.status === 401) return setError(SIGNED_OUT);
       if (!response.ok) throw new Error();
       setMessages([]);
+      setUnanswered(false);
       setAnnounced("Chat cleared.");
       input.current?.focus();
     } catch {
@@ -340,7 +345,7 @@ export function AskCoach({
                     Ask
                   </Button>
                 )}
-                {messages.length > 0 && (
+                {(messages.length > 0 || unanswered) && (
                   <Button
                     variant="ghost"
                     size="sm"

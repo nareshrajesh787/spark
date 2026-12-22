@@ -8,7 +8,12 @@ import {
   relayReply,
   worstChatCostUsd,
 } from "@/analysis/chat";
-import { addQuestion, clearChat, listMessages } from "@/analysis/chat-repo";
+import {
+  addQuestion,
+  clearChat,
+  hasUnanswered,
+  listMessages,
+} from "@/analysis/chat-repo";
 import { liveDeps } from "@/analysis/deps";
 import { analysisEnabled } from "@/analysis/enabled";
 import { monthlyCapUsd, reserveCall, settleCall } from "@/analysis/limits";
@@ -63,7 +68,11 @@ async function forOwner(
 export function GET(request: Request, context: Context) {
   return forOwner(request, context, async ({ db, userId, takeId }) =>
     Response.json(
-      { messages: await listMessages(db, userId, takeId) },
+      {
+        messages: await listMessages(db, userId, takeId),
+        // Not shown, but there to be cleared.
+        unanswered: await hasUnanswered(db, userId, takeId),
+      },
       { headers: PRIVATE_HEADERS },
     ),
   );
