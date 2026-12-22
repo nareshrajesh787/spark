@@ -98,12 +98,39 @@ describe.each([
     expect(screen.getByRole("button", { name: "New questions" })).toBeEnabled();
   });
 
+  it.each([
+    ["Predict questions", []],
+    ["New questions", QUESTIONS],
+  ])("keeps focus on “%s” while asking", async (name, questions) => {
+    let answer!: (response: Response) => void;
+    fetched.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    show({ analysis: { used: true, questions } });
+    const asking = screen.getByRole("button", { name });
+    asking.focus();
+    await click(name);
+
+    expect(asking).toHaveFocus();
+    expect(asking).not.toHaveAttribute("disabled");
+    expect(asking).toHaveAttribute("aria-disabled", "true");
+    expect(asking).toHaveAccessibleName("Thinking…");
+    await act(async () => {
+      fireEvent.click(asking);
+    });
+    expect(fetched).toHaveBeenCalledTimes(1);
+
+    await act(async () => answer(Response.json({ questions: QUESTIONS })));
+    expect(asking).toHaveFocus();
+    expect(asking).toHaveAttribute("aria-disabled", "false");
+  });
+
   it("shows the question while practising it", async () => {
     show({ analysis: { used: true, questions: QUESTIONS } });
     await click("Practise this one: What about risk 1?");
 
     const prompt = screen.getByRole("group", { name: "Question to answer" });
     expect(prompt).toHaveTextContent("What about risk 1?");
+    // Focus is what has it read out.
+    expect(prompt).toHaveFocus();
     expect(
       screen.getByRole("button", { name: "Start recording" }),
     ).toBeVisible();
@@ -161,9 +188,16 @@ describe("practising a question beside the recorder", () => {
     await act(() => vi.advanceTimersByTimeAsync(2000));
     await click("Practise this one: What about risk 2?");
     expect(prompt()).toBeNull();
-    expect(section()).toHaveTextContent(
-      "Save or discard your recording to practise a question.",
-    );
+    const why = "Save or discard your recording to practise a question.";
+    const blocked = screen.getByRole("button", {
+      name: "Practise this one: What about risk 2?",
+    });
+    expect(blocked).toHaveAccessibleDescription(why);
+    // Said before the questions it holds back, not after the last.
+    expect(
+      screen.getByText(why).compareDocumentPosition(blocked) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     vi.useRealTimers();
   });
 });

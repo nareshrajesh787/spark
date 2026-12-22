@@ -215,6 +215,8 @@ export type TalkSnapshot = {
   timeLimitMinSec: number | null;
   timeLimitMaxSec: number | null;
   talkDate: string | null;
+  /** The take answers an audience question; it is not a run of the talk. */
+  practice?: boolean;
 };
 
 /** The analysis of a take, filled in step by step. Goes when the take does. */

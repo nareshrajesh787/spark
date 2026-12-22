@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { captureConsole } from "@/auth/console-testing";
 import type { Db } from "@/db/client";
-import { analyses } from "@/db/schema";
+import { analyses, talks } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import { seedUsers } from "@/takes/testing";
 import { reserveSpend } from "./limits";
@@ -10,6 +10,7 @@ import {
   addTake,
   analysisOf,
   fakeDeps,
+  SCRIPT,
   seedTake,
   type Fakes,
 } from "./pipeline-testing";
@@ -60,6 +61,33 @@ describe("starting an analysis", () => {
     expect(launch.mock.calls).toEqual([
       [{ analysisId: row.id, userId: "user-a", run: 1 }],
     ]);
+  });
+
+  it("leaves the script and time limit out of a practice answer", async () => {
+    await seedUsers(db, "user-a");
+    const { take } = await addTake(db, "user-a", { kind: "practice" });
+    await db.update(talks).set({ timeLimitMinSec: 200, timeLimitMaxSec: 300 });
+
+    await startAnalysis(db, "user-a", take.id, options());
+
+    expect((await analysisOf(db, take.id)).talk).toMatchObject({
+      practice: true,
+      title: "Rivers",
+      audience: "Classmates",
+      script: "",
+      timeLimitMinSec: null,
+      timeLimitMaxSec: null,
+    });
+  });
+
+  it("keeps them for a run of the talk", async () => {
+    const take = await newTake();
+
+    await startAnalysis(db, "user-a", take.id, options());
+
+    const { talk } = await analysisOf(db, take.id);
+    expect(talk.script).toBe(SCRIPT);
+    expect(talk).not.toHaveProperty("practice");
   });
 
   it.each(["not-a-uuid", crypto.randomUUID()])(

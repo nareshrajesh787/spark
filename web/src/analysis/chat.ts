@@ -6,7 +6,7 @@ import type { Analysis } from "@/db/schema";
 import { clockSeconds } from "../talks/time";
 import { finishExchange } from "./chat-repo";
 import { settleCall } from "./limits";
-import { dataBlock, lines, takeBlocks } from "./prompt";
+import { dataBlock, lines, PRACTICE_RULE, takeBlocks } from "./prompt";
 import { DEFAULT_GEMINI_MODEL } from "./providers/gemini";
 import {
   CHAT_MAX_OUTPUT_TOKENS,
@@ -68,7 +68,7 @@ export function chatRequest(
   });
   const { durationMs, overByMs, ...rest } = measures!;
   return {
-    system: SYSTEM,
+    system: talk.practice ? `${SYSTEM}\n\n${PRACTICE_RULE}` : SYSTEM,
     history: history.map(({ role, text }) => ({
       role,
       text: role === "user" ? asQuestion(text) : text,

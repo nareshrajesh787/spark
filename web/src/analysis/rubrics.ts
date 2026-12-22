@@ -4,7 +4,7 @@
 import { defaultHasQa, type TalkType } from "../talks/schema";
 
 /** Stored with each result. Change it whenever a rubric, norm or prompt does. */
-export const RUBRIC_VERSION = "2026-12-03.2";
+export const RUBRIC_VERSION = "2026-12-22.1";
 
 export const LEVEL_LABELS = [
   "Getting started",
@@ -65,6 +65,38 @@ const preset = (
   focus,
   norms: { ...NORMS, ...norms },
 });
+
+/**
+ * Content and organization of a practice answer to an audience question, in
+ * place of the talk's own, whatever its type.
+ */
+export const ANSWER_RUBRIC: {
+  focus: Preset["focus"];
+  descriptors: Record<keyof Preset["focus"], Descriptors>;
+} = {
+  focus: {
+    Content:
+      "A direct point, support that would satisfy this audience and nothing off the subject.",
+    Organization:
+      "Leads with the answer, supports it briefly and stops on a clear line.",
+  },
+  descriptors: {
+    Content: [
+      "No answer can be found.",
+      "An answer is hinted at, with little to support it.",
+      "A clear answer with support that is thin or generic in places.",
+      "A direct answer with specific, relevant support.",
+      "A direct, convincing answer with the one piece of support that settles it.",
+    ],
+    Organization: [
+      "Rambles with no point to hold on to.",
+      "The point arrives late or gets lost in detail.",
+      "The point can be followed, with detours or a trailing end.",
+      "Answer first, brief support and a clean finish.",
+      "Tight from the first word: answer, proof and a line that closes it.",
+    ],
+  },
+};
 
 export const PRESETS: Record<TalkType, Preset> = {
   presentation: preset(

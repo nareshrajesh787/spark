@@ -69,7 +69,10 @@ export function TakesList({
   const [picked, setPicked] = useState<string[] | null>(null);
   const noticeId = useId();
   const pickId = useId();
-  const canCompare = onCompare !== undefined && takes.length >= 2;
+  // Only runs of the talk: an answer has no script or sections to set beside one.
+  const canCompare =
+    onCompare !== undefined &&
+    takes.filter((take) => !take.practice).length >= 2;
   const picking = canCompare ? picked : null;
   /** In the list's order, and without any since deleted. */
   const chosen = takes
@@ -169,18 +172,20 @@ export function TakesList({
                 playing={playing === take.id}
                 silenced={silenced}
                 pick={
-                  picking
-                    ? {
-                        checked: chosen.includes(take.id),
-                        full: chosen.length === 2,
-                        onChange: (checked) =>
-                          setPicked(
-                            checked
-                              ? [...chosen, take.id]
-                              : chosen.filter((id) => id !== take.id),
-                          ),
-                      }
-                    : null
+                  !picking
+                    ? null
+                    : take.practice
+                      ? "none"
+                      : {
+                          checked: chosen.includes(take.id),
+                          full: chosen.length === 2,
+                          onChange: (checked) =>
+                            setPicked(
+                              checked
+                                ? [...chosen, take.id]
+                                : chosen.filter((id) => id !== take.id),
+                            ),
+                        }
                 }
                 onPlay={(play) => setPlaying(play ? take.id : null)}
                 onDeleted={onDeleted}
@@ -210,11 +215,14 @@ function TakeRow({
   playing: boolean;
   silenced: boolean;
   /** Choosing it for comparison, while that is under way. */
-  pick: {
-    checked: boolean;
-    full: boolean;
-    onChange: (checked: boolean) => void;
-  } | null;
+  pick:
+    | "none"
+    | {
+        checked: boolean;
+        full: boolean;
+        onChange: (checked: boolean) => void;
+      }
+    | null;
   onPlay: (play: boolean) => void;
   onDeleted: (name: string) => void;
 }) {
@@ -227,7 +235,9 @@ function TakeRow({
   return (
     <li className="flex flex-col gap-3 rounded-lg bg-surf p-2.5">
       <div className="flex items-center gap-3">
-        {pick && (
+        {/* Holds the checkbox's place, so the rows stay in line. */}
+        {pick === "none" && <span className="size-control-sm shrink-0" />}
+        {pick && pick !== "none" && (
           <label className="grid size-control-sm shrink-0 cursor-pointer place-items-center has-disabled:cursor-not-allowed">
             <input
               type="checkbox"

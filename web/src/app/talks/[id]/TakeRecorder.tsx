@@ -154,12 +154,10 @@ export function TakeRecorder({
   }, []);
   useEffect(() => () => attempt.current?.abort(), []);
   const promptBox = useRef<HTMLDivElement>(null);
-  // Chosen beside the recorder: bring it to where the answer is recorded.
-  const focusPrompt = useEffectEvent(() => {
-    if (inline) promptBox.current?.focus();
-  });
+  // A question chosen: focus has it read out, and brings it to where the answer
+  // is recorded. After the heading's own focus, so this one stands.
   useEffect(() => {
-    if (prompt) focusPrompt();
+    if (prompt) promptBox.current?.focus();
   }, [prompt]);
 
   /** Gives up the take in hand, if any, for `next`. */

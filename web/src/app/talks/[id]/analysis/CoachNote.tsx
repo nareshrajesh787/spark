@@ -1,10 +1,21 @@
 // What the coach says: something that worked, what to fix, what to keep.
 import type { Coaching } from "@/analysis/judgments";
 import type { Previous } from "@/analysis/repo";
-import { CheckIcon } from "@/components/ui/icons";
+import { Badge } from "@/components/ui/Badge";
+import { CheckIcon, PlusIcon, RepeatIcon } from "@/components/ui/icons";
 import { Summary } from "@/components/ui/Summary";
 import { fixNote } from "./format";
 import { MomentChip, PlayThisMoment } from "./moments";
+
+/** Whether a fix was also asked for last time. */
+function FixPill({ back }: { back: boolean }) {
+  return (
+    <Badge className="gap-1.5 self-start">
+      {back ? <RepeatIcon /> : <PlusIcon />}
+      {back ? "Back again" : "New"}
+    </Badge>
+  );
+}
 
 export function CoachNote({
   coaching,
@@ -55,11 +66,9 @@ export function CoachNote({
               )}
               <div className="flex min-w-0 flex-col gap-3 wrap-anywhere">
                 {previous && (
-                  <p className="text-sm font-semibold text-onblock">
-                    {fixNote(fix.title, previous.fixTitles) === "back"
-                      ? "Back again"
-                      : "New"}
-                  </p>
+                  <FixPill
+                    back={fixNote(fix.title, previous.fixTitles) === "back"}
+                  />
                 )}
                 <h4 className="text-2xl">{fix.title}</h4>
                 <p className="max-w-prose text-lg">{fix.why}</p>

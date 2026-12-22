@@ -410,12 +410,16 @@ describe("finished feedback", () => {
 
     it("marks a fix that is back again, and one that is new", async () => {
       const back = await openWith(["End on the ask"]);
-      expect(back.getByText("Back again")).toBeInTheDocument();
+      const again = back.getByText("Back again");
+      expect(again).toHaveClass("rounded-full");
+      expect(again.querySelector("svg")).not.toBeNull();
       expect(back.queryByText("New")).not.toBeInTheDocument();
       cleanup();
 
       const fresh = await openWith(["Slow down"]);
-      expect(fresh.getByText("New")).toBeInTheDocument();
+      const added = fresh.getByText("New");
+      expect(added).toHaveClass("rounded-full");
+      expect(added.querySelector("svg")).not.toBeNull();
       expect(fresh.queryByText("Back again")).not.toBeInTheDocument();
     });
 

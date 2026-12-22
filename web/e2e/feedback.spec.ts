@@ -82,6 +82,26 @@ test("progress, the result, and a moment of it played", async ({ page }) => {
   await expect.poll(async () => (await state()).paused, SLOW).toBe(true);
   expect((await state()).at).toBeLessThan(56);
 
+  // Tabbed into, the coach's question box is clear of the player at the foot.
+  const coach = panel.locator("summary", { hasText: "Ask the coach" });
+  await coach.click();
+  const question = panel.getByRole("textbox", { name: "Your question" });
+  await expect(question).toBeVisible();
+  // The box starts just below the window, so that Tab has to scroll to it.
+  await question.evaluate((box) => {
+    window.scrollBy(
+      0,
+      box.getBoundingClientRect().top - window.innerHeight + 8,
+    );
+  });
+  await panel.getByRole("button", { name: /matter most in this take/ }).focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(question).toBeFocused();
+  const box = (await question.boundingBox())!;
+  const player = (await audio.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(player.y);
+
   await deleteAccount(page);
 });
 

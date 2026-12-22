@@ -77,6 +77,22 @@ export const ArrowDownIcon = () => (
   </Icon>
 );
 
+export const RepeatIcon = () => (
+  <Icon size={14}>
+    <path
+      {...stroke}
+      strokeWidth={2.2}
+      d="M16 10a6 6 0 1 1-2-4.5M14.5 2v4h-4"
+    />
+  </Icon>
+);
+
+export const PlusIcon = () => (
+  <Icon size={14}>
+    <path {...stroke} strokeWidth={2.4} d="M10 4v12M4 10h12" />
+  </Icon>
+);
+
 export const EqualsIcon = () => (
   <Icon size={14}>
     <path {...stroke} strokeWidth={2.4} d="M4 7.5h12M4 12.5h12" />

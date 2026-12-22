@@ -1,7 +1,7 @@
 "use client";
 
 // The questions an audience may ask, and a way to practise each.
-import { useState } from "react";
+import { useId, useState } from "react";
 import { DAILY_QUESTION_PREDICTIONS } from "@/analysis/allowance";
 import type { Question } from "@/analysis/questions";
 import { missingForQuestions } from "@/analysis/questions-inputs";
@@ -77,6 +77,7 @@ export function Questions({
 }) {
   const missing = missingForQuestions(talk);
   const count = questions.length;
+  const blockedId = useId();
 
   return (
     <section
@@ -91,6 +92,12 @@ export function Questions({
         {pending ? "Thinking of questions…" : ""}
         {!pending && count > 0 ? `${count} questions ready.` : ""}
       </p>
+
+      {count > 0 && blocked && (
+        <p id={blockedId} className="text-sm text-muted">
+          {blocked}
+        </p>
+      )}
 
       {count > 0 ? (
         <ol className="flex flex-col gap-3">
@@ -107,6 +114,7 @@ export function Questions({
                 size="sm"
                 // Not `disabled`, which would drop keyboard focus.
                 aria-disabled={blocked !== null}
+                aria-describedby={blocked ? blockedId : undefined}
                 aria-label={`Practise this one: ${question}`}
                 onClick={() => {
                   if (blocked === null) onPractise(question);
@@ -124,8 +132,6 @@ export function Questions({
           </p>
         )
       )}
-      {count > 0 && blocked && <p className="text-sm text-muted">{blocked}</p>}
-
       {missing.includes("material") && (
         <p className="max-w-prose">
           Add a script or outline to get likely questions.
@@ -147,7 +153,10 @@ export function Questions({
       {missing.length === 0 && (
         <Button
           variant={count > 0 ? "ghost" : "primary"}
-          loading={pending}
+          // Not `loading`, which disables it and so drops keyboard focus.
+          // `predict` ignores a second press.
+          aria-disabled={pending}
+          aria-busy={pending || undefined}
           className="self-start"
           onClick={() => void predict()}
         >

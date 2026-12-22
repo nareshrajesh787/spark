@@ -42,6 +42,24 @@ describe("TakesList", () => {
     ]);
   });
 
+  it("does not offer a practice answer for comparing", () => {
+    const answer = { ...takes[0]!, id: "q", practice: true };
+    const view = render(
+      <TakesList takes={[takes[0]!, answer]} onCompare={() => {}} />,
+    );
+    // One take of the talk is nothing to compare.
+    expect(screen.queryByRole("button", { name: "Compare takes" })).toBeNull();
+
+    view.rerender(
+      <TakesList takes={[...takes.slice(0, 2), answer]} onCompare={() => {}} />,
+    );
+    fireEvent.click(button("Compare takes"));
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+    expect(
+      screen.queryByRole("checkbox", { name: "Compare Practice answer" }),
+    ).toBeNull();
+  });
+
   it("names a practice answer as one, leaving takes numbered as before", () => {
     const answer = { ...takes[0]!, id: "q", practice: true };
     render(<TakesList takes={[answer, ...takes]} />);

@@ -10,7 +10,7 @@ import {
   type Judgment,
 } from "./judge";
 import type { Coaching } from "./judgments";
-import { dataBlock, DATA_RULE, takeBlocks } from "./prompt";
+import { dataBlock, DATA_RULE, PRACTICE_RULE, takeBlocks } from "./prompt";
 import type { JsonModel } from "./providers/model";
 import { DIMENSIONS, LEVEL_LABELS, PRESETS } from "./rubrics";
 import type { Span } from "./types";
@@ -47,13 +47,22 @@ const replySchema = z.object({
 function instructions({
   type,
   daysUntilTalk,
-}: Pick<CoachInput, "type" | "daysUntilTalk">) {
+  talk: { practice },
+}: Pick<CoachInput, "type" | "daysUntilTalk" | "talk">) {
   const preset = PRESETS[type];
   const weights = DIMENSIONS.map(
     (name) => `${name} ${Math.round(preset.weights[name] * 100)}%`,
   ).join(", ");
   return [
-    `You are a speech coach giving feedback on one take of this kind of talk: ${preset.label}.`,
+    ...(practice
+      ? [
+          `You are a speech coach giving feedback on one spoken answer from a speaker preparing this kind of talk: ${preset.label}.`,
+          PRACTICE_RULE,
+          "Every fix and strength is about answering a question aloud. Do not ask an answer to have a talk's opening, preview, sections or closing ask.",
+        ]
+      : [
+          `You are a speech coach giving feedback on one take of this kind of talk: ${preset.label}.`,
+        ]),
     `Levels run from 1 to 5: ${LEVEL_LABELS.join(", ")}. What matters most here: ${weights}.`,
     ...(daysUntilTalk != null && daysUntilTalk >= 0
       ? [`The talk is in ${daysUntilTalk} days.`]
@@ -78,7 +87,7 @@ export function promptBeforeTranscript(
   const aligned = alignScript(talk.script, []);
   const span = { startMs: durationMs, endMs: durationMs };
   return [
-    instructions({ type, daysUntilTalk: 9_999 }),
+    instructions({ type, talk, daysUntilTalk: 9_999 }),
     ...takeBlocks({
       talk,
       words: [],
