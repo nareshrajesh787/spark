@@ -1,5 +1,13 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { finished, underWay } from "./analysis/testing";
+import type { Entry } from "./analysis/use-analyses";
 import { CompareTakes } from "./CompareTakes";
 
 const take = (id: string, name: string, durationMs: number, day = "27") => ({
@@ -136,5 +144,257 @@ describe("CompareTakes", () => {
     });
 
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+});
+
+const later = () => {
+  const done = finished({ takeId: "b" });
+  return finished({
+    takeId: "b",
+    judgment: {
+      ...done.judgment!,
+      dimensions: done.judgment!.dimensions.map((d) => ({
+        ...d,
+        level:
+          d.name === "Content"
+            ? (4 as const)
+            : d.name === "Organization"
+              ? (3 as const)
+              : d.level,
+      })),
+    },
+    alignment: {
+      coverage: 0.9,
+      sections: [
+        {
+          index: 0,
+          text: "Rivers matter.",
+          covered: 1,
+          span: { startMs: 4_000, endMs: 9_000 },
+        },
+        {
+          index: 1,
+          text: "Banks hold them.",
+          covered: 0,
+          span: null,
+        },
+        {
+          index: 2,
+          text: "Join us today.",
+          covered: 1,
+          span: { startMs: 30_000, endMs: 36_000 },
+        },
+      ],
+    },
+  });
+};
+
+describe("CompareTakes with feedback", () => {
+  const takes = [
+    take("a", "Baseline", 60_000, "24"),
+    take("b", "Take 2", 60_000),
+  ] as const;
+  const both = (): Record<string, Entry> => ({
+    a: { data: finished() },
+    b: { data: later() },
+  });
+  const compare = (
+    entries: Record<string, Entry>,
+    { silenced = false, onRefresh = vi.fn(async () => true) } = {},
+  ) => {
+    const ui = (quiet: boolean) => (
+      <CompareTakes
+        takes={[...takes]}
+        limitSec={NO_LIMIT}
+        onClose={() => {}}
+        silenced={quiet}
+        feedback={{ entries, onRefresh }}
+      />
+    );
+    const view = render(ui(silenced));
+    return { onRefresh, silence: () => view.rerender(ui(true)), ...view };
+  };
+  const region = (name: string) => screen.getByRole("region", { name });
+  const item = (within_: string, text: string) =>
+    within(region(within_)).getByText(text).closest("li")!;
+  const button = (name: string | RegExp) =>
+    screen.getByRole("button", { name });
+  let playing: HTMLMediaElement[];
+  let paused: HTMLMediaElement[];
+
+  beforeEach(() => {
+    playing = [];
+    paused = [];
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      playing.push(this);
+      return Promise.resolve();
+    });
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      paused.push(this);
+    });
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("shows both levels of each dimension and the change in words", () => {
+    compare(both());
+
+    const content = item("Levels", "Content");
+    expect(content).toHaveTextContent(/Baseline.*Level 3 of 5/);
+    expect(content).toHaveTextContent(/Take 2.*Level 4 of 5/);
+    expect(content).toHaveTextContent("Up one level since Baseline");
+    expect(item("Levels", "Organization")).toHaveTextContent(
+      "Down one level since Baseline",
+    );
+    expect(item("Levels", "Delivery")).toHaveTextContent("Same as Baseline");
+  });
+
+  it("lists each script section with each take's coverage", () => {
+    compare(both());
+
+    const sections = within(region("Script sections")).getAllByRole("listitem");
+    expect(sections.map((li) => li.querySelector("p")!.textContent)).toEqual([
+      "Rivers matter.",
+      "Banks hold them.",
+      "Join us today.",
+      "So fund the banks.",
+    ]);
+    const banks = within(sections[1]!);
+    expect(banks.getByRole("group", { name: "Baseline" })).toHaveTextContent(
+      "Partly said",
+    );
+    expect(banks.getByRole("group", { name: "Take 2" })).toHaveTextContent(
+      "Not heard",
+    );
+    expect(
+      within(sections[2]!).getByRole("group", { name: "Baseline" }),
+    ).toHaveTextContent("Not in this take’s script");
+    expect(
+      within(sections[3]!).getByRole("group", { name: "Take 2" }),
+    ).toHaveTextContent("Not in this take’s script");
+  });
+
+  it("plays the same section in either take, one at a time, to its end", () => {
+    compare(both());
+    const first = player("Baseline");
+    const second = player("Take 2");
+
+    fireEvent.click(button("Play Baseline, section 1, 0:01 to 0:02"));
+    // Too short to follow alone, so it has a second either side.
+    expect(first.currentTime).toBe(0);
+    expect(playing).toEqual([first]);
+    fireEvent.play(first);
+    expect(paused).toContain(second);
+
+    paused = [];
+    fireEvent.click(button("Play Take 2, section 1, 0:04 to 0:09"));
+    expect(second.currentTime).toBe(4);
+    fireEvent.play(second);
+    expect(paused).toContain(first);
+    fireEvent.pause(first);
+    expect(button("Stop Take 2, section 1, 0:04 to 0:09")).toBeVisible();
+    expect(button("Play Baseline, section 1, 0:01 to 0:02")).toBeVisible();
+
+    paused = [];
+    second.currentTime = 9;
+    fireEvent.timeUpdate(second);
+    expect(paused).toEqual([second]);
+    expect(button("Play Take 2, section 1, 0:04 to 0:09")).toBeVisible();
+  });
+
+  it("stops a section from its own button", () => {
+    compare(both());
+
+    fireEvent.click(button("Play Take 2, section 1, 0:04 to 0:09"));
+    fireEvent.click(button("Stop Take 2, section 1, 0:04 to 0:09"));
+
+    expect(paused).toEqual([player("Take 2")]);
+    expect(button("Play Take 2, section 1, 0:04 to 0:09")).toBeVisible();
+  });
+
+  it("stops other audio on the page, and yields to it", () => {
+    compare(both());
+    const other = document.body.appendChild(document.createElement("audio"));
+
+    fireEvent.play(player("Take 2"));
+    expect(paused).toContain(other);
+    paused = [];
+    fireEvent.play(other);
+    expect(paused).toEqual([player("Baseline"), player("Take 2")]);
+    other.remove();
+  });
+
+  it("plays no section while the microphone is in use", () => {
+    const { silence } = compare(both());
+    fireEvent.click(button("Play Take 2, section 1, 0:04 to 0:09"));
+
+    silence();
+
+    const chip = button("Play Take 2, section 1, 0:04 to 0:09");
+    expect(chip).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(chip);
+    expect(playing).toHaveLength(1);
+  });
+
+  it.each([
+    ["never analysed", { data: null }, "Take 2 hasn’t had feedback yet."],
+    [
+      "under way",
+      { data: underWay({ takeId: "b" }) },
+      "Feedback on Take 2 is still in progress.",
+    ],
+    [
+      "failed",
+      { data: underWay({ status: "failed", errorCode: "judging-failed" }) },
+      "Take 2: Your feedback didn’t finish. Judging your take didn’t finish.",
+    ],
+    ["not fetched yet", {}, "Opening feedback on Take 2…"],
+  ])("says why a take %s has nothing to compare", (_, entry, reason) => {
+    const { container } = compare({ a: { data: finished() }, b: entry });
+
+    expect(screen.getByRole("status")).toHaveTextContent(reason);
+    expect(screen.queryByRole("region", { name: "Levels" })).toBeNull();
+    expect(container).toHaveTextContent("Both takes are the same length.");
+  });
+
+  it("offers to check again when Spark couldn't be reached", () => {
+    const { onRefresh } = compare({
+      a: { data: finished() },
+      b: { problem: "unreachable" },
+    });
+
+    fireEvent.click(button("Check again"));
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "We couldn’t reach Spark for Take 2’s feedback.",
+    );
+    expect(onRefresh).toHaveBeenCalledExactlyOnceWith("b");
+  });
+
+  it("says when one take had no script to compare", () => {
+    compare({
+      a: { data: finished({ alignment: null }) },
+      b: { data: later() },
+    });
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Baseline has no script coverage, so sections aren’t compared.",
+    );
+    expect(region("Levels")).toBeVisible();
+    expect(
+      screen.queryByRole("region", { name: "Script sections" }),
+    ).toBeNull();
+  });
+
+  it("says nothing of feedback when analysis is off", () => {
+    const { container } = show();
+
+    expect(container).not.toHaveTextContent(/feedback|level|section/i);
   });
 });

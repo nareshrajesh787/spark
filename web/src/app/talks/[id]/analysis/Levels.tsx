@@ -71,7 +71,7 @@ export function Levels({
 }
 
 /** Text and an icon both say it, so colour is never all there is. */
-function Change({
+export function Change({
   direction,
   text,
 }: {

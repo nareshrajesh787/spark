@@ -97,7 +97,7 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
   const privacy = !analysis ? "off" : analysis.used ? "used" : "new";
   const { entries, statusOf, refresh } = useAnalyses(
     takes,
-    readingTake?.id ?? null,
+    !analysis ? [] : (compared ?? (readingTake ? [readingTake.id] : [])),
   );
   /** Beside the recorder, the script gets its place back while recording. */
   const scriptWanted = isDesktop && micLive && talk.script !== "";
@@ -226,6 +226,7 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
           limitSec={{ min: talk.timeLimitMinSec, max: talk.timeLimitMaxSec }}
           silenced={micLive}
           onClose={closeComparison}
+          feedback={analysis && { entries, onRefresh: refresh }}
         />
       )}
 

@@ -572,3 +572,37 @@ describe("beside the recorder", () => {
     expect(screen.getByRole("heading", { name: "Script" })).toBeVisible();
   });
 });
+
+describe("comparing two analysed takes", () => {
+  it("asks for both takes' feedback and shows their levels", async () => {
+    installViewport(true);
+    installFakeRecording();
+    answers = [finished()];
+    render(
+      <WithRouter>
+        <NavGuardProvider>
+          <TalkScreen
+            userId="u1"
+            talk={talk}
+            takes={[take("done"), { ...take("done"), id: "b" }]}
+            analysis={{ used: true }}
+          />
+        </NavGuardProvider>
+      </WithRouter>,
+    );
+
+    await click("Compare takes");
+    for (const name of ["Compare Baseline", "Compare Take 2"]) {
+      await act(async () => {
+        fireEvent.click(screen.getByRole("checkbox", { name }));
+      });
+    }
+    await click("Show comparison");
+
+    expect(fetched.mock.calls.map((call) => String(call.at(0)))).toEqual([
+      "/api/takes/a/analysis",
+      "/api/takes/b/analysis",
+    ]);
+    expect(screen.getByRole("region", { name: "Levels" })).toBeVisible();
+  });
+});
