@@ -1,13 +1,19 @@
-// How much analysis may be paid for. Server only.
+// How much model use may be paid for: analyses, and one-off calls (chat replies,
+// predictions of questions). Server only.
 //
 // Each run of an analysis has a charge in `analysis_charges`, reserved before
 // its first paid call. Every paid call is then added to the charge at its worst
 // cost before it is made, and corrected once the real cost is known. A charge
 // counts as the larger of its reservation and its spending, until the run is
-// over and every call's cost is known; from then on, as what was spent. The
-// monthly cap sums the charges made this calendar month (UTC), and the daily
-// limit counts an account's charges of the last 24 hours.
-import { and, asc, eq, gt, gte, isNull, lt, sql, sum } from "drizzle-orm";
+// over and every call's cost is known; from then on, as what was spent.
+//
+// A one-off call has a charge of its own, reserved at its worst cost and settled
+// once at what was billed. Never settled, it goes on counting its reservation.
+//
+// The monthly cap sums every kind of charge made this calendar month (UTC). Each
+// kind has its own daily limit, on an account's charges of the last 24 hours.
+import { and, asc, eq, gt, gte, isNull, lt, ne, sql, sum } from "drizzle-orm";
+import { logSafely } from "@/auth/log";
 import type { Db } from "@/db/client";
 import { analysisCharges } from "@/db/schema";
 import {
@@ -34,10 +40,7 @@ export function monthlyCapUsd(env: Record<string, string | undefined>) {
 }
 
 export type LimitCode =
-  | "daily-limit"
-  | "monthly-cap"
-  | "chat-daily-limit"
-  | "questions-daily-limit";
+  "daily-limit" | "monthly-cap" | "chat-daily-limit" | "questions-daily-limit";
 
 /** What a charge pays for. */
 export type ChargeKind = "analysis" | "chat" | "questions";
@@ -59,6 +62,8 @@ const { reservedUsd, spentUsd, settled, unknown, openCalls } = analysisCharges;
 
 /** What a charge counts as, in SQL. As `counted` below. */
 const countedUsd = sql<number>`case when ${settled} and not ${unknown} and ${openCalls} = 0 then ${spentUsd} else greatest(${reservedUsd}, ${spentUsd}) end`;
+
+const isUsd = (usd: number) => Number.isFinite(usd) && usd >= 0;
 
 const monthStart = (date: Date, monthsOn = 0) =>
   new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + monthsOn));
@@ -212,7 +217,8 @@ export function reserveSpend(
  * prediction of questions), at the most it may cost. Counts to the same monthly
  * cap as analyses. Keeps nothing but a random id and the account. Follow with
  * `settleCall` once the call is over; a call never settled keeps its whole
- * reservation counted.
+ * reservation counted. Throws, reserving nothing, if `worstCaseUsd` is not a
+ * sum of money.
  */
 export function reserveCall(
   db: Db,
@@ -225,6 +231,10 @@ export function reserveCall(
   },
 ): Promise<{ ok: true; chargeId: string } | LimitRefusal> {
   const { userId, kind, worstCaseUsd: usd, now, capUsd } = call;
+  // A NaN stored would void the month's total, and so the cap.
+  if (!isUsd(usd)) {
+    return Promise.reject(new RangeError(`Invalid worstCaseUsd: ${usd}`));
+  }
   return withSpendLock(db, async (tx) => {
     const refused = await checkLimits(tx, userId, usd, { capUsd, now }, kind);
     if (refused) return refused;
@@ -242,17 +252,29 @@ export function reserveCall(
 
 /**
  * The call is over, and cost `actualUsd`: from now on it counts as that, even
- * if more than was set aside, since it has been billed. Safe to repeat.
+ * if more than was set aside, since it has been billed. Only the first
+ * settlement of a one-off call takes effect, and a figure that is not a sum of
+ * money is ignored, leaving the reservation counted.
  */
 export async function settleCall(
   db: Db,
   chargeId: string,
   actualUsd: number,
 ): Promise<void> {
+  if (!isUsd(actualUsd)) {
+    logSafely("error", `A call's cost was not a sum of money: ${actualUsd}`);
+    return;
+  }
   await db
     .update(analysisCharges)
     .set({ spentUsd: actualUsd, settled: true })
-    .where(eq(analysisCharges.id, chargeId));
+    .where(
+      and(
+        eq(analysisCharges.id, chargeId),
+        ne(analysisCharges.kind, "analysis"),
+        eq(settled, false),
+      ),
+    );
 }
 
 async function findCharge(db: Db, id: string) {

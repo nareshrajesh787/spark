@@ -286,6 +286,51 @@ describe("spend and daily limits", () => {
       expect(await monthSpendUsd(db, NOW)).toBeCloseTo(1.7);
     });
 
+    it("keeps the first settlement", async () => {
+      const a = await call("chat", 1);
+      if (!a.ok) throw new Error("expected a reservation");
+
+      await settleCall(db, a.chargeId, 0.2);
+      await settleCall(db, a.chargeId, 0);
+
+      expect(await monthSpendUsd(db, NOW)).toBeCloseTo(0.2);
+    });
+
+    it("leaves analysis charges alone", async () => {
+      await reserveSpend(db, charge(1, 1), options);
+
+      await settleCall(db, charge(1, 1).id, 0);
+
+      expect(await monthSpendUsd(db, NOW)).toBeCloseTo(1);
+      const [row] = await db.select().from(analysisCharges);
+      expect(row).toMatchObject({ settled: false, spentUsd: 0 });
+    });
+
+    it.each([NaN, Infinity, -0.1])(
+      "keeps the reservation when settled at %d",
+      async (actual) => {
+        const a = await call("chat", 1);
+        if (!a.ok) throw new Error("expected a reservation");
+
+        await settleCall(db, a.chargeId, actual);
+
+        expect(await monthSpendUsd(db, NOW)).toBeCloseTo(1);
+        // A sound figure can still follow.
+        await settleCall(db, a.chargeId, 0.3);
+        expect(await monthSpendUsd(db, NOW)).toBeCloseTo(0.3);
+      },
+    );
+
+    it.each([NaN, Infinity, -0.1])(
+      "throws rather than reserve %d",
+      async (worstCase) => {
+        await expect(async () => call("chat", worstCase)).rejects.toThrow(
+          RangeError,
+        );
+        expect(await db.select().from(analysisCharges)).toHaveLength(0);
+      },
+    );
+
     it("stores only a random id and the user", async () => {
       const result = await call("chat", 1);
       if (!result.ok) throw new Error("expected a reservation");
