@@ -15,6 +15,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { Coaching, Judgment } from "../analysis/judgments";
+import type { Question } from "../analysis/questions";
 import type { Transcribed } from "../analysis/providers/transcriber";
 import type { Acoustics, Alignment, Measures } from "../analysis/types";
 import { TALK_TYPES, type TalkType } from "../talks/schema";
@@ -282,6 +283,27 @@ export const chatExchanges = pgTable(
     foreignKey({
       columns: [table.takeId, table.userId],
       foreignColumns: [takes.id, takes.userId],
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
+ * The questions a talk's audience may ask, one set for each talk. Goes when the
+ * talk does.
+ */
+export const predictedQuestions = pgTable(
+  "predicted_questions",
+  {
+    talkId: uuid("talk_id").primaryKey(),
+    userId: userId(),
+    questions: jsonb("questions").$type<Question[]>().notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("predicted_questions_user_id_idx").on(table.userId),
+    foreignKey({
+      columns: [table.talkId, table.userId],
+      foreignColumns: [talks.id, talks.userId],
     }).onDelete("cascade"),
   ],
 );

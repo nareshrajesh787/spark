@@ -26,6 +26,15 @@ const SAMPLE_REPLIES = [
     strengths: [{ text: "You started without hesitating.", moment }],
     otherIssues: [],
   },
+  {
+    questions: (
+      ["friendly", "friendly", "pointed", "pointed", "hard"] as const
+    ).map((difficulty, i) => ({
+      question: `Sample question ${i + 1} from the stand-in model?`,
+      why: "An audience often wants to know this.",
+      difficulty,
+    })),
+  },
 ];
 
 const SAMPLE_CHAT = [

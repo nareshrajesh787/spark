@@ -130,6 +130,19 @@ const REPLIES = [
       "The thank-you could be shorter.",
     ],
   },
+  {
+    questions: [
+      ["friendly", "What did the pilot team like most about it?"],
+      ["friendly", "Which queue would you take it to first?"],
+      ["pointed", "What happens to the four in ten it can’t answer?"],
+      ["pointed", "How did you measure the nine hours?"],
+      ["hard", "Who answers for a confident wrong reply that gets through?"],
+    ].map(([difficulty, question]) => ({
+      question,
+      why: "A leadership team weighs risk before it spends.",
+      difficulty,
+    })),
+  },
 ];
 
 /** The judging prompts already refused, so that a retry of one succeeds. */
