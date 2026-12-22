@@ -1,9 +1,12 @@
+"use client";
+
 // What the feedback on two takes says of one against the other.
 import type { Alignment, ScriptSection, Span } from "@/analysis/types";
 import { DIMENSIONS, LEVEL_LABELS } from "@/analysis/rubrics";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import type { TakeSummary } from "../TakesList";
+import { useEffect, useRef, useState } from "react";
 import { changeText, isUnderWay, problemText, scriptState } from "./format";
 import { Change } from "./Levels";
 import { MomentChip, MomentContext } from "./moments";
@@ -55,12 +58,17 @@ export function CompareFeedback({
   playing,
   silenced,
   onToggle,
+  onFocusLost,
 }: ComparedFeedback & {
   takes: [Compared, Compared];
   playing: PlayingSection;
   silenced: boolean;
   onToggle: (takeId: string, span: Span, durationMs: number) => void;
+  /** "Check again" has gone, and took the focus with it. */
+  onFocusLost: () => void;
 }) {
+  /** The take last asked about again by hand. */
+  const rechecked = useRef<string | null>(null);
   const [first, second] = takes;
   const [a, b] = takes.map((take) => entries[take.id]?.data);
   const missing = takes.flatMap((take) => {
@@ -77,13 +85,30 @@ export function CompareFeedback({
         ? second.name
         : first.name
       : null;
+  const unalignedText =
+    unaligned &&
+    `${unaligned} has no script coverage, so sections aren’t compared.`;
+  const announced = useAnnouncement(
+    [...missing.map(({ text }) => text), unalignedText]
+      .filter(Boolean)
+      .join(" "),
+  );
+
+  useEffect(() => {
+    const id = rechecked.current;
+    if (!id) return;
+    const problem = entries[id]?.problem;
+    if (problem === "unreachable" || problem === "signed-out") return;
+    rechecked.current = null;
+    if (document.activeElement === document.body) onFocusLost();
+  });
 
   return (
     <>
-      <div
-        role="status"
-        className="flex flex-col items-start gap-2 empty:hidden"
-      >
+      <p role="status" className="sr-only">
+        {announced}
+      </p>
+      <div className="flex flex-col items-start gap-2 empty:hidden">
         {missing.map(({ take, text, retry }) => (
           <div key={take.id} className="flex flex-col items-start gap-2">
             <p className="max-w-prose text-sm font-semibold">{text}</p>
@@ -91,17 +116,18 @@ export function CompareFeedback({
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => void onRefresh(take.id)}
+                onClick={() => {
+                  rechecked.current = take.id;
+                  void onRefresh(take.id);
+                }}
               >
                 Check again
               </Button>
             )}
           </div>
         ))}
-        {unaligned && (
-          <p className="text-sm font-semibold">
-            {unaligned} has no script coverage, so sections aren’t compared.
-          </p>
+        {unalignedText && (
+          <p className="text-sm font-semibold">{unalignedText}</p>
         )}
       </div>
       {judged && <CompareLevels takes={takes} data={[a!, b!]} />}
@@ -120,6 +146,23 @@ export function CompareFeedback({
       )}
     </>
   );
+}
+
+/**
+ * What the live region says. It is filled a moment after it is on the page, or
+ * screen readers may miss it.
+ */
+function useAnnouncement(waiting: string) {
+  const [said, setSaid] = useState("");
+  /** Something was missing, so its arrival is worth saying. */
+  const [waited, setWaited] = useState(false);
+  if (waiting && !waited) setWaited(true);
+  const text = waiting || (waited ? "Levels are ready to compare." : "");
+  useEffect(() => {
+    const timer = setTimeout(() => setSaid(text), 100);
+    return () => clearTimeout(timer);
+  }, [text]);
+  return said;
 }
 
 function CompareLevels({
@@ -166,23 +209,27 @@ function CompareLevels({
 type Row = [ScriptSection | undefined, ScriptSection | undefined];
 
 /**
- * The sections of both scripts, matched by their words, since the script may
- * have been edited between takes. The newer script's order leads.
+ * The sections of both scripts, matched by their words wherever they are, since
+ * the script may have been edited between takes. The newer script's order
+ * leads; what only the older one has keeps its place among its neighbours.
  */
 function matchSections(before: Alignment, after: Alignment): Row[] {
-  const rows: Row[] = [];
-  let next = 0;
-  for (const section of after.sections) {
-    const at = before.sections.findIndex(
-      (old, i) => i >= next && old.text === section.text,
-    );
-    if (at >= 0) {
-      for (; next < at; next++) rows.push([before.sections[next], undefined]);
-      next++;
-    }
-    rows.push([at >= 0 ? before.sections[at] : undefined, section]);
-  }
-  for (const old of before.sections.slice(next)) rows.push([old, undefined]);
+  const unused = new Set(before.sections);
+  const matched: Row[] = after.sections.map((section) => {
+    // A repeated section is matched in turn.
+    const old = [...unused].find((one) => one.text === section.text);
+    if (old) unused.delete(old);
+    return [old, section];
+  });
+  const rows = [...matched];
+  before.sections.forEach((old, i) => {
+    if (!unused.has(old)) return;
+    // After the one it followed, and after anything new that came in there.
+    let at = rows.findIndex((row) => row[0] === before.sections[i - 1]) + 1;
+    if (i === 0) at = 0;
+    while (rows[at] && !rows[at]![0]) at++;
+    rows.splice(at, 0, [old, undefined]);
+  });
   return rows;
 }
 
@@ -207,6 +254,9 @@ function CompareSections({
       <ol className="flex flex-col divide-y-2 divide-line">
         {matchSections(...alignments).map((row, index) => (
           <li key={index} className="flex flex-col gap-2 py-3">
+            <p className="text-xs font-semibold text-muted">
+              Section {index + 1}
+            </p>
             <p className="line-clamp-3 max-w-prose wrap-anywhere">
               {(row[1] ?? row[0])!.text}
             </p>
