@@ -196,7 +196,8 @@ function Side({
   const nameId = useId();
   const today = useToday();
   const [broken, setBroken] = useState(false);
-  const judged = verdict(seconds(take), limit);
+  // The talk's limit is not an answer's.
+  const judged = take.practice ? null : verdict(seconds(take), limit);
 
   return (
     <div

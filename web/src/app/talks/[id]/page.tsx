@@ -48,6 +48,7 @@ export default async function TalkPage({ params }: PageProps<"/talks/[id]">) {
         id: take.id,
         durationMs: take.durationMs,
         createdAt: take.createdAt.toISOString(),
+        ...(take.kind === "practice" && { practice: true }),
         ...(analysed && { analysis: analysed.statuses.get(take.id) ?? null }),
       }))}
       {...(analysed && {

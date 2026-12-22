@@ -87,6 +87,22 @@ describe("CompareTakes", () => {
     expect(side("Baseline")).toHaveTextContent(verdict);
   });
 
+  it("does not judge a practice answer by the talk's limit", () => {
+    render(
+      <CompareTakes
+        takes={[
+          { ...take("a", "Practice answer", 40_000), practice: true },
+          take("b", "Take 2", 270_000),
+        ]}
+        limitSec={BAND}
+        onClose={() => {}}
+      />,
+    );
+
+    expect(side("Practice answer")).not.toHaveTextContent(/limit| under/);
+    expect(side("Take 2")).toHaveTextContent("within limit");
+  });
+
   it("says nothing of a limit when the talk has none", () => {
     const { container } = show([292_000, 271_000], NO_LIMIT);
 

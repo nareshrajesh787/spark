@@ -103,10 +103,11 @@ export function POST(request: Request, context: Context) {
       signal: stop.signal,
     };
 
+    const worstCaseUsd = worstChatCostUsd(asked, process.env.GEMINI_MODEL);
     const reserved = await reserveCall(db, {
       userId,
       kind: "chat",
-      worstCaseUsd: worstChatCostUsd(asked, process.env.GEMINI_MODEL),
+      worstCaseUsd,
       now: new Date(),
       capUsd: monthlyCapUsd(process.env),
     });
@@ -133,6 +134,7 @@ export function POST(request: Request, context: Context) {
       db,
       userId,
       chargeId: reserved.chargeId,
+      reservedUsd: worstCaseUsd,
       exchangeId,
       reply: model.stream(asked),
       stop,

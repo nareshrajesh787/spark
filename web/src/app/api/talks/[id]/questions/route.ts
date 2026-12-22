@@ -52,10 +52,11 @@ export async function POST(
       audience: talk.audience,
       goals: talk.goals,
     };
+    const worstCaseUsd = worstQuestionsCostUsd(input, process.env.GEMINI_MODEL);
     const reserved = await reserveCall(db, {
       userId: user.id,
       kind: "questions",
-      worstCaseUsd: worstQuestionsCostUsd(input, process.env.GEMINI_MODEL),
+      worstCaseUsd,
       now: new Date(),
       capUsd: monthlyCapUsd(process.env),
     });
@@ -68,6 +69,8 @@ export async function POST(
     }
 
     let questions;
+    /** The provider answered with an HTTP error. */
+    let refused = false;
     try {
       questions = await predictQuestions(model, input);
     } catch (error) {
@@ -77,13 +80,23 @@ export async function POST(
       ) {
         throw error;
       }
+      refused = error instanceof ProviderError && error.status !== undefined;
       // The name only: a reply can quote the talk.
       logSafely("error", "Predicting questions failed", error);
       return empty(502);
     } finally {
-      // Once, and only if the provider said what it billed.
-      if (calls[0]) {
-        await settleCall(db, reserved.chargeId, modelCostUsd(calls[0]));
+      // Once. An HTTP error that reports no usage billed nothing; otherwise,
+      // without usage, the most it may have cost is charged.
+      const cost = calls[0]
+        ? modelCostUsd(calls[0])
+        : refused
+          ? 0
+          : worstCaseUsd;
+      try {
+        await settleCall(db, reserved.chargeId, cost);
+      } catch (error) {
+        // Unsettled, the reservation stays counted. The name only, as below.
+        logSafely("error", "Settling a questions charge failed", error);
       }
     }
 

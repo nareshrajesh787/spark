@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Summary } from "@/components/ui/Summary";
 import { cx } from "@/components/ui/cx";
-import { takeName } from "@/takes/take-name";
+import { practiceName, takeName, takeNames } from "@/takes/take-name";
 import { DeleteTalkButton } from "@/talks/DeleteTalkButton";
 import { TALK_TYPE_LABELS, timeLimitLabel } from "@/talks/labels";
 import type { TalkType } from "@/talks/schema";
@@ -90,7 +90,10 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
   /** The take whose feedback is open. */
   const [reading, setReading] = useState<string | null>(null);
   const predicted = useQuestions(talk.id, analysis?.questions ?? []);
-  /** The question the next recording answers. Never saved with the take. */
+  /**
+   * The question the next recording answers, which makes it a practice take.
+   * The question itself is never saved.
+   */
   const [prompt, setPrompt] = useState<string | null>(null);
   const first = takes.length === 0;
   /** A narrow window showing the recording screen: the rest steps aside. */
@@ -120,8 +123,10 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
   });
   const limit = timeLimitLabel(talk.timeLimitMinSec, talk.timeLimitMaxSec);
 
+  const names = takeNames(takes);
+  const answers = takes.filter((take) => take.practice).length;
   const pair = takes.flatMap((take, index): NamedTake[] =>
-    compared?.includes(take.id) ? [{ ...take, name: takeName(index) }] : [],
+    compared?.includes(take.id) ? [{ ...take, name: names[index]! }] : [],
   );
   const comparing: [NamedTake, NamedTake] | null =
     isDesktop && pair.length === 2 ? [pair[0]!, pair[1]!] : null;
@@ -278,7 +283,7 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
             <FeedbackPanel
               key={readingTake.id}
               take={readingTake}
-              name={takeName(readingIndex)}
+              name={names[readingIndex]!}
               entry={entries[readingTake.id]}
               narrow={!isDesktop}
               hidden={!feedbackShown}
@@ -311,7 +316,11 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
               inline={isDesktop}
               userId={userId}
               talk={talk}
-              takeName={takeName(takes.length)}
+              takeName={
+                prompt
+                  ? practiceName(answers)
+                  : takeName(takes.length - answers)
+              }
               first={first}
               privacy={privacy}
               onEngagedChange={onEngagedChange}

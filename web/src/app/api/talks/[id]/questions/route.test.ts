@@ -2,6 +2,7 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteAccount } from "@/account/delete-account";
+import * as limits from "@/analysis/limits";
 import { addTake } from "@/analysis/pipeline-testing";
 import { ProviderError } from "@/analysis/providers/errors";
 import { fakeModel, type FakeModel } from "@/analysis/providers/fake";
@@ -202,16 +203,43 @@ describe("/api/talks/[id]/questions", () => {
     );
   });
 
-  it("leaves the reservation counted when the cost is unknown", async () => {
+  it("charges the whole reservation when the cost is unknown", async () => {
     useModel(new ProviderError("gemini", "network", true));
     const logged = captureConsole();
 
     expect((await ask()).status).toBe(502);
     const [charge] = await charged();
-    expect(charge).toMatchObject({ settled: false, spentUsd: 0 });
+    expect(charge).toMatchObject({ settled: true });
+    expect(charge!.spentUsd).toBe(charge!.reservedUsd);
     expect(logged()).toContain("Predicting questions failed");
     expect(logged()).not.toMatch(/secret script|Classmates/);
   });
+
+  it("charges nothing when the provider refused the request", async () => {
+    useModel(new ProviderError("gemini", "http", true, 429));
+    captureConsole();
+
+    expect((await ask()).status).toBe(502);
+    expect((await charged())[0]).toMatchObject({ settled: true, spentUsd: 0 });
+  });
+
+  it.each([
+    ["succeeds", () => [reply("Kept")], 200],
+    ["fails", () => [new ProviderError("gemini", "network", true)], 502],
+  ])(
+    "still answers when settling fails after a call that %s",
+    async (_name, replies, status) => {
+      useModel(...replies());
+      vi.spyOn(limits, "settleCall").mockRejectedValue(
+        new Error("secret script"),
+      );
+      const logged = captureConsole();
+
+      expect((await ask()).status).toBe(status);
+      expect(logged()).toContain("Settling a questions charge failed");
+      expect(logged()).not.toContain("secret script");
+    },
+  );
 
   it("goes with the talk", async () => {
     await ask();

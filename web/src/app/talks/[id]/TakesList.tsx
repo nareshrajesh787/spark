@@ -17,7 +17,7 @@ import { removeTake } from "@/takes/actions";
 import { formatTakeDate } from "@/talks/countdown";
 import { clockSeconds } from "@/talks/time";
 import { useToday } from "@/talks/use-today";
-import { takeName } from "@/takes/take-name";
+import { takeNames } from "@/takes/take-name";
 import { isUnderWay, rowLabel } from "./analysis/format";
 import type { AnalysisStatus } from "./analysis/types";
 
@@ -27,6 +27,8 @@ export type TakeSummary = {
   durationMs: number;
   /** ISO timestamp. */
   createdAt: string;
+  /** An answer to a predicted question, rather than a run of the talk. */
+  practice?: boolean;
   /** Where its analysis has got to; absent while analysis is switched off. */
   analysis?: AnalysisStatus | null;
 };
@@ -74,6 +76,7 @@ export function TakesList({
     .map((take) => take.id)
     .filter((id) => picking?.includes(id));
   if (silenced && playing) setPlaying(null);
+  const names = takeNames(takes);
   const isDesktop = useIsDesktop();
   const [wasDesktop, setWasDesktop] = useState(isDesktop);
   if (wasDesktop !== isDesktop) {
@@ -162,7 +165,7 @@ export function TakesList({
               <TakeRow
                 key={take.id}
                 take={take}
-                name={takeName(index)}
+                name={names[index]!}
                 playing={playing === take.id}
                 silenced={silenced}
                 pick={

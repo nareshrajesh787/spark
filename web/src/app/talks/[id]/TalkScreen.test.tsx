@@ -162,6 +162,36 @@ describe("TalkScreen", () => {
     expect(guarded()).toBe(false);
   });
 
+  it("saves an answer to a question as a practice take", async () => {
+    render(
+      <TalkScreen
+        userId="u1"
+        talk={talk}
+        takes={oneTake}
+        analysis={{
+          used: true,
+          questions: [
+            { question: "Why now?", why: "Timing.", difficulty: "pointed" },
+          ],
+        }}
+      />,
+      { wrapper: NavGuardProvider },
+    );
+    await click("Practise this one: Why now?");
+
+    expect(screen.getByText("Practice answer")).toBeVisible();
+    // Held to the practice limit, or saving it would be refused.
+    expect(screen.getByRole("timer")).toHaveTextContent("0:00 of 3:00");
+    await click("Start recording");
+    await advance(2000);
+    await click("Stop recording");
+    await click("Save take");
+
+    expect(saveTake).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "practice", talkId: "talk-1" }),
+    );
+  });
+
   it("saves the take, then shows the takes again", async () => {
     show();
     await record();
@@ -169,7 +199,11 @@ describe("TalkScreen", () => {
 
     expect(upload).toHaveBeenCalledOnce();
     expect(saveTake).toHaveBeenCalledWith(
-      expect.objectContaining({ talkId: "talk-1", durationMs: 2000 }),
+      expect.objectContaining({
+        kind: "talk",
+        talkId: "talk-1",
+        durationMs: 2000,
+      }),
     );
     expect(router.refresh).toHaveBeenCalled();
     expect(screen.getByRole("status")).toHaveTextContent("Take saved.");

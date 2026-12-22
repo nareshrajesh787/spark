@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
 import { BackIcon } from "@/components/ui/icons";
-import { TALK_MAX_MS } from "@/recording/limits";
+import { PRACTICE_MAX_MS, TALK_MAX_MS } from "@/recording/limits";
 import { RecordPanel, type RecordedFile } from "@/recording/RecordPanel";
 import {
   discardPending,
@@ -185,7 +185,8 @@ export function TakeRecorder({
     setRound((round) => round + 1);
   }
 
-  const onComplete = (file: RecordedFile) => replace(pendingTake(file));
+  const onComplete = (file: RecordedFile) =>
+    replace(pendingTake(file, prompt ? "practice" : "talk"));
   function onClear() {
     replace(null);
     // Recording anew answers a question about leaving.
@@ -367,7 +368,8 @@ export function TakeRecorder({
       <RecordPanel
         key={round}
         focusOnMount={focusPanel}
-        maxDurationMs={TALK_MAX_MS}
+        // A longer answer would be refused on saving.
+        maxDurationMs={prompt ? PRACTICE_MAX_MS : TALK_MAX_MS}
         targetMs={
           // The talk's limit is not an answer's.
           prompt || talk.timeLimitMaxSec === null

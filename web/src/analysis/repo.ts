@@ -140,7 +140,8 @@ export type Previous = {
 
 /**
  * The latest finished analysis of an earlier take of the same talk, named by
- * that take's place in the talk. No provider is asked.
+ * that take's place in the talk. Practice answers are neither compared nor
+ * counted. No provider is asked.
  */
 async function findPrevious(db: Db, row: Analysis): Promise<Previous | null> {
   if (row.status !== "done") return null;
@@ -161,8 +162,15 @@ async function findPrevious(db: Db, row: Analysis): Promise<Previous | null> {
       analyses,
       and(eq(analyses.takeId, takes.id), eq(analyses.userId, takes.userId)),
     )
-    .where(and(eq(takes.userId, row.userId), eq(takes.talkId, own.talkId)))
+    .where(
+      and(
+        eq(takes.userId, row.userId),
+        eq(takes.talkId, own.talkId),
+        eq(takes.kind, "talk"),
+      ),
+    )
     .orderBy(asc(takes.createdAt), asc(takes.id));
+  // -1 for a practice answer, which is compared with nothing.
   const at = all.findIndex((found) => found.takeId === row.takeId);
   for (let index = at - 1; index >= 0; index--) {
     const { judgment, coaching, status } = all[index]!;

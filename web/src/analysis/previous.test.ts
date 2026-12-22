@@ -57,13 +57,14 @@ describe("the previous take an analysis is compared with", () => {
       levels?: [number, number, number];
       fixes?: string[];
     },
+    kind: "talk" | "practice" = "talk",
   ) {
     const id = crypto.randomUUID();
     await db.insert(takes).values({
       id,
       userId,
       talkId,
-      kind: "talk",
+      kind,
       blobPathname: `users/${userId}/takes/${id}.webm`,
       mimeType: "audio/webm",
       durationMs: 60_000,
@@ -162,6 +163,28 @@ describe("the previous take an analysis is compared with", () => {
     expect((await getAnalysis(db, "me", current))?.previous?.takeName).toBe(
       "Baseline",
     );
+  });
+
+  it("skips practice answers, which don't count in the numbering", async () => {
+    const talk = await newTalk();
+    await add("me", talk.id, 0, { levels: [5, 5, 5] }, "practice");
+    await add("me", talk.id, 1, { levels: [1, 1, 1] });
+    await add("me", talk.id, 2, { levels: [2, 3, 4], fixes: ["Slow"] });
+    await add("me", talk.id, 3, { levels: [5, 5, 5] }, "practice");
+    const current = await add("me", talk.id, 4, {});
+
+    expect((await getAnalysis(db, "me", current))?.previous).toMatchObject({
+      takeName: "Take 2",
+      levels: { Content: 2 },
+    });
+  });
+
+  it("compares a practice answer with nothing", async () => {
+    const talk = await newTalk();
+    await add("me", talk.id, 0, { levels: [1, 1, 1] });
+    const answer = await add("me", talk.id, 1, {}, "practice");
+
+    expect((await getAnalysis(db, "me", answer))?.previous).toBeNull();
   });
 
   it("skips failed runs, and other talks and users", async () => {

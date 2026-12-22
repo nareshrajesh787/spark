@@ -115,12 +115,13 @@ export function worstChatCostUsd(
  * exchange is saved or dropped and the call's cost settled, and then `done`
  * resolves. A stop (`stop` aborted, or the body cancelled) ends the model call
  * and keeps what had been said. A failure keeps nothing. A cost the provider
- * never reported leaves the reservation counted.
+ * never reported is charged as `reservedUsd`, the most it may have been.
  */
 export function relayReply({
   db,
   userId,
   chargeId,
+  reservedUsd,
   exchangeId,
   reply,
   stop,
@@ -128,6 +129,7 @@ export function relayReply({
   db: Db;
   userId: string;
   chargeId: string;
+  reservedUsd: number;
   exchangeId: string;
   reply: ModelStream;
   stop: AbortController;
@@ -152,9 +154,8 @@ export function relayReply({
       if (failed) logSafely("error", "A chat reply failed", error);
     }
     try {
-      if (reply.usage) {
-        await settleCall(db, chargeId, modelCostUsd(reply.usage));
-      }
+      const { usage } = reply;
+      await settleCall(db, chargeId, usage ? modelCostUsd(usage) : reservedUsd);
       await finishExchange(db, userId, exchangeId, failed ? "" : text);
     } catch (error) {
       failed = true;

@@ -42,6 +42,20 @@ describe("TakesList", () => {
     ]);
   });
 
+  it("names a practice answer as one, leaving takes numbered as before", () => {
+    const answer = { ...takes[0]!, id: "q", practice: true };
+    render(<TakesList takes={[answer, ...takes]} />);
+
+    expect(rows().map((row) => row.textContent)).toEqual([
+      expect.stringMatching(/^Take 3/),
+      expect.stringMatching(/^Take 2/),
+      expect.stringMatching(/^Baseline/),
+      expect.stringMatching(/^Practice answer/),
+    ]);
+    expect(button("Play Practice answer")).toBeVisible();
+    expect(button("Delete Practice answer")).toBeVisible();
+  });
+
   it("says what the first take will be when there are none", () => {
     render(<TakesList takes={[]} />);
 

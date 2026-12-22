@@ -33,6 +33,18 @@ describe("saveRecording", () => {
       .mockResolvedValue({ ok: true, takeId: "x" });
   });
 
+  it("saves a practice answer as one, on every try", async () => {
+    vi.mocked(saveTake).mockRejectedValueOnce(new Error("down"));
+    const first = await saveRecording(pendingTake(file, "practice"), target);
+    if (first.ok) throw new Error("expected a failure");
+    await saveRecording(first.next, target);
+
+    expect(savedInputs().map((input) => input.kind)).toEqual([
+      "practice",
+      "practice",
+    ]);
+  });
+
   it("uploads to the user's folder with the recording's type, then saves", async () => {
     const take = pendingTake(file);
 

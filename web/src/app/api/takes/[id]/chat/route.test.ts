@@ -281,7 +281,7 @@ describe("/api/takes/[id]/chat", () => {
     expect(model.requests).toEqual([]);
   });
 
-  it("keeps the reservation and nothing else when the model fails", async () => {
+  it("charges the reservation and keeps nothing else when the model fails", async () => {
     app.model = fakeModel([new Error("secret prompt text")]);
     const logged = captureConsole();
     const response = await ask();
@@ -289,10 +289,18 @@ describe("/api/takes/[id]/chat", () => {
     await expect(response.text()).rejects.toThrow();
     await settledUp();
     expect(await rows()).toEqual([]);
-    expect((await charged())[0]).toMatchObject({ settled: false });
+    await expectChargedInFull();
     expect(logged()).toContain("A chat reply failed");
     expect(logged()).not.toContain("secret prompt text");
   });
+
+  /** Firm, so that it isn't taken for money a run under way may give back. */
+  async function expectChargedInFull() {
+    const [charge] = await charged();
+    expect(charge).toMatchObject({ settled: true });
+    expect(charge!.spentUsd).toBe(charge!.reservedUsd);
+    expect(charge!.spentUsd).toBeGreaterThan(0);
+  }
 
   /** Says one thing, then waits to be released or stopped. */
   function heldModel() {
@@ -328,7 +336,7 @@ describe("/api/takes/[id]/chat", () => {
   }
 
   it.each(["cancelling the body", "aborting the request"])(
-    "on %s, stops the model, keeps what was said and leaves the cost reserved",
+    "on %s, stops the model, keeps what was said and charges the reservation",
     async (how) => {
       const { seen } = heldModel();
       const request = new AbortController();
@@ -351,7 +359,7 @@ describe("/api/takes/[id]/chat", () => {
       expect(await rows()).toMatchObject([
         { question: "Go on", reply: "Half an" },
       ]);
-      expect((await charged())[0]).toMatchObject({ settled: false });
+      await expectChargedInFull();
     },
   );
 
