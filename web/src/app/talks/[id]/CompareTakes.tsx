@@ -170,6 +170,7 @@ export function CompareTakes({
           playing={section}
           silenced={silenced}
           onToggle={toggleSection}
+          onFocusLost={() => heading.current?.focus()}
         />
       )}
     </section>
@@ -251,7 +252,10 @@ function Side({
               onLeave();
             }
           }}
-          onError={() => setBroken(true)}
+          onError={() => {
+            setBroken(true);
+            onLeave();
+          }}
           className="w-full"
         />
       )}

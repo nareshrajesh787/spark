@@ -3,6 +3,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -189,6 +190,10 @@ const later = () => {
   });
 };
 
+/** A section's words, under its number. */
+const sectionText = (li: HTMLElement) =>
+  li.querySelectorAll("p")[1]!.textContent;
+
 describe("CompareTakes with feedback", () => {
   const takes = [
     take("a", "Baseline", 60_000, "24"),
@@ -219,6 +224,8 @@ describe("CompareTakes with feedback", () => {
     within(region(within_)).getByText(text).closest("li")!;
   const button = (name: string | RegExp) =>
     screen.getByRole("button", { name });
+  const announced = (text: string) =>
+    waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(text));
   let playing: HTMLMediaElement[];
   let paused: HTMLMediaElement[];
 
@@ -259,7 +266,7 @@ describe("CompareTakes with feedback", () => {
     compare(both());
 
     const sections = within(region("Script sections")).getAllByRole("listitem");
-    expect(sections.map((li) => li.querySelector("p")!.textContent)).toEqual([
+    expect(sections.map(sectionText)).toEqual([
       "Rivers matter.",
       "Banks hold them.",
       "Join us today.",
@@ -355,15 +362,18 @@ describe("CompareTakes with feedback", () => {
       "Take 2: Your feedback didn’t finish. Judging your take didn’t finish.",
     ],
     ["not fetched yet", {}, "Opening feedback on Take 2…"],
-  ])("says why a take %s has nothing to compare", (_, entry, reason) => {
+  ])("says why a take %s has nothing to compare", async (_, entry, reason) => {
     const { container } = compare({ a: { data: finished() }, b: entry });
 
-    expect(screen.getByRole("status")).toHaveTextContent(reason);
+    expect(
+      screen.getByText(reason, { selector: "p:not([role])", exact: false }),
+    ).toBeVisible();
+    await announced(reason);
     expect(screen.queryByRole("region", { name: "Levels" })).toBeNull();
     expect(container).toHaveTextContent("Both takes are the same length.");
   });
 
-  it("offers to check again when Spark couldn't be reached", () => {
+  it("offers to check again when Spark couldn't be reached", async () => {
     const { onRefresh } = compare({
       a: { data: finished() },
       b: { problem: "unreachable" },
@@ -371,25 +381,173 @@ describe("CompareTakes with feedback", () => {
 
     fireEvent.click(button("Check again"));
 
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "We couldn’t reach Spark for Take 2’s feedback.",
-    );
+    await announced("We couldn’t reach Spark for Take 2’s feedback.");
     expect(onRefresh).toHaveBeenCalledExactlyOnceWith("b");
   });
 
-  it("says when one take had no script to compare", () => {
+  it("says when one take had no script to compare", async () => {
     compare({
       a: { data: finished({ alignment: null }) },
       b: { data: later() },
     });
 
-    expect(screen.getByRole("status")).toHaveTextContent(
+    await announced(
       "Baseline has no script coverage, so sections aren’t compared.",
     );
     expect(region("Levels")).toBeVisible();
     expect(
       screen.queryByRole("region", { name: "Script sections" }),
     ).toBeNull();
+  });
+
+  const scripted = (takeId: string, texts: string[]): Entry => ({
+    data: finished({
+      takeId,
+      alignment: {
+        coverage: 1,
+        sections: texts.map((text, index) => ({
+          index,
+          text,
+          covered: 1,
+          span: {
+            startMs: (index + 1) * 10_000,
+            endMs: (index + 1) * 10_000 + 5_000,
+          },
+        })),
+      },
+    }),
+  });
+  const rows = () =>
+    within(region("Script sections"))
+      .getAllByRole("listitem")
+      .map((li) => [
+        sectionText(li),
+        ...within(li)
+          .getAllByRole("group")
+          .map((side) =>
+            side.textContent!.includes("Not in this") ? "absent" : "there",
+          ),
+      ]);
+
+  it("matches sections that were reordered between takes", () => {
+    compare({
+      a: scripted("a", ["One.", "Two.", "Three."]),
+      b: scripted("b", ["Three.", "One.", "Two."]),
+    });
+
+    expect(rows()).toEqual([
+      ["Three.", "there", "there"],
+      ["One.", "there", "there"],
+      ["Two.", "there", "there"],
+    ]);
+    // The older take plays its own span for the section, wherever it sat.
+    expect(
+      button("Play Baseline, section 1, 0:30 to 0:35"),
+    ).toBeInTheDocument();
+  });
+
+  it("lists an edited section's old and new words once each", () => {
+    compare({
+      a: scripted("a", ["One.", "Two.", "Three.", "Again."]),
+      b: scripted("b", ["Three.", "Two, better.", "One.", "Again.", "Again."]),
+    });
+
+    expect(rows()).toEqual([
+      ["Three.", "there", "there"],
+      ["Two, better.", "absent", "there"],
+      ["One.", "there", "there"],
+      ["Two.", "there", "absent"],
+      ["Again.", "there", "there"],
+      ["Again.", "absent", "there"],
+    ]);
+  });
+
+  it("numbers the sections where they can be seen", () => {
+    compare(both());
+
+    const sections = within(region("Script sections")).getAllByRole("listitem");
+    expect(within(sections[1]!).getByText("Section 2")).toBeVisible();
+  });
+
+  const PLAY = "Play Take 2, section 1, 0:04 to 0:09";
+  const STOP = "Stop Take 2, section 1, 0:04 to 0:09";
+
+  it.each([
+    ["the recording ends", (audio: HTMLAudioElement) => fireEvent.ended(audio)],
+    [
+      "it is moved past the section",
+      (audio: HTMLAudioElement) => {
+        audio.currentTime = 40;
+        fireEvent.seeking(audio);
+      },
+    ],
+    [
+      "the recording fails",
+      (audio: HTMLAudioElement) => fireEvent.error(audio),
+    ],
+  ])("is no longer playing a section when %s", (_, happen) => {
+    compare(both());
+    fireEvent.click(button(PLAY));
+    expect(button(STOP)).toBeVisible();
+
+    happen(player("Take 2"));
+
+    expect(button(PLAY)).toBeVisible();
+  });
+
+  it("is not playing a section the browser refused to play", async () => {
+    vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValue(
+      new DOMException("NotAllowedError"),
+    );
+    compare(both());
+
+    fireEvent.click(button(PLAY));
+
+    await waitFor(() => expect(button(PLAY)).toBeVisible());
+    expect(screen.queryByRole("button", { name: STOP })).toBeNull();
+  });
+
+  it("keeps focus in the comparison once checking again has worked", () => {
+    const onRefresh = vi.fn(async () => true);
+    const ui = (entry: Entry) => (
+      <CompareTakes
+        takes={[...takes]}
+        limitSec={NO_LIMIT}
+        onClose={() => {}}
+        feedback={{ entries: { a: { data: finished() }, b: entry }, onRefresh }}
+      />
+    );
+    const view = render(ui({ problem: "unreachable" }));
+    button("Check again").focus();
+    fireEvent.click(button("Check again"));
+    // Still unreachable: the button stays, and focus on it.
+    view.rerender(ui({ problem: "unreachable" }));
+    expect(button("Check again")).toHaveFocus();
+
+    view.rerender(ui({ data: later() }));
+
+    expect(
+      screen.getByRole("heading", { name: "Compare takes" }),
+    ).toHaveFocus();
+  });
+
+  it("has its live region in place before it says anything", async () => {
+    const view = compare({ a: { data: finished() }, b: {} });
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+    await announced("Opening feedback on Take 2…");
+
+    view.rerender(
+      <CompareTakes
+        takes={[...takes]}
+        limitSec={NO_LIMIT}
+        onClose={() => {}}
+        feedback={{ entries: both(), onRefresh: view.onRefresh }}
+      />,
+    );
+
+    await announced("Levels are ready to compare.");
+    expect(screen.getByRole("status")).toBe(status);
   });
 
   it("says nothing of feedback when analysis is off", () => {
