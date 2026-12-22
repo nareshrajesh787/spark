@@ -136,6 +136,19 @@ const REPLIES = [
 const refused = new Set<string>();
 
 const model: LanguageModel = {
+  stream() {
+    async function* text() {
+      for (const piece of ["Say the ask in one breath, ", "then stop."]) {
+        await wait();
+        yield piece;
+      }
+    }
+    const chunks = text();
+    return {
+      [Symbol.asyncIterator]: () => chunks,
+      usage: { model: "harness", inputTokens: 100, outputTokens: 50 },
+    };
+  },
   async generate({ user, schema }) {
     await wait();
     const judging = schema.safeParse(REPLIES[0]).success;

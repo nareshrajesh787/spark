@@ -6,7 +6,7 @@ import { clockSeconds } from "../talks/time";
 import type { DimensionJudgment, Judgment } from "./judgments";
 import { DATA_RULE, takeBlocks } from "./prompt";
 import { InvalidOutputError } from "./providers/errors";
-import type { LanguageModel } from "./providers/model";
+import type { JsonModel } from "./providers/model";
 import { PRESETS, RUBRIC_VERSION, type Level } from "./rubrics";
 import type { Acoustics, Alignment, Measures, Span, Word } from "./types";
 
@@ -64,7 +64,7 @@ export const momentSchema = z.object({
  * that fits the schema into the result, or says what is still wrong with it.
  */
 export async function askWithRepair<T, R>(
-  model: LanguageModel,
+  model: JsonModel,
   request: { system: string; user: string; schema: z.ZodType<T> },
   finish: (value: T) => { result: R } | { issues: string },
 ): Promise<R> {
@@ -300,7 +300,7 @@ function instructions(type: TalkType) {
 }
 
 export async function judgeTake(
-  model: LanguageModel,
+  model: JsonModel,
   input: JudgeInput,
 ): Promise<Judgment> {
   requireSpeech(input.words);

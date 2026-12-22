@@ -11,7 +11,7 @@ import {
 } from "./judge";
 import type { Coaching } from "./judgments";
 import { dataBlock, DATA_RULE, takeBlocks } from "./prompt";
-import type { LanguageModel } from "./providers/model";
+import type { JsonModel } from "./providers/model";
 import { DIMENSIONS, LEVEL_LABELS, PRESETS } from "./rubrics";
 import type { Span } from "./types";
 
@@ -101,7 +101,7 @@ function sample<T>(items: T[], most: number): T[] {
 }
 
 export async function coachTake(
-  model: LanguageModel,
+  model: JsonModel,
   input: CoachInput,
 ): Promise<Coaching> {
   requireSpeech(input.words);

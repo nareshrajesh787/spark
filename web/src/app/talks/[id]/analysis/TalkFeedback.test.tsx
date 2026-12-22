@@ -606,3 +606,24 @@ describe("comparing two analysed takes", () => {
     expect(screen.getByRole("region", { name: "Levels" })).toBeVisible();
   });
 });
+
+describe("Ask the coach", () => {
+  const openFeedback = async (name: RegExp) => {
+    fireEvent.click(screen.getByRole("button", { name }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+  };
+
+  it("sits below a finished report, and not before", async () => {
+    answers = [underWay({ status: "judging" })];
+    show({ status: "judging" });
+    await openFeedback(/Feedback in progress/);
+    expect(screen.queryByText("Ask the coach")).toBeNull();
+    cleanup();
+
+    answers = [finished()];
+    show({ status: "done" });
+    await openFeedback(/See feedback/);
+
+    expect(screen.getByText("Ask the coach")).toBeTruthy();
+  });
+});

@@ -50,6 +50,13 @@
       "when": 1797974274874,
       "tag": "0006_call_charges",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797976164997,
+      "tag": "0007_chat_exchanges",
+      "breakpoints": true
     }
   ]
 }

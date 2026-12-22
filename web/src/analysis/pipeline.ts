@@ -40,7 +40,11 @@ import {
   type Usage,
 } from "./providers/errors";
 import { DEFAULT_GEMINI_MODEL } from "./providers/gemini";
-import { MAX_OUTPUT_TOKENS, type LanguageModel } from "./providers/model";
+import {
+  MAX_OUTPUT_TOKENS,
+  type JsonModel,
+  type LanguageModel,
+} from "./providers/model";
 import {
   estimateTakeCostUsd,
   estimateTokens,
@@ -519,11 +523,11 @@ class DisabledError extends Error {
 function charged(
   deps: Deps,
   ref: Ref,
-): { model: LanguageModel; answeredBy: () => string | undefined } {
+): { model: JsonModel; answeredBy: () => string | undefined } {
   const inner = deps.languageModel();
   const id = chargeId(ref);
   let answeredBy: string | undefined;
-  const model: LanguageModel = {
+  const model: JsonModel = {
     async generate(request) {
       if (!analysisEnabled(deps.env)) throw new DisabledError();
       if (!(await current(deps, ref))) throw new RunGoneError();

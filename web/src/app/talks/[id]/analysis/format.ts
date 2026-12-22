@@ -71,7 +71,7 @@ const FAILURES: [codes: string[], detail: string][] = [
 ];
 
 /** A moment in the viewer's own clock: "Dec 5, 9:30 AM". */
-const when = (date: Date) =>
+export const when = (date: Date) =>
   date.toLocaleString("en-US", {
     month: "short",
     day: "numeric",

@@ -1,0 +1,33 @@
+event: interaction.created
+data: {"interaction":{"id":"v1_stream","model":"gemini-3.5-flash-lite","object":"interaction","status":"in_progress"},"event_type":"interaction.created"}
+
+event: step.start
+data: {"index":0,"step":{"type":"thought"},"event_type":"step.start"}
+
+event: step.delta
+data: {"index":0,"delta":{"type":"thought_signature","signature":"EpoGCpcG"},"event_type":"step.delta"}
+
+event: step.stop
+data: {"index":0,"event_type":"step.stop"}
+
+event: step.start
+data: {"index":1,"step":{"type":"model_output"},"event_type":"step.start"}
+
+event: step.delta
+data: {"index":1,"delta":{"type":"text","text":"Slow down before "},"event_type":"step.delta"}
+
+event: interaction.status_update
+data: {"interaction_id":"v1_stream","status":"in_progress","event_type":"interaction.status_update"}
+
+event: step.delta
+data: {"index":1,"delta":{"type":"text","text":"the ask [0:40–0:52]."},"event_type":"step.delta"}
+
+event: step.stop
+data: {"index":1,"event_type":"step.stop"}
+
+event: interaction.completed
+data: {"interaction":{"id":"v1_stream","model":"gemini-3.5-flash-lite","object":"interaction","status":"completed","usage":{"total_tokens":346,"total_input_tokens":11,"total_output_tokens":90,"total_thought_tokens":245}},"event_type":"interaction.completed"}
+
+event: done
+data: [DONE]
+

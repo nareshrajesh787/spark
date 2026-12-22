@@ -1,7 +1,7 @@
 // Providers that call nobody, for tests and for running without keys.
 import type { Word } from "../types";
 import { InvalidOutputError } from "./errors";
-import { describeIssues, type LanguageModel } from "./model";
+import { describeIssues, type ChatTurn, type LanguageModel } from "./model";
 import type { Transcriber } from "./transcriber";
 
 const moment = { startMs: 0, endMs: 2_000 };
@@ -28,19 +28,48 @@ const SAMPLE_REPLIES = [
   },
 ];
 
+const SAMPLE_CHAT = [
+  "Make your ask the last thing they hear. ",
+  "Listen to how it ends now at [0:40-0:52].",
+];
+
 export type FakeModel = LanguageModel & {
-  requests: { system: string; user: string }[];
+  requests: { system: string; user: string; history?: ChatTurn[] }[];
 };
 
 /**
- * Gives `replies` in turn, throwing those that are errors. Without them, gives
- * a sample reply that fits whatever is asked.
+ * Gives `replies` in turn, throwing those that are errors; a streamed reply is a
+ * string or a list of its pieces. Without them, gives a sample reply that fits
+ * whatever is asked.
  */
 export function fakeModel(replies?: unknown[]): FakeModel {
   const requests: FakeModel["requests"] = [];
   const queue = replies && [...replies];
   return {
     requests,
+    stream({ system, user, history, signal }) {
+      requests.push({ system, user, history });
+      const reply = queue ? queue.shift() : SAMPLE_CHAT;
+      let done = false;
+      async function* text() {
+        if (reply === undefined) throw new Error("No reply left");
+        if (reply instanceof Error) throw reply;
+        for (const chunk of [reply].flat() as string[]) {
+          signal?.throwIfAborted();
+          yield chunk;
+        }
+        done = true;
+      }
+      const chunks = text();
+      return {
+        [Symbol.asyncIterator]: () => chunks,
+        get usage() {
+          return done
+            ? { model: "fake-model", inputTokens: 100, outputTokens: 50 }
+            : undefined;
+        },
+      };
+    },
     async generate({ system, user, schema }) {
       requests.push({ system, user });
       if (queue && queue.length === 0) throw new Error("No reply left");

@@ -16,7 +16,7 @@ export function dataBlock(name: string, value: unknown): string {
 const LONGEST_LINE = 30;
 
 /** The transcript as `[startMs, endMs, text]` lines, split at sentences and pauses. */
-function lines(words: Word[]) {
+export function lines(words: Word[]) {
   const result: [number, number, string][] = [];
   let line: Word[] = [];
   words.forEach((word, i) => {

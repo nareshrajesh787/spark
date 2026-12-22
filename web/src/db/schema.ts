@@ -258,6 +258,35 @@ export const analyses = pgTable(
 );
 
 /**
+ * A question to the coach about a take, and its reply. The row is written before
+ * the model is asked and only ever updated after, so a reply to a question
+ * deleted meanwhile (with its take or its chat) is saved nowhere. Goes when the
+ * take does.
+ */
+export const chatExchanges = pgTable(
+  "chat_exchanges",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** The order asked in. */
+    seq: integer("seq").notNull().generatedAlwaysAsIdentity(),
+    takeId: uuid("take_id").notNull(),
+    userId: userId(),
+    question: text("question").notNull(),
+    /** Null until the reply is over. */
+    reply: text("reply"),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("chat_exchanges_take_id_idx").on(table.takeId, table.seq),
+    index("chat_exchanges_user_id_idx").on(table.userId),
+    foreignKey({
+      columns: [table.takeId, table.userId],
+      foreignColumns: [takes.id, takes.userId],
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
  * What each run of an analysis may spend, which the monthly cap and the daily
  * limit count. See `analysis/limits.ts`. No foreign keys: spend, and any
  * transcript still to be deleted at the provider, outlive deletion.

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
 import { SENT_FOR_FEEDBACK } from "../PrivacyNote";
 import type { TakeSummary } from "../TakesList";
+import { AskCoach } from "./AskCoach";
 import { CoachNote } from "./CoachNote";
 import { Delivery } from "./Delivery";
 import { isUnderWay, problemText, steps } from "./format";
@@ -259,6 +260,13 @@ function Results({
           type={talk.type}
           measures={measures}
           coaching={coaching}
+        />
+      )}
+      {status === "done" && coaching && judgment && measures && (
+        <AskCoach
+          takeId={data.takeId}
+          topFix={coaching.fixes[0]?.title ?? "your next fix"}
+          durationMs={measures.durationMs}
         />
       )}
     </>
