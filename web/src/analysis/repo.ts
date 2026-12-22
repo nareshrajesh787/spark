@@ -150,7 +150,12 @@ async function findPrevious(db: Db, row: Analysis): Promise<Previous | null> {
     .where(and(eq(takes.id, row.takeId), eq(takes.userId, row.userId)));
   if (!own?.talkId) return null;
   const all = await db
-    .select({ takeId: takes.id, analysis: analyses })
+    .select({
+      takeId: takes.id,
+      status: analyses.status,
+      judgment: analyses.judgment,
+      coaching: analyses.coaching,
+    })
     .from(takes)
     .leftJoin(
       analyses,
@@ -160,7 +165,7 @@ async function findPrevious(db: Db, row: Analysis): Promise<Previous | null> {
     .orderBy(asc(takes.createdAt), asc(takes.id));
   const at = all.findIndex((found) => found.takeId === row.takeId);
   for (let index = at - 1; index >= 0; index--) {
-    const { judgment, coaching, status } = all[index]!.analysis ?? {};
+    const { judgment, coaching, status } = all[index]!;
     if (status !== "done" || !judgment || !coaching) continue;
     const levels = {} as Record<Dimension, Level>;
     for (const name of DIMENSIONS) {

@@ -55,7 +55,7 @@ export function CoachNote({
               )}
               <div className="flex min-w-0 flex-col gap-3 wrap-anywhere">
                 {previous && (
-                  <p className="text-sm font-semibold text-coral">
+                  <p className="text-sm font-semibold text-onblock">
                     {fixNote(fix.title, previous.fixTitles) === "back"
                       ? "Back again"
                       : "New"}

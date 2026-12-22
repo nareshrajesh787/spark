@@ -114,6 +114,47 @@ describe("the previous take an analysis is compared with", () => {
     });
   });
 
+  it("breaks a tie in creation time by id", async () => {
+    const talk = await newTalk();
+    const [low, high] = [crypto.randomUUID(), crypto.randomUUID()].sort();
+    for (const id of [high!, low!]) {
+      await db.insert(takes).values({
+        id,
+        userId: "me",
+        talkId: talk.id,
+        kind: "talk",
+        blobPathname: `users/me/takes/${id}.webm`,
+        mimeType: "audio/webm",
+        durationMs: 60_000,
+        createdAt: at(0),
+      });
+    }
+    const row = (takeId: string) => ({
+      takeId,
+      userId: "me",
+      status: "done" as const,
+      talk: {
+        type: "pitch" as const,
+        title: "Rivers",
+        description: "",
+        audience: "A",
+        script: SCRIPT,
+        goals: [],
+        timeLimitMinSec: null,
+        timeLimitMaxSec: null,
+        talkDate: null,
+      },
+      judgment: judgment([2, 2, 2]),
+      coaching: coaching("Slow down"),
+    });
+    await db.insert(analyses).values([row(low!), row(high!)]);
+
+    expect((await getAnalysis(db, "me", high!))?.previous?.takeName).toBe(
+      "Baseline",
+    );
+    expect((await getAnalysis(db, "me", low!))?.previous).toBeNull();
+  });
+
   it("names the baseline", async () => {
     const talk = await newTalk();
     await add("me", talk.id, 0, { levels: [1, 1, 1] });

@@ -6,13 +6,13 @@ import { ArrowDownIcon, ArrowUpIcon, EqualsIcon } from "@/components/ui/icons";
 import { changeText, distinctStarts } from "./format";
 import { MomentChip } from "./moments";
 
-/** The three dimensions on the shared scale. There is no total. */
 const CHANGE_ICONS = {
   up: ArrowUpIcon,
   same: EqualsIcon,
   down: ArrowDownIcon,
 };
 
+/** The three dimensions on the shared scale. There is no total. */
 export function Levels({
   judgment,
   previous = null,
