@@ -3,7 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteAccount } from "@/account/delete-account";
 import { getProgression } from "@/analysis/repo";
 import type { Db } from "@/db/client";
-import { analyses, takes, talks, uploadGrants } from "@/db/schema";
+import {
+  analyses,
+  takes,
+  talks,
+  uploadGrants,
+  weeklyGoals,
+} from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import { loadDashboard } from "@/dashboard/repo";
 import { takePathname } from "@/takes/paths";
@@ -14,7 +20,7 @@ import {
   seedUsers,
   takeInput,
 } from "@/takes/testing";
-import { listSessions } from "./repo";
+import { listSessions, loadHabit, saveWeeklyGoal } from "./repo";
 
 const store = vi.hoisted(() => ({ current: undefined as unknown }));
 vi.mock("@vercel/blob", async (original) => {
@@ -123,5 +129,35 @@ describe("practice sessions", () => {
     expect(await db.select().from(takes)).toEqual([]);
     expect(await db.select().from(analyses)).toEqual([]);
     expect(blobs.blobs.size).toBe(0);
+  });
+});
+
+describe("the weekly goal and its records", () => {
+  let db: Db;
+
+  beforeEach(async () => {
+    db = await createTestDb();
+    await seedUsers(db, "me", "other");
+  });
+
+  it("keeps one goal for changes made close together, and each user's own", async () => {
+    const at = (hour: number) => new Date(Date.UTC(2026, 11, 1, hour));
+    await saveWeeklyGoal(db, "me", 2, at(0));
+    await saveWeeklyGoal(db, "me", 5, at(1));
+    await saveWeeklyGoal(db, "me", 4, at(72));
+    await saveWeeklyGoal(db, "other", 7, at(72));
+
+    const { goals } = await loadHabit(db, "me");
+
+    expect(goals.map(({ goal }) => goal)).toEqual([5, 4]);
+  });
+
+  it("goes with the account", async () => {
+    store.current = fakeBlobStore();
+    await saveWeeklyGoal(db, "me", 2);
+
+    await deleteAccount(db, "me");
+
+    expect(await db.select().from(weeklyGoals)).toEqual([]);
   });
 });

@@ -116,6 +116,18 @@ export const mustVerifyEmail = pgTable("must_verify_email", {
   userId: userId().primaryKey(),
 });
 
+/** Each time an account set how many days a week it means to practise. */
+export const weeklyGoals = pgTable(
+  "weekly_goals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: userId(),
+    goal: integer("goal").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [index("weekly_goals_user_id_idx").on(table.userId)],
+);
+
 /** An account's agreement to a version of the privacy page and terms. */
 export const consents = pgTable(
   "consents",

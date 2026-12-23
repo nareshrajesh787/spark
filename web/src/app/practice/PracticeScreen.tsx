@@ -19,6 +19,8 @@ import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { cx } from "@/components/ui/cx";
 import { ConsentGate } from "@/consent/ConsentGate";
+import { computeHabit, COUNTED_MS, type HabitRecords } from "@/practice/habit";
+import { HabitCard, streakLine, weekLine } from "@/practice/HabitCard";
 import {
   findPrompt,
   FORMAT_LABELS,
@@ -43,6 +45,8 @@ type Props = {
   unverified?: UnverifiedEmail;
   /** What today's pick is worked out from. */
   points: Point[];
+  /** What the weekly habit is worked out from. */
+  records: HabitRecords;
   /** Oldest first. */
   sessions: SessionSummary[];
 };
@@ -74,6 +78,7 @@ function Practice({
   allowance,
   unverified,
   points,
+  records,
   sessions,
 }: Props) {
   const router = useRouter();
@@ -162,6 +167,13 @@ function Practice({
       )}
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_23rem] lg:items-start lg:gap-5">
         <div className="flex min-w-0 flex-col gap-4">
+          {saved && !current && today && (
+            <p role="status" className="rounded-lg bg-surf p-4 font-semibold">
+              {sessions.at(-1) && sessions.at(-1)!.durationMs < COUNTED_MS
+                ? "Saved. Sessions of 30 seconds or more count toward your week."
+                : `Nice work. ${weekLine(computeHabit(records, today))} ${streakLine(computeHabit(records, today)) ?? ""}`}
+            </p>
+          )}
           {readingSession && (
             <FeedbackPanel
               key={readingSession.id}
@@ -257,10 +269,11 @@ function Practice({
         </div>
         <div
           className={cx(
-            "flex min-w-0 flex-col",
+            "flex min-w-0 flex-col gap-4",
             (away || readingScreen) && "hidden",
           )}
         >
+          <HabitCard records={records} />
           <TakesList
             title="Your sessions"
             empty="No sessions yet. The first one takes about a minute."

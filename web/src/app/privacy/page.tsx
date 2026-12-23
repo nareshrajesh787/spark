@@ -49,6 +49,7 @@ export default async function PrivacyPage() {
             Usage: how much audio was analysed and what it cost, to enforce
             limits such as {MONTHLY_AUDIO_MINUTES} minutes a month.
           </li>
+          <li>Your weekly practice goal, when you set one.</li>
           <li>That you agreed to these pages, which version, and when.</li>
         </ul>
         <p>

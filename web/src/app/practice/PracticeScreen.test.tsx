@@ -32,6 +32,7 @@ const show = (given: SessionSummary[] = [], consented = true) =>
         analysisOn={false}
         consented={consented}
         points={[]}
+        records={{ sessions: [], goals: [] }}
         sessions={given}
       />
     </NavGuardProvider>,

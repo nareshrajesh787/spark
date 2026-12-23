@@ -6,13 +6,22 @@ import Link from "next/link";
 import { buttonClasses } from "@/components/ui/Button";
 import type { Point } from "@/profile/profile";
 import { useToday } from "@/talks/use-today";
+import { computeHabit, type HabitRecords } from "./habit";
+import { streakLine, WeekDots, weekLine } from "./HabitCard";
 import { FORMAT_LABELS } from "./library";
 import { pickSession } from "./pick";
 
-export function PracticeCard({ points }: { points: Point[] }) {
+export function PracticeCard({
+  points,
+  records,
+}: {
+  points: Point[];
+  records: HabitRecords;
+}) {
   const today = useToday();
   const id = useId();
   const session = today ? pickSession(points, today) : null;
+  const habit = today ? computeHabit(records, today) : null;
   return (
     <section
       aria-labelledby={id}
@@ -27,6 +36,14 @@ export function PracticeCard({ points }: { points: Point[] }) {
           ? `${FORMAT_LABELS[session.format]}: ${session.title}. A minute of speaking.`
           : "A minute of speaking."}
       </p>
+      {habit && (
+        <>
+          <p className="text-sm font-semibold">
+            {weekLine(habit)} {streakLine(habit)}
+          </p>
+          <WeekDots habit={habit} />
+        </>
+      )}
       <Link href="/practice" className={buttonClasses({ size: "lg" })}>
         Practise now
       </Link>
