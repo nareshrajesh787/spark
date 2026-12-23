@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { DeleteAccountForm } from "@/account/DeleteAccountForm";
 import { SignOutButton } from "@/account/SignOutButton";
@@ -11,6 +12,8 @@ import { getDb } from "@/db/client";
 import { mailConfig } from "@/mail/send";
 import { ThemeSetting } from "@/theme/ThemeSetting";
 import { SENT_FOR_FEEDBACK } from "../talks/[id]/PrivacyNote";
+
+export const metadata: Metadata = { title: "Settings · Spark" };
 
 export default async function SettingsPage() {
   const user = await requireUser();

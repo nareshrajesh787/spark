@@ -224,7 +224,7 @@ function Player({
               stop();
               setPicked(Number(event.target.value));
             }}
-            className="min-h-control-sm w-full rounded-md border-2 border-control bg-bg px-3 font-normal"
+            className="min-h-control-sm w-full rounded-md border-2 border-control bg-bg px-3 text-base font-normal"
           >
             {sections.map((one, i) => (
               <option key={one.number} value={i}>

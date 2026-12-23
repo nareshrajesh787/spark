@@ -75,7 +75,8 @@ function isTypingIn(target: EventTarget | null) {
   return (
     target instanceof Element &&
     target.closest(
-      'input, textarea, select, [contenteditable]:not([contenteditable="false"])',
+      // Not a checkbox or switch, which takes no letters.
+      'input:not([type="checkbox"]), textarea, select, [contenteditable]:not([contenteditable="false"])',
     ) !== null
   );
 }
