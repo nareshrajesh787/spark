@@ -9,6 +9,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -106,6 +107,17 @@ export const rateLimit = pgTable("rate_limit", {
   count: integer("count").notNull(),
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });
+
+/** An account's agreement to a version of the privacy page and terms. */
+export const consents = pgTable(
+  "consents",
+  {
+    userId: userId(),
+    version: text("version").notNull(),
+    acceptedAt: timestamptz("accepted_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.version] })],
+);
 
 export const talks = pgTable(
   "talks",

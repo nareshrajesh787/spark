@@ -2,6 +2,8 @@ import { handleUpload } from "@vercel/blob/client";
 import { z } from "zod";
 import { logSafely } from "@/auth/log";
 import { currentUser } from "@/auth/session";
+import { hasConsented } from "@/consent/repo";
+import { CONSENT_NEEDED } from "@/consent/version";
 import { getDb } from "@/db/client";
 import {
   isUploadSize,
@@ -59,6 +61,9 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const user = await currentUser(request.headers);
     if (!user) return refuse(401, "Sign in to upload.");
+    if (!(await hasConsented(getDb(), user.id))) {
+      return refuse(403, CONSENT_NEEDED);
+    }
 
     const body = bodySchema.safeParse(await request.json().catch(() => null));
     if (!body.success) return refuse(400, "Unsupported request.");

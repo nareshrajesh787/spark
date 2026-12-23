@@ -1,8 +1,5 @@
 // The words and sums of the feedback screens.
-import {
-  DAILY_ANALYSES,
-  MONTHLY_AUDIO_MINUTES,
-} from "@/analysis/allowance";
+import { DAILY_ANALYSES, MONTHLY_AUDIO_MINUTES } from "@/analysis/allowance";
 import { endsSentence, normalize } from "@/analysis/fillers";
 import type { Filler, ScriptSection, Span, Word } from "@/analysis/types";
 import { clockSeconds } from "@/talks/time";

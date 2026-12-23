@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NavGuardProvider } from "@/components/shell/nav-guard";
 import { installFakeRecording } from "@/recording/testing";
+import { giveConsent } from "@/consent/actions";
 import { discardUpload, saveTake } from "@/takes/actions";
 import { TalkScreen, type TalkSummary } from "./TalkScreen";
 
@@ -26,6 +27,7 @@ vi.mock("@/takes/actions", () => ({
   discardUpload: vi.fn(),
 }));
 vi.mock("@/talks/actions", () => ({ removeTalk: vi.fn() }));
+vi.mock("@/consent/actions", () => ({ giveConsent: vi.fn(async () => ({})) }));
 
 const PRIVACY =
   "Your recordings are private to you and never used to train AI. You can delete them anytime.";
@@ -496,5 +498,52 @@ describe("the feedback minutes left, by the recorder", () => {
     expect(
       screen.getByText(/Less than a minute of feedback left/),
     ).toHaveTextContent("still record and save");
+  });
+});
+
+describe("before the first recording", () => {
+  beforeEach(() => {
+    installFakeRecording();
+    window.history.replaceState(null, "");
+    vi.mocked(giveConsent).mockClear();
+  });
+  afterEach(cleanup);
+
+  const open = async () => {
+    render(
+      <TalkScreen userId="u1" talk={talk} takes={[]} consented={false} />,
+      { wrapper: NavGuardProvider },
+    );
+    await click("Record a take");
+  };
+  const box = () => screen.getByRole("checkbox", { name: /I agree/ });
+
+  it("offers nothing to record or upload with, and an unticked box", async () => {
+    await open();
+
+    expect(box()).not.toBeChecked();
+    expect(queryButton("Start recording")).toBeNull();
+    expect(document.querySelector('input[type="file"]')).toBeNull();
+    expect(screen.getByRole("link", { name: /Privacy/ })).toHaveAttribute(
+      "href",
+      "/privacy",
+    );
+  });
+
+  it("does not take an unticked box for agreement", async () => {
+    await open();
+    await click("Agree and continue");
+
+    expect(giveConsent).not.toHaveBeenCalled();
+    expect(queryButton("Start recording")).toBeNull();
+  });
+
+  it("opens the recorder once agreed", async () => {
+    await open();
+    await act(async () => fireEvent.click(box()));
+    await click("Agree and continue");
+
+    expect(giveConsent).toHaveBeenCalledOnce();
+    expect(button("Start recording")).toBeInTheDocument();
   });
 });

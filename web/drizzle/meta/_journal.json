@@ -78,6 +78,13 @@
       "when": 1797994605964,
       "tag": "0010_account_allowance",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797994774320,
+      "tag": "0011_consents",
+      "breakpoints": true
     }
   ]
 }

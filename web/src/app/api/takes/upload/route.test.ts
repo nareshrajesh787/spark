@@ -9,8 +9,9 @@ import {
   signUpBody,
   testAuth,
 } from "@/auth/testing";
+import { recordConsent } from "@/consent/repo";
 import type { Db } from "@/db/client";
-import { uploadGrants, user } from "@/db/schema";
+import { consents, uploadGrants, user } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import { MAX_TAKE_BYTES, TAKE_MIME_TYPES } from "@/takes/limits";
 import { TAKE_ID } from "@/takes/testing";
@@ -41,6 +42,7 @@ describe("POST /api/takes/upload", () => {
     const response = await auth.handler(post("/sign-up/email", signUpBody()));
     cookie = cookieFrom(response.headers);
     [{ id: userId }] = await db.select().from(user);
+    await recordConsent(db, userId, new Date());
   });
 
   afterEach(() => {
@@ -85,6 +87,16 @@ describe("POST /api/takes/upload", () => {
       allowOverwrite: false,
     });
     expect(payload).not.toHaveProperty("onUploadCompleted");
+  });
+
+  it("refuses an account that has not agreed", async () => {
+    await db.delete(consents);
+
+    const response = await requestToken(ownPath());
+
+    expect(response.status).toBe(403);
+    expect((await response.json()).error).toMatch(/agree/);
+    expect(await db.select().from(uploadGrants)).toEqual([]);
   });
 
   it("issues a token that expires in ten minutes", async () => {

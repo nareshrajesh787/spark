@@ -56,6 +56,20 @@ export default async function SettingsPage() {
           {analysisEnabled(process.env) && (
             <p className="mt-3">{SENT_FOR_FEEDBACK}</p>
           )}
+          <p className="mt-3 flex gap-5">
+            <Link
+              href="/privacy"
+              className="inline-flex min-h-control-sm items-center font-semibold underline underline-offset-4"
+            >
+              Privacy
+            </Link>
+            <Link
+              href="/terms"
+              className="inline-flex min-h-control-sm items-center font-semibold underline underline-offset-4"
+            >
+              Terms
+            </Link>
+          </p>
         </div>
       </Card>
 

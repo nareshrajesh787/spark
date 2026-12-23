@@ -50,6 +50,8 @@ type TalkScreenProps = {
   takes: TakeSummary[];
   /** What was said after talk day, and how the takes moved. */
   wrapUp?: WrapUpData;
+  /** Whether this account has agreed to the current terms. */
+  consented?: boolean;
   /** Given only while analysis is switched on. */
   analysis?: {
     /** Whether this account has had a take analysed before. */
@@ -80,10 +82,13 @@ function TalkWorkspace({
   talk,
   takes,
   wrapUp,
+  consented = true,
   analysis,
 }: TalkScreenProps) {
   const router = useRouter();
   const isDesktop = useIsDesktop();
+  /** Kept here, so that reopening the recorder doesn't ask again. */
+  const [agreed, setAgreed] = useState(consented);
   /** The recorder is to stay, and fills a narrow window. */
   const [recording, setRecording] = useState(false);
   /** The recorder has something that unmounting it would lose. */
@@ -376,6 +381,8 @@ function TalkWorkspace({
               first={first}
               privacy={privacy}
               allowance={analysis?.allowance}
+              agreed={agreed}
+              onAgreed={() => setAgreed(true)}
               onEngagedChange={onEngagedChange}
               onMicChange={setMicLive}
               revealKey={openings}

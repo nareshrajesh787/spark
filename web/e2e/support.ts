@@ -101,10 +101,24 @@ export async function signUp(page: Page) {
 /** Whether this project's window gets the desktop layout. */
 export const isWide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 
+/** A new account is asked to agree before it can record or upload. */
+export async function agreeIfAsked(page: Page) {
+  const box = page.getByRole("checkbox", { name: /I agree/ });
+  if (!(await box.isVisible())) return;
+  await box.check();
+  await page.getByRole("button", { name: "Agree and continue" }).click();
+  await expect(box).toBeHidden();
+}
+
 /** On a narrow window the recorder is a screen of its own, to be opened. */
 export async function openRecorder(page: Page) {
-  if (isWide(page)) return;
-  await page.getByRole("button", { name: "Record a take" }).click();
+  if (!isWide(page)) {
+    await page.getByRole("button", { name: "Record a take" }).click();
+  }
+  await expect(
+    page.locator('input[type="file"], input[type="checkbox"]').first(),
+  ).toBeAttached();
+  await agreeIfAsked(page);
 }
 
 /** Records from the fake microphone until the timer shows `until`. */
@@ -136,6 +150,8 @@ export async function fillNewTalk(page: Page, title: string) {
   await page.getByRole("button", { name: "Create talk" }).click();
   await expect(page).toHaveURL(/\/talks\/[0-9a-f-]{36}$/);
   await page.waitForLoadState("networkidle");
+  // Beside the script, the recorder is already there, and asks.
+  await agreeIfAsked(page);
 }
 
 /** Deletes the signed-in account and everything in it, through Settings. */

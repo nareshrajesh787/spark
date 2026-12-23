@@ -6,8 +6,9 @@ import { start } from "workflow/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { captureConsole } from "@/auth/console-testing";
 import { cookieFrom, post, signUpBody, testAuth } from "@/auth/testing";
+import { recordConsent } from "@/consent/repo";
 import type { Db } from "@/db/client";
-import { analyses, takes, uploadGrants, user } from "@/db/schema";
+import { analyses, consents, takes, uploadGrants, user } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import {
   discardUpload,
@@ -328,6 +329,7 @@ describe("uploadAllowance", () => {
     const response = await auth.handler(post("/sign-up/email", signUpBody()));
     request.cookie = cookieFrom(response.headers);
     [{ id: userId }] = await db.select().from(user);
+    await recordConsent(db, userId, new Date());
   });
 
   afterEach(() => vi.restoreAllMocks());
@@ -340,6 +342,14 @@ describe("uploadAllowance", () => {
     });
     expect(await uploadAllowance(50 * MB)).toEqual({ message: null });
     expect(await db.select().from(uploadGrants)).toHaveLength(1);
+  });
+
+  it("asks an account that has not agreed to do that first", async () => {
+    await db.delete(consents);
+
+    expect(await uploadAllowance(1)).toEqual({
+      message: expect.stringContaining("agree"),
+    });
   });
 
   it("goes by the user's own uploads", async () => {

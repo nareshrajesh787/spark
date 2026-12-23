@@ -2,6 +2,7 @@
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { requireUser } from "@/auth/session";
+import { recordConsent } from "@/consent/repo";
 import type { Db } from "@/db/client";
 import { takes, talks } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
@@ -58,6 +59,15 @@ describe("talk page", () => {
     await expect(open(await talkFor("me"))).rejects.toThrow(
       "redirect:/sign-in",
     );
+  });
+
+  it("says whether the account has agreed to the terms", async () => {
+    const id = await talkFor("me");
+    expect((await open(id)).props).toMatchObject({ consented: false });
+
+    await recordConsent(db, "me", new Date());
+
+    expect((await open(id)).props).toMatchObject({ consented: true });
   });
 
   it("gives the browser no storage paths", async () => {
