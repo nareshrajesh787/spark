@@ -12,7 +12,7 @@ export default async function NewTalkPage() {
       <BackLink href="/talks" label="Talks" />
       <h1 className="text-3xl">New talk</h1>
       <p className="mb-4 text-muted">
-        Only the title is needed. Add whatever else you know.
+        Only a title is needed. Everything else can wait.
       </p>
       <TalkForm />
     </main>

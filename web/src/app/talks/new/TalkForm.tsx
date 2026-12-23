@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { cx } from "@/components/ui/cx";
 import { Field } from "@/components/ui/Field";
+import { Summary } from "@/components/ui/Summary";
 import {
   createTalkAction,
   updateTalkAction,
@@ -226,41 +227,9 @@ function SetupForm({ talk }: { talk?: EditedTalk }) {
       ?.focus({ preventScroll: true });
   }
 
-  return (
-    // `post` keeps the script out of the URL if submitted before hydration.
-    <form
-      ref={form}
-      method="post"
-      aria-label={talk ? "Talk details" : "New talk"}
-      noValidate
-      onSubmit={onSubmit}
-      onChange={(event) => {
-        setTyped(unsaved(event.currentTarget));
-        // Carrying on answers a question about leaving.
-        setAsking(false);
-      }}
-      onInput={(event) => {
-        const { name } = event.target as HTMLInputElement;
-        if (name in reported) setEdited((names) => new Set(names).add(name));
-      }}
-      // Wide: the script has its own column. Source order, and so keyboard and
-      // reading order, stays the narrow layout's.
-      className={cx(
-        "flex flex-col gap-6",
-        !talk &&
-          "lg:grid lg:grid-cols-2 lg:gap-x-8 xl:grid-cols-[minmax(0,25rem)_minmax(0,1fr)]",
-      )}
-    >
-      <Field label="Title" error={errors.title}>
-        <input
-          name="title"
-          defaultValue={talk?.title}
-          required
-          maxLength={120}
-          autoComplete="off"
-          placeholder="e.g. Q3 product pitch"
-        />
-      </Field>
+  /** Everything that can be left out. */
+  const rest = (
+    <>
       <Field label="What is this talk?" error={errors.description}>
         <textarea
           name="description"
@@ -322,9 +291,9 @@ function SetupForm({ talk }: { talk?: EditedTalk }) {
           placeholder="Investors, my class, competition judges…"
         />
       </Field>
-      {/* Spans the nine blocks of the other column; keep the count right. */}
+      {/* Spans the seven blocks of the other column; keep the count right. */}
       {!talk && (
-        <div className="lg:col-start-2 lg:row-span-9 lg:row-start-1">
+        <div className="lg:col-start-2 lg:row-span-7 lg:row-start-1">
           {/* Stays beside the details while they scroll. */}
           <div className="lg:sticky lg:top-6">
             <Field
@@ -404,6 +373,51 @@ function SetupForm({ talk }: { talk?: EditedTalk }) {
           min="1900-01-01"
         />
       </Field>
+    </>
+  );
+
+  return (
+    // `post` keeps the script out of the URL if submitted before hydration.
+    <form
+      ref={form}
+      method="post"
+      aria-label={talk ? "Talk details" : "New talk"}
+      noValidate
+      onSubmit={onSubmit}
+      onChange={(event) => {
+        setTyped(unsaved(event.currentTarget));
+        // Carrying on answers a question about leaving.
+        setAsking(false);
+      }}
+      onInput={(event) => {
+        const { name } = event.target as HTMLInputElement;
+        if (name in reported) setEdited((names) => new Set(names).add(name));
+      }}
+      className={cx("flex flex-col gap-6", !talk && "lg:*:max-w-xl")}
+    >
+      <Field label="Title" error={errors.title}>
+        <input
+          name="title"
+          defaultValue={talk?.title}
+          required
+          maxLength={120}
+          autoComplete="off"
+          placeholder="e.g. Q3 product pitch"
+        />
+      </Field>
+      {talk ? (
+        rest
+      ) : (
+        // Folded away, so that a title is visibly all it takes.
+        <details className="group rounded-lg border-2 border-line px-4 lg:open:max-w-none">
+          <Summary className="font-semibold">Add details (optional)</Summary>
+          {/* Wide: the script has its own column. Source order, and so
+              keyboard and reading order, stays the narrow layout's. */}
+          <div className="flex flex-col gap-6 pt-2 pb-5 lg:grid lg:grid-cols-2 lg:gap-x-8 xl:grid-cols-[minmax(0,23rem)_minmax(0,1fr)]">
+            {rest}
+          </div>
+        </details>
+      )}
 
       <div className="flex flex-col gap-6">
         {/* Removed while retrying, so a repeated failure is announced again. */}
@@ -483,5 +497,8 @@ function focusFirst(
   const field = errors && TALK_FIELDS.find((name) => errors[name]);
   if (!field) return;
   const control = form?.elements.namedItem(field);
-  if (control instanceof HTMLElement) control.focus();
+  if (!(control instanceof HTMLElement)) return;
+  const folded = control.closest("details");
+  if (folded) folded.open = true;
+  control.focus();
 }
