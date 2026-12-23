@@ -65,14 +65,12 @@ export function HabitCard({ records }: { records: HabitRecords }) {
   const today = useToday();
   const id = useId();
   const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
   /** Shown at once, before the server answers. */
   const [chosen, setChosen] = useState<number | null>(null);
   const habit = today ? computeHabit(records, today) : null;
 
   async function choose(goal: number) {
     setChosen(goal);
-    setPending(true);
     setError(null);
     try {
       const result = await setWeeklyGoal(goal);
@@ -84,7 +82,6 @@ export function HabitCard({ records }: { records: HabitRecords }) {
       setError("We couldn’t save your goal. Try again.");
       setChosen(null);
     }
-    setPending(false);
   }
 
   return (
@@ -111,9 +108,8 @@ export function HabitCard({ records }: { records: HabitRecords }) {
             Days a week
             <select
               value={chosen ?? habit.goal}
-              disabled={pending}
               onChange={(event) => choose(Number(event.target.value))}
-              className="min-h-control-sm cursor-pointer rounded-md border-2 border-control bg-surf px-3"
+              className="min-h-control-sm cursor-pointer rounded-md border-2 border-control bg-surf px-3 text-base"
             >
               {[1, 2, 3, 4, 5, 6, 7].map((n) => (
                 <option key={n} value={n}>

@@ -71,6 +71,9 @@ describe("PracticeScreen", () => {
       screen.getByRole("button", { name: "Start recording" }),
     ).toBeInTheDocument();
     expect(document.body).toHaveTextContent(today.goal);
+    expect(
+      screen.getByText(/Preparation is over/, { selector: "[aria-live]" }),
+    ).toBeInTheDocument();
   });
 
   it("lets the preparing be cut short", () => {

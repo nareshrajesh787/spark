@@ -77,6 +77,9 @@ export function FeedbackPanel({
   const [watched, setWatched] = useState(false);
   if (underWay && !watched) setWatched(true);
   const trouble = refused ?? problem ?? null;
+  // On a narrow window, feedback that can be closed is the whole screen, so it
+  // heads it. Otherwise the page has a heading of its own.
+  const Heading = narrow && onClose ? "h1" : "h2";
 
   useEffect(() => heading.current?.focus(), []);
 
@@ -140,14 +143,14 @@ export function FeedbackPanel({
             {session ? "Back to practice" : "Back to your talk"}
           </button>
         )}
-        <h2
+        <Heading
           ref={heading}
           id={headingId}
           tabIndex={-1}
           className="rounded-sm text-2xl wrap-anywhere lg:text-xl"
         >
           Feedback on {name}
-        </h2>
+        </Heading>
         {!narrow && onClose && (
           <Button variant="ghost" size="sm" onClick={onClose}>
             <CloseIcon />

@@ -9,28 +9,7 @@ import {
   signUp,
   test,
 } from "./support";
-
-/**
- * A silent WAV as long as the stand-ins' take, so that their moments are in it:
- * 8 kHz, 8-bit, mono.
- */
-function minuteOfSilence() {
-  const samples = 66 * 8_000;
-  const wav = Buffer.alloc(44 + samples, 0x80);
-  wav.write("RIFF", 0);
-  wav.writeUInt32LE(36 + samples, 4);
-  wav.write("WAVEfmt ", 8);
-  wav.writeUInt32LE(16, 16);
-  wav.writeUInt16LE(1, 20);
-  wav.writeUInt16LE(1, 22);
-  wav.writeUInt32LE(8_000, 24);
-  wav.writeUInt32LE(8_000, 28);
-  wav.writeUInt16LE(1, 32);
-  wav.writeUInt16LE(8, 34);
-  wav.write("data", 36);
-  wav.writeUInt32LE(samples, 40);
-  return { name: "minute.wav", mimeType: "audio/wav", buffer: wav };
-}
+import { minuteOfSilence } from "./wav";
 
 /** A new account with one saved take, on a talk of this title. */
 async function takeOn(page: Page, title: string) {
@@ -94,8 +73,8 @@ test("progress, the result, and a moment of it played", async ({ page }) => {
       box.getBoundingClientRect().top - window.innerHeight + 8,
     );
   });
-  await panel.getByRole("button", { name: /matter most in this take/ }).focus();
-  await page.keyboard.press("Tab");
+  // From the last suggestion, as WebKit's Tab passes over buttons.
+  await panel.getByRole("button", { name: /sound like done well/ }).focus();
   await page.keyboard.press("Tab");
   await expect(question).toBeFocused();
   const box = (await question.boundingBox())!;

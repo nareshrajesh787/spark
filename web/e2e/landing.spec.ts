@@ -34,6 +34,31 @@ test("a signed-out visitor gets the landing page, and the way in", async ({
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 });
 
+test("a visitor reads a sample report without an account", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "See a sample report" }).click();
+  await expect(page).toHaveURL(/\/sample$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Sample report" }),
+  ).toBeVisible();
+  await page.getByText("Transcript", { exact: true }).click();
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await overflow(page), `${width}px`).toBeLessThanOrEqual(0);
+    // Not the development server's own button.
+    const targets = page
+      .locator("body > header, body > main, body > footer")
+      .locator("a:visible, button:visible, summary:visible");
+    for (const target of await targets.all()) {
+      const box = (await target.boundingBox())!;
+      // The skip link is off screen until focused.
+      if (box.y >= 0) {
+        expect(box.height, await target.innerText()).toBeGreaterThanOrEqual(44);
+      }
+    }
+  }
+});
+
 test("selecting a highlight picks out its note", async ({ page }) => {
   await page.goto("/");
   await page.waitForLoadState("networkidle");
@@ -97,7 +122,7 @@ test("less motion means no reveal and no turning", async ({ page }) => {
 });
 
 test("the landing page keeps the security headers", async ({ request }) => {
-  for (const path of ["/", "/opengraph-image", "/icon"]) {
+  for (const path of ["/", "/sample", "/opengraph-image", "/icon"]) {
     const response = await request.get(path);
     expect(response.status(), path).toBe(200);
     expect(response.headers()).toMatchObject({

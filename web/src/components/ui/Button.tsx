@@ -34,7 +34,10 @@ export function buttonClasses({ variant = "primary", size = "md" }: Look = {}) {
 export type ButtonProps = ComponentProps<"button"> & {
   variant?: keyof typeof VARIANTS;
   size?: keyof typeof SIZES;
-  /** Shows a spinner and disables the button; the label stays readable. */
+  /**
+   * Shows a spinner and ignores presses; the label stays readable. Not
+   * `disabled`, which would drop keyboard focus.
+   */
   loading?: boolean;
 };
 
@@ -45,22 +48,25 @@ export function Button({
   disabled,
   className,
   children,
+  onClick,
   ...props
 }: ButtonProps) {
   return (
     <button
       {...props}
-      disabled={disabled || loading}
-      aria-busy={loading || undefined}
+      // Stops a form being sent too, by click or by Enter.
+      onClick={loading ? (event) => event.preventDefault() : onClick}
+      disabled={disabled}
+      aria-disabled={loading || props["aria-disabled"]}
+      aria-busy={loading || props["aria-busy"]}
       data-variant={variant}
       data-size={size}
       className={cx(
         buttonClasses({ variant, size }),
         "enabled:hover:brightness-95 enabled:active:translate-y-px",
         loading
-          ? "disabled:cursor-wait"
-          : "disabled:cursor-not-allowed disabled:opacity-55",
-        "aria-disabled:cursor-not-allowed aria-disabled:opacity-55",
+          ? "cursor-wait"
+          : "disabled:cursor-not-allowed disabled:opacity-55 aria-disabled:cursor-not-allowed aria-disabled:opacity-55",
         className,
       )}
     >
@@ -68,7 +74,7 @@ export function Button({
         <span
           data-spinner
           aria-hidden="true"
-          className="size-4 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent"
+          className="size-4 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none motion-reduce:border-dotted motion-reduce:border-r-current"
         />
       )}
       {children}

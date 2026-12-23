@@ -392,6 +392,12 @@ export function TakeRecorder({
         <PrivacyNote analysis={privacy} className="max-w-sm text-muted" />
       )}
       {agreed && !recording && allowance && <MinutesLeft {...allowance} />}
+      {/* Kept while recording, when it says when to stop. */}
+      {agreed && first && !prompt && !take && (
+        <p className="max-w-sm rounded-lg bg-surf px-4 py-2 font-semibold">
+          Start short: 30 to 60 seconds is plenty for a first take.
+        </p>
+      )}
 
       {prompt && (
         <div

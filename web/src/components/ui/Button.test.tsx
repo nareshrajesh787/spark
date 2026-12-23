@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Button } from "./Button";
 
 describe("Button", () => {
-  it("renders loading state and is disabled while loading", () => {
+  it("shows loading, ignores presses and stays focusable", () => {
     const onClick = vi.fn();
     render(
       <Button loading onClick={onClick}>
@@ -11,14 +11,29 @@ describe("Button", () => {
       </Button>,
     );
     const button = screen.getByRole("button", { name: "Save take" });
-    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
     expect(button).toHaveAttribute("aria-busy", "true");
+    button.focus();
+    expect(button).toHaveFocus();
     expect(button.querySelector("[data-spinner]")).toHaveAttribute(
       "aria-hidden",
       "true",
     );
     fireEvent.click(button);
     expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it("does not send its form while loading", () => {
+    const onSubmit = vi.fn((event) => event.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <Button type="submit" loading>
+          Sign in
+        </Button>
+      </form>,
+    );
+    fireEvent.click(screen.getByRole("button"));
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it("is enabled, with no spinner, when not loading", () => {

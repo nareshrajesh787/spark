@@ -25,7 +25,8 @@ export function CoachNote({
   previous = null,
   ratings = {},
 }: {
-  takeId: string;
+  /** Absent for the sample report, whose fixes can't be rated. */
+  takeId?: string;
   coaching: Coaching;
   previous?: Previous | null;
   ratings?: AnalysisData["fixRatings"];
@@ -83,12 +84,14 @@ export function CoachNote({
                   {fix.how}
                 </p>
                 <PlayThisMoment moment={fix.moment} />
-                <FixRating
-                  takeId={takeId}
-                  index={index}
-                  title={fix.title}
-                  saved={ratings[index]}
-                />
+                {takeId && (
+                  <FixRating
+                    takeId={takeId}
+                    index={index}
+                    title={fix.title}
+                    saved={ratings[index]}
+                  />
+                )}
               </div>
             </li>
           ))}

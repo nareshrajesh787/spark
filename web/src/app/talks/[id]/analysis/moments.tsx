@@ -18,12 +18,52 @@ type Moments = {
   /** The key of the moment now playing. */
   playing: string | null;
   silenced: boolean;
+  /** There is no recording: moments are named, not played. */
+  still?: boolean;
   toggle: (moment: Span) => void;
 };
 
 export const MomentContext = createContext<Moments | null>(null);
 
 export const keyOf = ({ startMs, endMs }: Span) => `${startMs}-${endMs}`;
+
+const STILL: Moments = {
+  playing: null,
+  silenced: false,
+  still: true,
+  toggle: () => {},
+};
+
+/** For a report with no recording behind it, such as the sample. */
+export function StillMoments({ children }: { children: ReactNode }) {
+  return <MomentContext value={STILL}>{children}</MomentContext>;
+}
+
+/** Where a moment was, in place of a button that would play it. */
+function When({
+  time,
+  detail,
+  className,
+}: {
+  time: string;
+  detail?: string;
+  className?: string;
+}) {
+  return (
+    <span
+      data-moment
+      className={cx(
+        "inline-flex flex-wrap items-baseline gap-x-1.5 self-start text-sm font-semibold tabular-nums",
+        // Set apart from its neighbours in a row of them.
+        detail && "rounded-md border-2 border-line px-2.5 py-0.5",
+        className,
+      )}
+    >
+      <span>{time}</span>
+      {detail && <span className="font-normal">{detail}</span>}
+    </span>
+  );
+}
 
 /**
  * Holds the take's one player, which stays at the foot of the view, and lets
@@ -152,7 +192,11 @@ export function useMoments(): Moments {
 
 /** The main way to hear what a fix is about. */
 export function PlayThisMoment({ moment }: { moment: Span }) {
-  const { playing, silenced, toggle } = useMoments();
+  const { playing, silenced, still, toggle } = useMoments();
+  if (still) {
+    const { startMs, endMs } = moment;
+    return <When time={`${clockMs(startMs)} to ${clockMs(endMs)}`} />;
+  }
   const on = playing === keyOf(moment);
   const { startMs, endMs } = moment;
   const times = `${clockMs(startMs)} to ${clockMs(endMs)}`;
@@ -166,7 +210,7 @@ export function PlayThisMoment({ moment }: { moment: Span }) {
       className="inline-flex min-h-control-md cursor-pointer flex-wrap items-center justify-center gap-x-2.5 self-stretch rounded-lg @md:self-start bg-coral px-5 py-2 font-bold text-oncoral ease-out hover:brightness-95 active:translate-y-px aria-disabled:cursor-not-allowed aria-disabled:opacity-55"
     >
       {on ? <StopIcon /> : <PlayIcon />}
-      <span>{label}</span>
+      <span>{label}</span>{" "}
       <span className="text-sm font-semibold tabular-nums">{times}</span>
     </button>
   );
@@ -186,13 +230,24 @@ export function MomentChip({
   detail?: string;
   className?: string;
 }) {
-  const { playing, silenced, toggle } = useMoments();
+  const { playing, silenced, still, toggle } = useMoments();
+  // What the chip would have said it heard is for a recording only.
+  if (still) {
+    return (
+      <When
+        time={clockMs(moment.startMs)}
+        detail={detail === "hear it" ? undefined : detail}
+        className={className}
+      />
+    );
+  }
   const on = playing === keyOf(moment);
   const time = clockMs(moment.startMs);
   return (
     <button
       type="button"
-      aria-label={`${on ? "Stop" : "Play"} ${of ? `${of}, ` : ""}${time} to ${clockMs(moment.endMs)}${detail ? `, ${detail}` : ""}`}
+      // What the chip shows stays in one piece, so it can be asked for by voice.
+      aria-label={`${on ? "Stop" : "Play"} ${of ? `${of}, ` : ""}${time}${detail ? ` ${detail}, ends` : " to"} ${clockMs(moment.endMs)}`}
       aria-disabled={silenced || undefined}
       onClick={() => toggle(moment)}
       className={cx(
@@ -206,7 +261,12 @@ export function MomentChip({
     >
       {on ? <StopIcon size={12} /> : <PlayIcon size={12} />}
       <span>{time}</span>
-      {detail && <span className="font-normal">{detail}</span>}
+      {detail && (
+        <>
+          {" "}
+          <span className="font-normal">{detail}</span>
+        </>
+      )}
     </button>
   );
 }

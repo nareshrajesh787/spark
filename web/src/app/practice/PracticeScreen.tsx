@@ -213,6 +213,12 @@ function Practice({
                 Getting today’s session…
               </p>
             ))}
+          {/* Always there, so its filling is announced when preparing ends. */}
+          <p aria-live="polite" className="sr-only">
+            {current?.phase === "record"
+              ? "Preparation is over. Start recording when you’re ready."
+              : ""}
+          </p>
           {current?.phase === "prep" && (
             <Prep
               entry={current.entry}

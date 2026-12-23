@@ -44,6 +44,7 @@ describe("search and install files", () => {
     vi.stubEnv("BETTER_AUTH_URL", "https://spark.example");
     expect(sitemap().map((entry) => entry.url)).toEqual([
       "https://spark.example/",
+      "https://spark.example/sample",
       "https://spark.example/sign-up",
       "https://spark.example/sign-in",
       "https://spark.example/privacy",

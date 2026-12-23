@@ -104,6 +104,33 @@ describe("TalkForm", () => {
     });
   });
 
+  it("shows only the title until the rest is asked for", () => {
+    const details = document.querySelector("details")!;
+    expect(details).not.toHaveAttribute("open");
+    expect(details.querySelector("summary")).toHaveTextContent(
+      "Add details (optional)",
+    );
+    expect(details).not.toContainElement(field(/title/i));
+    expect(details).not.toContainElement(button("Create talk"));
+    for (const name of [
+      "What is this talk?",
+      "Script or outline",
+      "Audience",
+    ]) {
+      expect(details).toContainElement(field(new RegExp(name.slice(0, 6))));
+    }
+    expect(details).toContainElement(qa());
+  });
+
+  it("opens the details to show a field there that is wrong", () => {
+    fill(/title/i, "Q3 product pitch");
+    fill("Maximum (mm:ss)", "soon");
+    submit();
+
+    expect(document.querySelector("details")).toHaveAttribute("open");
+    expect(field("Maximum (mm:ss)")).toHaveFocus();
+  });
+
   it("choosing Pitch turns Q&A on, Toast turns it off", () => {
     choose("Toast / ceremony");
     expect(qa()).not.toBeChecked();
@@ -450,6 +477,10 @@ describe("TalkForm for an existing talk", () => {
     if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
     return { id, input: parsed.input };
   }
+
+  it("shows every detail at once", () => {
+    expect(document.querySelector("details")).toBeNull();
+  });
 
   it("is filled in, without the script, and saves what it holds", async () => {
     expect(field(/title/i)).toHaveValue("Q3 product pitch");

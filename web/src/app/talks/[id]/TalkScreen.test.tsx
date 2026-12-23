@@ -145,6 +145,18 @@ describe("TalkScreen", () => {
     expect(screen.getByText("Baseline")).toBeVisible();
   });
 
+  it("suggests a short first take, on the first take only", async () => {
+    show();
+    await click("Record a take");
+    expect(screen.getByText(/30 to 60 seconds/)).toBeVisible();
+
+    cleanup();
+    window.history.replaceState(null, "");
+    show(oneTake);
+    await click("Record a take");
+    expect(screen.queryByText(/30 to 60 seconds/)).toBeNull();
+  });
+
   it("opens the recording screen on the talk's title and leaves it again", async () => {
     show(oneTake);
     await click("Record a take");

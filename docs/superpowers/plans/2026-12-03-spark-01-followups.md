@@ -34,7 +34,7 @@ the site is publicly reachable from the first merge.
 
 - Decide: nothing deletes an existing account refused for being under 18 unless its owner does it from `/age-restricted`; its recordings stay until then. Automatic deletion would go in the daily clean-up, through `deleteAccount`.
 - Narrowing the window while a list player has focus drops the focus.
-- `R` does nothing while its own switch has focus.
+- Done (2026-12-23): `R` works while its own switch has focus.
 - The chip and switch choices on new talk alone don't make leaving ask.
 - Production migrations: add a lock between builds before the first data migration; redact the server's message for SQLSTATE classes 22 and 23, which can quote data; closing can hang after a connection that never began; consider a second, explicit production guard.
 - End to end: the development server logs `unhandledRejection: SyntaxError: Unexpected end of JSON input` as the first tests start (seen before the desktop tests were written; cause unknown). Playback after the resize test once stayed at 0:00 in WebKit for 15 s; not reproduced since the tests were muted.
@@ -45,9 +45,9 @@ the site is publicly reachable from the first merge.
 - Email verification and password reset; require a recent sign-in to delete the account.
 - Done (2026-12-03): security headers, with `frame-ancestors` as the only CSP directive. A wider CSP is still open.
 - Privacy copy should allow for the database backup window; account deletion does not revoke the Google grant.
-- Accessibility: loading buttons use native `disabled`; focus during pending submits; static spinner under reduced motion.
+- Done (2026-12-23): loading buttons keep focus; the spinner is dotted under reduced motion.
 - View the sage palette in a browser; confirm the danger colours.
-- Page title on Settings; pin Node 24 in `engines`; `eslint` 10 is outside one plugin's peer range.
+- Page title on Settings (done 2026-12-23); pin Node 24 in `engines`; `eslint` 10 is outside one plugin's peer range.
 
 ## Licensing
 
@@ -95,11 +95,13 @@ Before and at switching on: [turning on AI feedback](../../turning-on-analysis.m
   no predicted questions.
 - Long script sections are clamped to three lines in the comparison; comparison
   is desktop only.
-- WebKit and mobile Safari end to end not run for this slice.
+- Done (2026-12-23): the end-to-end tests pass in WebKit and mobile Safari.
 
 ## From Plan 3b (talk day)
 
-- Check the progress reel on iOS Safari (source switching and seeking).
+- Done (2026-12-23), in the iOS 26.1 simulator: the reel switches from the first
+  take to the latest. Not checked: a real tap with sound, or a reel that starts
+  part way through (needs a script).
 - Only a full run-through ticks a planned day.
 - The audience question predictor's "audience can only be set at creation" item
   above is done.

@@ -27,6 +27,12 @@
     outline-offset: 3px;
   }
 
+  /* Focus is on a part inside it, which Chromium leaves unringed. */
+  input[type="date"]:focus-within {
+    outline: 3px solid var(--focus);
+    outline-offset: 3px;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *,
     ::before,
