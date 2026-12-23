@@ -14,7 +14,6 @@ import { useIsDesktop } from "@/components/shell/use-is-desktop";
 import { BackLink } from "@/components/ui/BackLink";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
-import { ConsentGate } from "@/consent/ConsentGate";
 import { OPENING_TARGET_MS } from "@/recording/limits";
 import { CompareTakes, type NamedTake } from "../CompareTakes";
 import { FeedbackPanel } from "../analysis/FeedbackPanel";
@@ -281,12 +280,7 @@ function Opening({
           )}
         >
           {/* One place at every width, so resizing never remounts it. */}
-          {(isDesktop || recording) &&
-            (agreed || recording ? (
-              recorder
-            ) : (
-              <ConsentGate onAgreed={() => setAgreed(true)} />
-            ))}
+          {(isDesktop || recording) && recorder}
           <div className={cx("flex flex-col gap-4", away && "hidden")}>
             <TakesList
               title="Your attempts"

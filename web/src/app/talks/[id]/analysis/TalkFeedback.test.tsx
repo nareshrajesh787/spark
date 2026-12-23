@@ -381,6 +381,21 @@ describe("finished feedback", () => {
     expect(view.getByText("Say the number, then stop.")).toBeVisible();
   });
 
+  it("links to practice for what the take showed", async () => {
+    answers = [
+      finished({
+        practise: { drillId: "drill-pace-decision", line: "you rush openings" },
+      }),
+    ];
+    const view = await open();
+
+    expect(
+      view.getByRole("link", {
+        name: "Your talk showed you rush openings: practise that",
+      }),
+    ).toHaveAttribute("href", "/practice?drill=drill-pace-decision");
+  });
+
   it("gives three levels in words and no overall score", async () => {
     const view = await open();
 

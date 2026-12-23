@@ -24,7 +24,7 @@ const sessions: SessionSummary[] = [1, 2].map((n) => ({
   createdAt: `2026-12-0${n}T10:00:00.000Z`,
 }));
 
-const show = (given: SessionSummary[] = [], consented = true) =>
+const show = (given: SessionSummary[] = [], consented = true, drill?: string) =>
   render(
     <NavGuardProvider>
       <PracticeScreen
@@ -34,6 +34,7 @@ const show = (given: SessionSummary[] = [], consented = true) =>
         points={[]}
         records={{ sessions: [], goals: [] }}
         sessions={given}
+        drill={drill}
       />
     </NavGuardProvider>,
   );
@@ -58,6 +59,26 @@ describe("PracticeScreen", () => {
     const other = pickSession([], now, "prepared");
     expect(document.body).toHaveTextContent(other.prompt);
   });
+
+  it("opens on the drill a talk pointed to, and lets it be left", () => {
+    show([], true, "drill-pace-decision");
+
+    const card = screen.getByRole("region", { name: "From your talk" });
+    expect(card).toHaveTextContent("Slow down for key points");
+
+    fireEvent.click(screen.getByRole("radio", { name: "Prepared topic" }));
+    expect(screen.queryByRole("region", { name: "From your talk" })).toBeNull();
+  });
+
+  it.each(["nope", "welcome", "impromptu-rule"])(
+    "offers today's session for a link to %s, which is no drill",
+    (drill) => {
+      show([], true, drill);
+      expect(
+        screen.getByRole("region", { name: "Today’s session" }),
+      ).toBeInTheDocument();
+    },
+  );
 
   it("counts down the time to prepare, then records", () => {
     show();

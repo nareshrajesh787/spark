@@ -11,7 +11,10 @@ import { PracticeScreen } from "./PracticeScreen";
 
 export const metadata: Metadata = { title: "Practice · Spark" };
 
-export default async function PracticePage() {
+export default async function PracticePage({
+  searchParams,
+}: PageProps<"/practice">) {
+  const { drill } = await searchParams;
   const user = await requireUser();
   const db = getDb();
   // Switched off, the browser is told nothing about analysis.
@@ -30,6 +33,7 @@ export default async function PracticePage() {
     <PracticeScreen
       userId={user.id}
       analysisOn={analysis}
+      drill={typeof drill === "string" ? drill : undefined}
       consented={consented}
       allowance={allowance}
       {...((email === "asked" || email === "required") && {

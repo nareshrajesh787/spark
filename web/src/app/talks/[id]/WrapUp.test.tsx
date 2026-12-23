@@ -76,6 +76,20 @@ describe("WrapUp", () => {
     vi.restoreAllMocks();
   });
 
+  it("links to practice for what the talk showed", () => {
+    show({
+      progression: {
+        ...PROPS.progression!,
+        practise: { drillId: "drill-pace-decision", line: "you rush openings" },
+      },
+    });
+    expect(
+      screen.getByRole("link", {
+        name: "Your talk showed you rush openings: practise that",
+      }),
+    ).toHaveAttribute("href", "/practice?drill=drill-pace-decision");
+  });
+
   it.each(["2026-12-12", "2026-12-13"])(
     "waits until the talk date, %s, has passed",
     (talkDate) => {

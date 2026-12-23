@@ -8,6 +8,7 @@ import { BackIcon, CloseIcon } from "@/components/ui/icons";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
 import { Summary } from "@/components/ui/Summary";
+import { PracticeBridge } from "../PracticeBridge";
 import { SENT_FOR_FEEDBACK, SESSION_SENT } from "../PrivacyNote";
 import type { TakeSummary } from "../TakesList";
 import { AskCoach } from "./AskCoach";
@@ -134,7 +135,7 @@ export function FeedbackPanel({
       className={cx(
         "@container flex min-w-0 flex-col gap-4",
         // Keyboard focus is never left behind the player at the foot.
-        "[&_:is(button,summary,textarea,input)]:scroll-mb-36",
+        "[&_:is(a,button,summary,textarea,input)]:scroll-mb-36",
         watched && "arriving",
       )}
     >
@@ -303,6 +304,7 @@ function Results({
         />
       )}
       {judgment && <Levels judgment={judgment} previous={data.previous} />}
+      {data.practise && <PracticeBridge {...data.practise} />}
       {session
         ? status === "done" && (
             <details className="group">

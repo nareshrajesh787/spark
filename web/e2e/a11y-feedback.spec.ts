@@ -96,13 +96,21 @@ test("feedback, the coach, questions and the reel", async ({ page }) => {
     ).toContainText("Delivery", SLOW);
     await checkScreen(page, "comparison with feedback");
   }
+  // From the talk's feedback, one tap into a drill for what it showed.
+  await page.goto(talk);
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: /, Baseline$/ }).click();
+  await page.getByRole("link", { name: /practise that$/ }).click();
+  await expect(
+    page.getByRole("region", { name: "From your talk" }),
+  ).toBeVisible(SLOW);
+  await checkScreen(page, "practice, from a talk");
+
   await page.goto(`${talk}/opening`);
   await page.waitForLoadState("networkidle");
   for (const name of ["Attempt 1", "Attempt 2"]) {
     await openAttempt(page);
-    await page
-      .locator('input[type="file"]')
-      .setInputFiles(minuteOfSilence(58));
+    await page.locator('input[type="file"]').setInputFiles(minuteOfSilence(58));
     await page.getByRole("button", { name: "Save take" }).click();
     await expect(
       page.getByRole("button", { name: `Play ${name}` }),

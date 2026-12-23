@@ -19,6 +19,7 @@ import {
   type FixRating,
   type TalkSnapshot,
 } from "@/db/schema";
+import { bridgeFrom, type Bridge } from "@/practice/bridge";
 import { takeName } from "@/takes/take-name";
 import { DIMENSIONS, type Dimension, type Level } from "./rubrics";
 
@@ -126,6 +127,7 @@ function toView(
   now: Date,
   previous: Previous | null = null,
   ratings: Record<number, FixRating> = {},
+  practise: Bridge | null = null,
 ) {
   const { transcript } = row;
   return {
@@ -149,6 +151,7 @@ function toView(
     languageModel: row.languageModel,
     updatedAt: row.updatedAt,
     previous,
+    practise,
     /** What the speaker said of each fix, by its place. */
     fixRatings: ratings,
   };
@@ -170,6 +173,9 @@ function fullTakes(db: Db, userId: string, talkId: string) {
       status: analyses.status,
       judgment: analyses.judgment,
       coaching: analyses.coaching,
+      talk: analyses.talk,
+      measures: analyses.measures,
+      acoustics: analyses.acoustics,
     })
     .from(takes)
     .leftJoin(
@@ -274,6 +280,8 @@ export type Progression = {
   latest: Record<Dimension, Level> | null;
   /** From the latest analysis. */
   fixTitles: string[];
+  /** The drill for what the latest take showed, if anything stood out. */
+  practise?: Bridge;
 };
 
 /** Null while no full take of the user's talk has a finished analysis. */
@@ -283,17 +291,44 @@ export async function getProgression(
   talkId: string,
 ): Promise<Progression | null> {
   if (!z.guid().safeParse(talkId).success) return null;
-  const found = (await fullTakes(db, userId, talkId)).flatMap(
-    (take) => results(take) ?? [],
-  );
+  const found = (await fullTakes(db, userId, talkId)).flatMap((take) => {
+    const said = results(take);
+    return said ? [{ take, ...said }] : [];
+  });
   const first = found[0];
   const last = found.at(-1);
   if (!first || !last) return null;
+  const bridge = bridgeOf(last.take);
   return {
     first: first.levels,
     latest: found.length > 1 ? last.levels : null,
     fixTitles: last.fixTitles,
+    ...(bridge && { practise: bridge }),
   };
+}
+
+/** Null until everything it is worked out from has arrived. */
+function bridgeOf({
+  talk,
+  judgment,
+  measures,
+  acoustics,
+}: Pick<Analysis, "judgment" | "measures" | "acoustics"> & {
+  talk: Analysis["talk"] | null;
+}): Bridge | null {
+  return talk && judgment && measures && acoustics
+    ? bridgeFrom({ talk, judgment, measures, acoustics })
+    : null;
+}
+
+/** Only a full run of a talk says what to practise for it. */
+async function practiseFor(db: Db, row: Analysis): Promise<Bridge | null> {
+  if (row.status !== "done") return null;
+  const [own] = await db
+    .select({ kind: takes.kind })
+    .from(takes)
+    .where(and(eq(takes.id, row.takeId), eq(takes.userId, row.userId)));
+  return own?.kind === "talk" ? bridgeOf(row) : null;
 }
 
 export type AnalysisView = ReturnType<typeof toView>;
@@ -316,6 +351,7 @@ export async function getAnalysis(
     now,
     await findPrevious(db, row),
     Object.fromEntries(rated.map(({ index, rating }) => [index, rating])),
+    await practiseFor(db, row),
   );
 }
 

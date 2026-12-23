@@ -49,6 +49,8 @@ type Props = {
   records: HabitRecords;
   /** Oldest first. */
   sessions: SessionSummary[];
+  /** A drill a talk's feedback linked to, offered in place of today's. */
+  drill?: string;
 };
 
 export function PracticeScreen(props: Props) {
@@ -80,6 +82,7 @@ function Practice({
   points,
   records,
   sessions,
+  drill,
 }: Props) {
   const router = useRouter();
   const isDesktop = useIsDesktop();
@@ -110,7 +113,13 @@ function Practice({
     ? sessions.findIndex((session) => session.id === reading)
     : -1;
   const readingSession = sessions[index];
-  const picked = today ? pickSession(points, today, format ?? undefined) : null;
+  const linked = drill ? findPrompt(drill) : null;
+  /** Until another format is chosen. */
+  const [left, setLeft] = useState(false);
+  const fromTalk = !left && linked?.format === "drill" ? linked : null;
+  const picked = today
+    ? (fromTalk ?? pickSession(points, today, format ?? undefined))
+    : null;
 
   /** A narrow window showing the recorder or feedback: the rest steps aside. */
   const away = !isDesktop && current?.phase === "record";
@@ -205,7 +214,11 @@ function Practice({
               <Choose
                 entry={picked}
                 todays={pickSession(points, today).format}
-                onFormat={setFormat}
+                fromTalk={fromTalk !== null}
+                onFormat={(format) => {
+                  setLeft(true);
+                  setFormat(format);
+                }}
                 onStart={() => start(picked)}
               />
             ) : (
@@ -315,12 +328,15 @@ const speaking = ({ format, speakSec }: Prompt) =>
 function Choose({
   entry,
   todays,
+  fromTalk,
   onFormat,
   onStart,
 }: {
   entry: Prompt;
   /** The format today's own pick has. */
   todays: Format;
+  /** Linked to from a talk, not picked for the day. */
+  fromTalk: boolean;
   onFormat: (format: Format | null) => void;
   onStart: () => void;
 }) {
@@ -333,7 +349,11 @@ function Choose({
         className="flex flex-col items-start gap-3 rounded-xl bg-block p-6 text-onblock"
       >
         <h2 id={id} className="text-xl text-coral">
-          {entry.format === todays ? "Today’s session" : "Your session"}
+          {fromTalk
+            ? "From your talk"
+            : entry.format === todays
+              ? "Today’s session"
+              : "Your session"}
         </h2>
         <p className="text-sm font-semibold">
           {FORMAT_LABELS[entry.format]}: {entry.title}
