@@ -449,3 +449,52 @@ describe("TalkScreen", () => {
     expect(created).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("the feedback minutes left, by the recorder", () => {
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  const open = async (minutesLeft: number) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-02T15:00:00Z"));
+    installFakeRecording();
+    window.history.replaceState(null, "");
+    render(
+      <TalkScreen
+        userId="u1"
+        talk={talk}
+        takes={[]}
+        analysis={{
+          used: true,
+          allowance: { minutesLeft, resetsAt: "2027-01-01T00:00:00.000Z" },
+        }}
+      />,
+      { wrapper: NavGuardProvider },
+    );
+    await click("Record a take");
+  };
+
+  it("says how many and when they reset", async () => {
+    await open(12);
+
+    expect(
+      screen.getByText(/12 minutes of feedback left this month/),
+    ).toHaveTextContent("It resets January 1");
+  });
+
+  it("says one minute in the singular", async () => {
+    await open(1);
+
+    expect(screen.getByText(/1 minute of feedback left/)).toBeInTheDocument();
+  });
+
+  it("says a take can still be saved when none are left", async () => {
+    await open(0);
+
+    expect(
+      screen.getByText(/Less than a minute of feedback left/),
+    ).toHaveTextContent("still record and save");
+  });
+});

@@ -6,6 +6,7 @@ import { createTestDb } from "@/db/test-db";
 import { DAILY_CHAT_REPLIES, DAILY_QUESTION_PREDICTIONS } from "./allowance";
 import {
   analysisCostUsd,
+  audioMsThisMonth,
   checkLimits,
   DAILY_ANALYSES,
   monthlyCapUsd,
@@ -406,5 +407,107 @@ describe("spend and daily limits", () => {
         code: "monthly-cap",
       });
     });
+  });
+});
+
+describe("the monthly allowance", () => {
+  let db: Db;
+  beforeEach(async () => void (db = await createTestDb()));
+
+  const MINUTE = 60_000;
+  const NEXT_MONTH = new Date("2027-01-01T00:00:00Z");
+  const take = (n: number, minutes: number, userId = "user-a") => ({
+    ...charge(n, 0.001, userId),
+    audioMs: minutes * MINUTE,
+  });
+  const refused = {
+    ok: false,
+    code: "monthly-allowance",
+    retryAfter: NEXT_MONTH,
+  };
+
+  it("allows 30 minutes a month, to the millisecond", async () => {
+    expect(await reserveSpend(db, take(1, 25), options)).toEqual({ ok: true });
+    expect(await reserveSpend(db, take(2, 5), options)).toEqual({ ok: true });
+    expect(
+      await reserveSpend(db, { ...take(3, 0), audioMs: 1 }, options),
+    ).toEqual(refused);
+  });
+
+  it("refuses a take that doesn't fit what is left, and allows one that does", async () => {
+    await reserveSpend(db, take(1, 27), options);
+
+    expect(await reserveSpend(db, take(2, 4), options)).toEqual(refused);
+    expect(await reserveSpend(db, take(3, 3), options)).toEqual({ ok: true });
+  });
+
+  it("is each account's own", async () => {
+    await reserveSpend(db, take(1, 30), options);
+
+    expect(await reserveSpend(db, take(2, 30, "user-b"), options)).toEqual({
+      ok: true,
+    });
+  });
+
+  it("starts again with the calendar month, in UTC", async () => {
+    await reserveSpend(db, take(1, 30), options);
+    const next = { ...options, now: NEXT_MONTH };
+
+    expect(await reserveSpend(db, take(2, 30), next)).toEqual({ ok: true });
+  });
+
+  it("counts a take once, however many runs it has", async () => {
+    await reserveSpend(db, take(1, 20), options);
+
+    expect(
+      await reserveSpend(
+        db,
+        { ...take(1, 20), id: `${uuid(1)}:2` },
+        options,
+      ),
+    ).toEqual({ ok: true });
+    expect(await audioMsThisMonth(db, "user-a", NOW)).toBe(20 * MINUTE);
+    expect(await reserveSpend(db, take(2, 10), options)).toEqual({ ok: true });
+  });
+
+  it("lets a take already counted run again when nothing is left", async () => {
+    await reserveSpend(db, take(1, 30), options);
+
+    expect(
+      await reserveSpend(
+        db,
+        { ...take(1, 30), id: `${uuid(1)}:2` },
+        options,
+      ),
+    ).toEqual({ ok: true });
+  });
+
+  it("counts the longer of what was measured and what was billed", async () => {
+    await reserveSpend(db, take(1, 1), options);
+    await db.update(analysisCharges).set({ billedMs: 2 * MINUTE });
+
+    expect(await audioMsThisMonth(db, "user-a", NOW)).toBe(2 * MINUTE);
+  });
+
+  it("is not passed by takes reserved at once", async () => {
+    const results = await Promise.all([
+      reserveSpend(db, take(1, 20), options),
+      reserveSpend(db, take(2, 20), options),
+    ]);
+
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+  });
+
+  it("leaves chat and questions alone", async () => {
+    await reserveSpend(db, take(1, 30), options);
+
+    expect(
+      await reserveCall(db, {
+        userId: "user-a",
+        kind: "chat",
+        worstCaseUsd: 0.001,
+        ...options,
+      }),
+    ).toMatchObject({ ok: true });
   });
 });

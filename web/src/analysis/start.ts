@@ -79,11 +79,20 @@ const limitedValues = ({ code, retryAfter }: LimitRefusal) => ({
  * An early answer for someone already at a limit. The spend itself is reserved
  * by the run, once the audio has been measured.
  */
-const atLimit = (db: Db, userId: string, options: ReturnType<typeof resolve>) =>
-  checkLimits(db, userId, 0, {
-    capUsd: monthlyCapUsd(options.env),
-    now: options.now(),
-  });
+const atLimit = (
+  db: Db,
+  userId: string,
+  options: ReturnType<typeof resolve>,
+  analysisId?: string,
+) =>
+  checkLimits(
+    db,
+    userId,
+    0,
+    { capUsd: monthlyCapUsd(options.env), now: options.now() },
+    "analysis",
+    { analysisId },
+  );
 
 async function launchRun(
   db: Db,
@@ -169,7 +178,7 @@ export async function retryAnalysis(
       ? { status: "limited", retryAfter: row.retryAfter! }
       : { status: "not-retryable" };
   }
-  const refused = await atLimit(db, userId, options);
+  const refused = await atLimit(db, userId, options, row.id);
   if (refused) {
     await db
       .update(analyses)

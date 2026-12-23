@@ -25,11 +25,26 @@ import {
   type PendingTake,
 } from "@/takes/save-recording";
 import { useBackGuard } from "@/components/shell/back-guard";
+import { monthDay } from "./analysis/format";
 import { PrivacyNote, type PrivacyAnalysis } from "./PrivacyNote";
 import type { TalkSummary } from "./TalkScreen";
 import { useUnloadWarning } from "@/components/shell/use-unload-warning";
 
 const LOSE = "Leave without saving? This recording will be lost.";
+
+/** What is left of the month's feedback minutes, and when they reset. */
+export type Allowance = { minutesLeft: number; resetsAt: string };
+
+function MinutesLeft({ minutesLeft, resetsAt }: Allowance) {
+  const reset = monthDay(new Date(resetsAt));
+  return (
+    <p className="max-w-sm text-xs text-muted">
+      {minutesLeft > 0
+        ? `${minutesLeft} ${minutesLeft === 1 ? "minute" : "minutes"} of feedback left this month. It resets ${reset}.`
+        : `Less than a minute of feedback left this month. You can still record and save. Your minutes reset ${reset}.`}
+    </p>
+  );
+}
 
 /** Lets a take be heard before it is saved. It never leaves the browser. */
 function UnsavedPlayer({ blob }: { blob: Blob }) {
@@ -67,6 +82,7 @@ export function TakeRecorder({
   takeName,
   first,
   privacy = "off",
+  allowance,
   onEngagedChange,
   onMicChange,
   revealKey,
@@ -82,6 +98,8 @@ export function TakeRecorder({
   first: boolean;
   /** What the privacy note is to say about analysis. */
   privacy?: PrivacyAnalysis;
+  /** Given only while analysis is switched on. */
+  allowance?: Allowance;
   /** Whether there is anything here that unmounting would lose. */
   onEngagedChange: (engaged: boolean) => void;
   /** The microphone has been asked for, or is recording. */
@@ -333,6 +351,7 @@ export function TakeRecorder({
       {(first || privacy === "new") && (
         <PrivacyNote analysis={privacy} className="max-w-sm text-muted" />
       )}
+      {allowance && <MinutesLeft {...allowance} />}
 
       {prompt && (
         <div

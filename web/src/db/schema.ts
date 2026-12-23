@@ -343,6 +343,11 @@ export const analysisCharges = pgTable(
     /** The run is over. */
     settled: boolean("settled").notNull().default(false),
     providerJobId: text("provider_job_id"),
+    /**
+     * The take's length as the server measured it, which the account's monthly
+     * allowance counts. Null for one-off calls.
+     */
+    audioMs: integer("audio_ms"),
     /** The length the provider billed, when more than was measured. */
     billedMs: doublePrecision("billed_ms"),
     /** Deleting the least lately tried first, so no failure holds up others. */

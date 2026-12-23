@@ -12,6 +12,10 @@
 //
 // The monthly cap sums every kind of charge made this calendar month (UTC). Each
 // kind has its own daily limit, on an account's charges of the last 24 hours.
+//
+// An account also has a monthly allowance of audio: each take analysed this
+// calendar month counts once, at its measured length, however many runs it had.
+// The ledger outlives takes, so deleting one gives nothing back.
 import { and, asc, eq, gt, gte, isNull, lt, ne, sql, sum } from "drizzle-orm";
 import { logSafely } from "@/auth/log";
 import type { Db } from "@/db/client";
@@ -20,12 +24,14 @@ import {
   DAILY_ANALYSES,
   DAILY_CHAT_REPLIES,
   DAILY_QUESTION_PREDICTIONS,
+  MONTHLY_AUDIO_MINUTES,
 } from "./allowance";
 
 export { DAILY_ANALYSES };
 const DEFAULT_CAP_USD = 5;
 const DAY_MS = 24 * 60 * 60_000;
 const HOUR_MS = 60 * 60_000;
+const MONTHLY_AUDIO_MS = MONTHLY_AUDIO_MINUTES * 60_000;
 /** Longer than any run takes: an unfinished charge older than this is lost. */
 const IN_FLIGHT_MS = 2 * HOUR_MS;
 /** Sums of fractions of a cent are not exact. */
@@ -40,7 +46,11 @@ export function monthlyCapUsd(env: Record<string, string | undefined>) {
 }
 
 export type LimitCode =
-  "daily-limit" | "monthly-cap" | "chat-daily-limit" | "questions-daily-limit";
+  | "daily-limit"
+  | "monthly-cap"
+  | "monthly-allowance"
+  | "chat-daily-limit"
+  | "questions-daily-limit";
 
 /** What a charge pays for. */
 export type ChargeKind = "analysis" | "chat" | "questions";
@@ -80,6 +90,66 @@ export async function monthSpendUsd(db: Db, now: Date): Promise<number> {
       ),
     );
   return Number(row?.usd ?? 0);
+}
+
+/** The length each of the account's analyses counts for this month. */
+async function audioThisMonth(db: Db, userId: string, now: Date) {
+  const { analysisId, audioMs, billedMs, createdAt } = analysisCharges;
+  const rows = await db
+    .select({
+      analysisId,
+      ms: sql<number>`max(greatest(coalesce(${audioMs}, 0), coalesce(${billedMs}, 0)))`,
+    })
+    .from(analysisCharges)
+    .where(
+      and(
+        eq(analysisCharges.userId, userId),
+        eq(analysisCharges.kind, "analysis"),
+        gte(createdAt, monthStart(now)),
+        lt(createdAt, monthStart(now, 1)),
+      ),
+    )
+    .groupBy(analysisId);
+  return new Map(rows.map((row) => [row.analysisId, Number(row.ms)]));
+}
+
+const total = (counted: Map<unknown, number>) =>
+  [...counted.values()].reduce((sum, ms) => sum + ms, 0);
+
+/** Audio counted against the account's allowance for the month of `now`. */
+export const audioMsThisMonth = async (db: Db, userId: string, now: Date) =>
+  total(await audioThisMonth(db, userId, now));
+
+/** What is left of the account's allowance, in whole minutes, and until when. */
+export async function allowanceLeft(db: Db, userId: string, now: Date) {
+  const left = MONTHLY_AUDIO_MS - (await audioMsThisMonth(db, userId, now));
+  return {
+    minutesLeft: Math.max(0, Math.floor(left / 60_000)),
+    resetsAt: monthStart(now, 1).toISOString(),
+  };
+}
+
+/** A take to be analysed: its analysis, and its measured length if known. */
+type Audio = { analysisId?: string; audioMs?: number };
+
+async function overAllowance(
+  db: Db,
+  userId: string,
+  { analysisId, audioMs = 0 }: Audio,
+  now: Date,
+): Promise<LimitRefusal | null> {
+  const counted = await audioThisMonth(db, userId, now);
+  // A take counted already may run again.
+  if (analysisId && counted.get(analysisId)) return null;
+  const used = total(counted);
+  if (used < MONTHLY_AUDIO_MS && used + audioMs <= MONTHLY_AUDIO_MS) {
+    return null;
+  }
+  return {
+    ok: false,
+    code: "monthly-allowance",
+    retryAfter: monthStart(now, 1),
+  };
 }
 
 /**
@@ -141,6 +211,7 @@ export async function checkLimits(
   usd: number,
   options: Options,
   kind: ChargeKind = "analysis",
+  audio: Audio = {},
 ): Promise<LimitRefusal | null> {
   const { capUsd, now } = options;
   const recent = await db
@@ -159,6 +230,10 @@ export async function checkLimits(
   if (spent + usd > capUsd + ROUNDING_USD || spent >= capUsd) {
     const retryAfter = await capRetryAfter(db, usd, options);
     return { ok: false, code: "monthly-cap", retryAfter };
+  }
+  if (kind === "analysis") {
+    const refused = await overAllowance(db, userId, audio, now);
+    if (refused) return refused;
   }
   const daily = DAILY[kind];
   if (recent.length >= daily.count) {
@@ -196,6 +271,8 @@ export function reserveSpend(
     takeId: string;
     userId: string;
     usd: number;
+    /** The take's length as the server measured it. */
+    audioMs?: number;
   },
   options: Options,
 ): Promise<{ ok: true } | LimitRefusal> {
@@ -203,7 +280,14 @@ export function reserveSpend(
   return withSpendLock(db, async (tx) => {
     // A step run again finds what it reserved before.
     if (await findCharge(tx, charge.id)) return { ok: true as const };
-    const refused = await checkLimits(tx, charge.userId, usd, options);
+    const refused = await checkLimits(
+      tx,
+      charge.userId,
+      usd,
+      options,
+      "analysis",
+      charge,
+    );
     if (refused) return refused;
     await tx
       .insert(analysisCharges)

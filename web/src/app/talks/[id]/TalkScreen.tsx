@@ -26,7 +26,7 @@ import { PrivacyNote } from "./PrivacyNote";
 import { ProgressReel } from "./ProgressReel";
 import { Questions, useQuestions } from "./Questions";
 import { ScriptPanel } from "./ScriptPanel";
-import { TakeRecorder } from "./TakeRecorder";
+import { TakeRecorder, type Allowance } from "./TakeRecorder";
 import { TakesList, type TakeSummary } from "./TakesList";
 import { WrapUp, type WrapUpData } from "./WrapUp";
 
@@ -54,6 +54,8 @@ type TalkScreenProps = {
   analysis?: {
     /** Whether this account has had a take analysed before. */
     used: boolean;
+    /** What is left of this month's feedback minutes. */
+    allowance?: Allowance;
     /** The talk's predicted questions, empty before any were asked for. */
     questions?: Question[];
     /** The fixes of the latest feedback, for the plan up to talk day. */
@@ -373,6 +375,7 @@ function TalkWorkspace({
               }
               first={first}
               privacy={privacy}
+              allowance={analysis?.allowance}
               onEngagedChange={onEngagedChange}
               onMicChange={setMicLive}
               revealKey={openings}

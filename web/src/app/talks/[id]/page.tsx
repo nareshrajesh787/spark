@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { analysisEnabled } from "@/analysis/enabled";
+import { allowanceLeft } from "@/analysis/limits";
 import { findQuestions } from "@/analysis/questions-repo";
 import {
   getProgression,
@@ -30,7 +31,9 @@ export default async function TalkPage({ params }: PageProps<"/talks/[id]">) {
           hasAnalyses(db, user.id),
           findQuestions(db, user.id, talk.id),
           getProgression(db, user.id, talk.id),
-        ]).then(([statuses, used, questions, progression]) => ({
+          allowanceLeft(db, user.id, new Date()),
+        ]).then(([statuses, used, questions, progression, allowance]) => ({
+          allowance,
           statuses,
           used,
           questions,
@@ -71,6 +74,7 @@ export default async function TalkPage({ params }: PageProps<"/talks/[id]">) {
       {...(analysed && {
         analysis: {
           used: analysed.used,
+          allowance: analysed.allowance,
           questions: analysed.questions,
           fixTitles: analysed.progression?.fixTitles ?? [],
         },

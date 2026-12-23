@@ -79,6 +79,18 @@ describe("problemText", () => {
     expect(text).toMatch(/Dec 5, 9:30 AM/);
   });
 
+  it("says when the account’s minutes reset, and that the take is saved", () => {
+    const text = said({
+      status: "limited",
+      errorCode: "monthly-allowance",
+      retryAfter: "2027-01-01T00:00:00.000Z",
+    });
+
+    expect(text).toMatch(/30 minutes/);
+    expect(text).toMatch(/take is saved/i);
+    expect(text).toMatch(/reset on January 1/);
+  });
+
   it("names the month the budget returns", () => {
     expect(
       said({

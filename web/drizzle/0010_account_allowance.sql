@@ -1,0 +1,1 @@
+ALTER TABLE "analysis_charges" ADD COLUMN "audio_ms" integer;
