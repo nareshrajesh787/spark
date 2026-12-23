@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NavGuardProvider } from "@/components/shell/nav-guard";
 import { installFakeRecording } from "@/recording/testing";
+import { giveConsent } from "@/consent/actions";
 import { discardUpload, saveTake } from "@/takes/actions";
 import { TalkScreen, type TalkSummary } from "./TalkScreen";
 
@@ -26,6 +27,7 @@ vi.mock("@/takes/actions", () => ({
   discardUpload: vi.fn(),
 }));
 vi.mock("@/talks/actions", () => ({ removeTalk: vi.fn() }));
+vi.mock("@/consent/actions", () => ({ giveConsent: vi.fn(async () => ({})) }));
 
 const PRIVACY =
   "Your recordings are private to you and never used to train AI. You can delete them anytime.";
@@ -447,5 +449,143 @@ describe("TalkScreen", () => {
     expect(screen.queryByLabelText("Unsaved recording")).toBeNull();
     expect(revoked).toHaveBeenCalledWith("blob:mine");
     expect(created).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the feedback minutes left, by the recorder", () => {
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  const open = async (msLeft: number) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-02T15:00:00Z"));
+    installFakeRecording();
+    window.history.replaceState(null, "");
+    render(
+      <TalkScreen
+        userId="u1"
+        talk={talk}
+        takes={[]}
+        analysis={{
+          used: true,
+          allowance: { msLeft, resetsAt: "2027-01-01T00:00:00.000Z" },
+        }}
+      />,
+      { wrapper: NavGuardProvider },
+    );
+    await click("Record a take");
+  };
+
+  it("says how many and when they reset", async () => {
+    await open(12.5 * 60_000);
+
+    expect(
+      screen.getByText(/12 minutes of feedback left this month/),
+    ).toHaveTextContent("It resets January 1");
+  });
+
+  it("says one minute in the singular", async () => {
+    await open(60_000);
+
+    expect(screen.getByText(/1 minute of feedback left/)).toBeInTheDocument();
+  });
+
+  it("says when less than a minute is left", async () => {
+    await open(59_000);
+
+    expect(
+      screen.getByText(/Less than a minute of feedback left/),
+    ).toHaveTextContent("still record and save");
+  });
+
+  it("says a take can still be saved when none are left", async () => {
+    await open(0);
+
+    expect(
+      screen.getByText(/No feedback minutes left this month/),
+    ).toHaveTextContent("still record and save");
+  });
+
+  it("gets out of the way while recording", async () => {
+    await open(12 * 60_000);
+    await click("Start recording");
+
+    expect(screen.getByRole("button", { name: /Stop/ })).toBeInTheDocument();
+    expect(screen.queryByText(/of feedback left/)).not.toBeInTheDocument();
+  });
+});
+
+describe("before the first recording", () => {
+  beforeEach(() => {
+    installFakeRecording();
+    window.history.replaceState(null, "");
+    vi.mocked(giveConsent).mockClear();
+  });
+  afterEach(cleanup);
+
+  const open = async () => {
+    render(
+      <TalkScreen userId="u1" talk={talk} takes={[]} consented={false} />,
+      { wrapper: NavGuardProvider },
+    );
+    await click("Record a take");
+  };
+  const box = () => screen.getByRole("checkbox", { name: /I agree/ });
+
+  it("offers nothing to record or upload with, and an unticked box", async () => {
+    await open();
+
+    expect(box()).not.toBeChecked();
+    expect(queryButton("Start recording")).toBeNull();
+    expect(document.querySelector('input[type="file"]')).toBeNull();
+    expect(screen.getByRole("link", { name: /Privacy/ })).toHaveAttribute(
+      "href",
+      "/privacy",
+    );
+  });
+
+  it("says it once: no privacy note or minutes beside the card", async () => {
+    render(
+      <TalkScreen
+        userId="u1"
+        talk={talk}
+        takes={[]}
+        consented={false}
+        analysis={{
+          used: false,
+          allowance: { msLeft: 60_000, resetsAt: "2027-01-01T00:00:00.000Z" },
+        }}
+      />,
+      { wrapper: NavGuardProvider },
+    );
+    await click("Record a take");
+
+    expect(screen.queryByText(/minute of feedback/)).toBeNull();
+    expect(screen.queryByText(/AssemblyAI/)).toBeNull();
+
+    await act(async () => fireEvent.click(box()));
+    await click("Agree and continue");
+
+    expect(screen.getByText(/minute of feedback/)).toBeInTheDocument();
+    expect(screen.getByText(/AssemblyAI/)).toBeInTheDocument();
+  });
+
+  it("does not take an unticked box for agreement", async () => {
+    await open();
+    await click("Agree and continue");
+
+    expect(giveConsent).not.toHaveBeenCalled();
+    expect(queryButton("Start recording")).toBeNull();
+  });
+
+  it("opens the recorder once agreed", async () => {
+    await open();
+    await act(async () => fireEvent.click(box()));
+    await click("Agree and continue");
+
+    expect(giveConsent).toHaveBeenCalledOnce();
+    expect(button("Start recording")).toBeInTheDocument();
   });
 });

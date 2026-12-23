@@ -4,8 +4,10 @@ import type { Previous } from "@/analysis/repo";
 import { Badge } from "@/components/ui/Badge";
 import { CheckIcon, PlusIcon, RepeatIcon } from "@/components/ui/icons";
 import { Summary } from "@/components/ui/Summary";
+import { FixRating } from "./FixRating";
 import { fixNote } from "./format";
 import { MomentChip, PlayThisMoment } from "./moments";
+import type { AnalysisData } from "./types";
 
 /** Whether a fix was also asked for last time. */
 function FixPill({ back }: { back: boolean }) {
@@ -18,11 +20,15 @@ function FixPill({ back }: { back: boolean }) {
 }
 
 export function CoachNote({
+  takeId,
   coaching,
   previous = null,
+  ratings = {},
 }: {
+  takeId: string;
   coaching: Coaching;
   previous?: Previous | null;
+  ratings?: AnalysisData["fixRatings"];
 }) {
   const [opener, ...rest] = coaching.strengths;
   const { fixes, otherIssues } = coaching;
@@ -77,6 +83,12 @@ export function CoachNote({
                   {fix.how}
                 </p>
                 <PlayThisMoment moment={fix.moment} />
+                <FixRating
+                  takeId={takeId}
+                  index={index}
+                  title={fix.title}
+                  saved={ratings[index]}
+                />
               </div>
             </li>
           ))}

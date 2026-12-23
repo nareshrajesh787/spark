@@ -1,11 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { authClient } from "@/auth/auth-client";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { useAuthForm } from "../use-auth-form";
 
-export function SignInForm() {
+export function SignInForm({ canReset = false }: { canReset?: boolean }) {
   const { form, fieldError, formError, pending, onSubmit } = useAuthForm(
     (field) =>
       authClient.signIn.email({
@@ -42,6 +43,14 @@ export function SignInForm() {
           required
         />
       </Field>
+      {canReset && (
+        <Link
+          href="/forgot-password"
+          className="inline-flex min-h-control-sm items-center self-start text-sm font-semibold underline underline-offset-4"
+        >
+          Forgot password?
+        </Link>
+      )}
       {formError && (
         <p role="alert" className="text-sm font-semibold text-danger">
           {formError}

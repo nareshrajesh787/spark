@@ -1,6 +1,7 @@
 // A take ready to be analysed, with stand-ins for everything outside. Tests only.
 import { eq } from "drizzle-orm";
 import { vi } from "vitest";
+import { recordConsent } from "@/consent/repo";
 import type { Db } from "@/db/client";
 import { analyses, analysisCharges, takes, talks } from "@/db/schema";
 import { seedUsers } from "@/takes/testing";
@@ -42,6 +43,8 @@ export async function addTake(
       ...change,
     })
     .returning();
+  // A take can only be saved by someone who has agreed.
+  await recordConsent(db, userId, new Date("2026-12-01T00:00:00Z"));
   return { talk: talk!, take: take! };
 }
 

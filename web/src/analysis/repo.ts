@@ -2,7 +2,14 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { analyses, takes, type Analysis, type TalkSnapshot } from "@/db/schema";
+import {
+  analyses,
+  fixRatings,
+  takes,
+  type Analysis,
+  type FixRating,
+  type TalkSnapshot,
+} from "@/db/schema";
 import { takeName } from "@/takes/take-name";
 import { DIMENSIONS, type Dimension, type Level } from "./rubrics";
 
@@ -105,7 +112,12 @@ export async function findAnalysis(
  * An analysis as its owner may see it: no provider ids, costs or anything of
  * where the audio is kept. Results fill in step by step.
  */
-function toView(row: Analysis, now: Date, previous: Previous | null = null) {
+function toView(
+  row: Analysis,
+  now: Date,
+  previous: Previous | null = null,
+  ratings: Record<number, FixRating> = {},
+) {
   const { transcript } = row;
   return {
     takeId: row.takeId,
@@ -128,6 +140,8 @@ function toView(row: Analysis, now: Date, previous: Previous | null = null) {
     languageModel: row.languageModel,
     updatedAt: row.updatedAt,
     previous,
+    /** What the speaker said of each fix, by its place. */
+    fixRatings: ratings,
   };
 }
 
@@ -239,7 +253,17 @@ export async function getAnalysis(
   now = new Date(),
 ): Promise<AnalysisView | null> {
   const row = await findAnalysis(db, userId, takeId);
-  return row && toView(row, now, await findPrevious(db, row));
+  if (!row) return null;
+  const rated = await db
+    .select({ index: fixRatings.fixIndex, rating: fixRatings.rating })
+    .from(fixRatings)
+    .where(and(eq(fixRatings.takeId, takeId), eq(fixRatings.userId, userId)));
+  return toView(
+    row,
+    now,
+    await findPrevious(db, row),
+    Object.fromEntries(rated.map(({ index, rating }) => [index, rating])),
+  );
 }
 
 /** The status of each analysed take of the user's talk, by take id. */

@@ -3,6 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import {
+  VerifyEmailNotice,
+  type UnverifiedEmail,
+} from "@/account/VerifyEmailNotice";
 import { useIsDesktop } from "@/components/shell/use-is-desktop";
 import { BackLink } from "@/components/ui/BackLink";
 import { Badge } from "@/components/ui/Badge";
@@ -26,7 +30,7 @@ import { PrivacyNote } from "./PrivacyNote";
 import { ProgressReel } from "./ProgressReel";
 import { Questions, useQuestions } from "./Questions";
 import { ScriptPanel } from "./ScriptPanel";
-import { TakeRecorder } from "./TakeRecorder";
+import { TakeRecorder, type Allowance } from "./TakeRecorder";
 import { TakesList, type TakeSummary } from "./TakesList";
 import { WrapUp, type WrapUpData } from "./WrapUp";
 
@@ -50,10 +54,16 @@ type TalkScreenProps = {
   takes: TakeSummary[];
   /** What was said after talk day, and how the takes moved. */
   wrapUp?: WrapUpData;
+  /** Given while this account's address is still to be confirmed. */
+  unverified?: UnverifiedEmail;
+  /** Whether this account has agreed to the current terms. */
+  consented?: boolean;
   /** Given only while analysis is switched on. */
   analysis?: {
     /** Whether this account has had a take analysed before. */
     used: boolean;
+    /** What is left of this month's feedback minutes. */
+    allowance?: Allowance;
     /** The talk's predicted questions, empty before any were asked for. */
     questions?: Question[];
     /** The fixes of the latest feedback, for the plan up to talk day. */
@@ -78,10 +88,14 @@ function TalkWorkspace({
   talk,
   takes,
   wrapUp,
+  consented = true,
+  unverified,
   analysis,
 }: TalkScreenProps) {
   const router = useRouter();
   const isDesktop = useIsDesktop();
+  /** Kept here, so that reopening the recorder doesn't ask again. */
+  const [agreed, setAgreed] = useState(consented);
   /** The recorder is to stay, and fills a narrow window. */
   const [recording, setRecording] = useState(false);
   /** The recorder has something that unmounting it would lose. */
@@ -360,6 +374,7 @@ function TalkWorkspace({
             readingScreen && "max-lg:hidden",
           )}
         >
+          {unverified && !aside && <VerifyEmailNotice {...unverified} />}
           {/* One place at every width, so resizing never remounts it. */}
           {(isDesktop || recording) && (
             <TakeRecorder
@@ -373,6 +388,9 @@ function TalkWorkspace({
               }
               first={first}
               privacy={privacy}
+              allowance={analysis?.allowance}
+              agreed={agreed}
+              onAgreed={() => setAgreed(true)}
               onEngagedChange={onEngagedChange}
               onMicChange={setMicLive}
               revealKey={openings}

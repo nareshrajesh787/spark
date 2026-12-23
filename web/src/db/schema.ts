@@ -9,6 +9,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -106,6 +107,25 @@ export const rateLimit = pgTable("rate_limit", {
   count: integer("count").notNull(),
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });
+
+/**
+ * Accounts that must confirm their email address before a take is analysed:
+ * those made with a password while mail was set up. Others are only asked.
+ */
+export const mustVerifyEmail = pgTable("must_verify_email", {
+  userId: userId().primaryKey(),
+});
+
+/** An account's agreement to a version of the privacy page and terms. */
+export const consents = pgTable(
+  "consents",
+  {
+    userId: userId(),
+    version: text("version").notNull(),
+    acceptedAt: timestamptz("accepted_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.version] })],
+);
 
 export const talks = pgTable(
   "talks",
@@ -263,6 +283,33 @@ export const analyses = pgTable(
   ],
 );
 
+export const FIX_RATINGS = ["helpful", "not-right"] as const;
+export type FixRating = (typeof FIX_RATINGS)[number];
+
+/** Whether the speaker found a fix right. Goes when the take does. */
+export const fixRatings = pgTable(
+  "fix_ratings",
+  {
+    takeId: uuid("take_id").notNull(),
+    userId: userId(),
+    /** The fix's place in the take's feedback, from 0. */
+    fixIndex: integer("fix_index").notNull(),
+    rating: text("rating", { enum: FIX_RATINGS }).notNull(),
+    /** Of the feedback that was rated. */
+    rubricVersion: text("rubric_version"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.takeId, table.fixIndex] }),
+    index("fix_ratings_user_id_idx").on(table.userId),
+    foreignKey({
+      columns: [table.takeId, table.userId],
+      foreignColumns: [takes.id, takes.userId],
+    }).onDelete("cascade"),
+  ],
+);
+
 /**
  * A question to the coach about a take, and its reply. The row is written before
  * the model is asked and only ever updated after, so a reply to a question
@@ -343,6 +390,11 @@ export const analysisCharges = pgTable(
     /** The run is over. */
     settled: boolean("settled").notNull().default(false),
     providerJobId: text("provider_job_id"),
+    /**
+     * The take's length as the server measured it, which the account's monthly
+     * allowance counts. Null for one-off calls.
+     */
+    audioMs: integer("audio_ms"),
     /** The length the provider billed, when more than was measured. */
     billedMs: doublePrecision("billed_ms"),
     /** Deleting the least lately tried first, so no failure holds up others. */

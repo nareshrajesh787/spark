@@ -12,6 +12,7 @@ import {
 import { saveQuestions } from "@/analysis/questions-repo";
 import { logSafely } from "@/auth/log";
 import { currentUser } from "@/auth/session";
+import { emailStanding } from "@/auth/verification";
 import { getDb } from "@/db/client";
 import { sameOrigin } from "@/security/same-origin";
 import { getTalk } from "@/talks/repo";
@@ -43,6 +44,12 @@ export async function POST(
     const talk = await getTalk(db, user.id, (await params).id);
     if (!talk) return empty(404);
     if (missingForQuestions(talk).length) return empty(409);
+    if ((await emailStanding(db, user.id, process.env)) === "required") {
+      return Response.json(
+        { code: "email-unverified" },
+        { status: 403, headers: PRIVATE_HEADERS },
+      );
+    }
 
     // Before reserving: without a key there is no call to pay for.
     const { model, calls } = meter(liveDeps().languageModel());

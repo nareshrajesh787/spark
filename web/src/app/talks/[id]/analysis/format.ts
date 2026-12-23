@@ -1,5 +1,5 @@
 // The words and sums of the feedback screens.
-import { DAILY_ANALYSES } from "@/analysis/allowance";
+import { DAILY_ANALYSES, MONTHLY_AUDIO_MINUTES } from "@/analysis/allowance";
 import { endsSentence, normalize } from "@/analysis/fillers";
 import type { Filler, ScriptSection, Span, Word } from "@/analysis/types";
 import { clockSeconds } from "@/talks/time";
@@ -79,6 +79,14 @@ export const when = (date: Date) =>
     minute: "2-digit",
   });
 
+/** A day of the UTC calendar, when budgets and allowances turn over. */
+export const monthDay = (date: Date) =>
+  date.toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+
 export type Problem = { title: string; detail: string };
 
 /** Why there is no (finished) feedback, or null when all is well. */
@@ -94,16 +102,24 @@ export function problemText(data: AnalysisData, now: Date): Problem | null {
   }
   if (status === "limited") {
     const waiting = retryAfter !== null && retryAfter > now;
+    if (errorCode === "email-unverified") {
+      return {
+        title: "Confirm your email to get feedback",
+        detail:
+          "Your take is saved. Open the link we emailed you, or send a new one from Settings, then ask again.",
+      };
+    }
     if (errorCode === "monthly-cap") {
-      const month = retryAfter?.toLocaleDateString("en-US", {
-        month: "long",
-        day: "numeric",
-        // The budget turns over at midnight UTC.
-        timeZone: "UTC",
-      });
+      const month = retryAfter && monthDay(retryAfter);
       return {
         title: "Spark has used this month’s feedback budget",
         detail: `Your take is saved.${waiting ? ` Ask again from ${month}.` : " You can ask again now."}`,
+      };
+    }
+    if (errorCode === "monthly-allowance") {
+      return {
+        title: "This month’s feedback minutes are used up",
+        detail: `Each account gets ${MONTHLY_AUDIO_MINUTES} minutes of feedback a month, and this take doesn’t fit in what’s left. Your take is saved.${waiting ? ` Your minutes reset on ${monthDay(retryAfter)}.` : " You can ask again now."}`,
       };
     }
     return {

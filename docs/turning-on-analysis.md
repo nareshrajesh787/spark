@@ -38,6 +38,18 @@ price in `web/src/analysis/providers/pricing.ts`.
 Variables apply from the next deployment (the merge, or a redeploy).
 To switch off again, remove `ANALYSIS_ENABLED` and redeploy.
 
+## Mail and contact (optional)
+
+| Name | Value |
+| --- | --- |
+| `CONTACT_EMAIL` | the address the privacy and terms pages give |
+| `RESEND_API_KEY` | a Resend key; sensitive |
+| `MAIL_FROM` | a sender on a domain verified with Resend |
+
+Email verification and password reset are on only with both mail variables. New
+password accounts must then confirm their address before a take is analysed;
+older accounts are asked, not held to it.
+
 ## First take
 
 Record about a minute on your own account on production, then check:

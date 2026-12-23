@@ -38,6 +38,8 @@ describe("search and install files", () => {
       "https://spark.example/",
       "https://spark.example/sign-up",
       "https://spark.example/sign-in",
+      "https://spark.example/privacy",
+      "https://spark.example/terms",
     ]);
   });
 

@@ -115,9 +115,17 @@ export default function Home() {
           className={`${PAGE} flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-6`}
         >
           <Wordmark />
-          <a href={REPOSITORY} className={`${LINK} -mx-2`}>
-            Spark on GitHub
-          </a>
+          <div className="-mx-2 flex flex-wrap gap-x-2 sm:gap-x-5">
+            <Link href="/privacy" className={LINK}>
+              Privacy policy
+            </Link>
+            <Link href="/terms" className={LINK}>
+              Terms
+            </Link>
+            <a href={REPOSITORY} className={LINK}>
+              Spark on GitHub
+            </a>
+          </div>
         </div>
       </footer>
     </>

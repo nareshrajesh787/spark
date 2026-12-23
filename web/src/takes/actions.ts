@@ -5,6 +5,8 @@ import { headers } from "next/headers";
 import { startAnalysis } from "@/analysis/start";
 import { logSafely } from "@/auth/log";
 import { currentUser, SIGNED_OUT } from "@/auth/session";
+import { hasConsented } from "@/consent/repo";
+import { CONSENT_NEEDED } from "@/consent/version";
 import { getDb } from "@/db/client";
 import { isUploadSize } from "./limits";
 import { checkUpload } from "./quota";
@@ -65,6 +67,9 @@ export async function uploadAllowance(
   const user = await currentUser(await headers(), { keepCookies: true });
   if (!user || !isUploadSize(bytes)) return { message: null };
   try {
+    if (!(await hasConsented(getDb(), user.id))) {
+      return { message: CONSENT_NEEDED };
+    }
     const refused = await checkUpload(getDb(), user.id, bytes);
     return { message: refused?.message ?? null };
   } catch (error) {

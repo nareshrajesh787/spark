@@ -258,6 +258,7 @@ export async function reserveStep(deps: Deps, ref: Ref): Promise<StepResult> {
       takeId: take.id,
       userId: ref.userId,
       usd: estimate(deps, analysis),
+      audioMs: Math.round(analysis.acoustics!.durationMs),
     },
     { capUsd: monthlyCapUsd(deps.env), now: deps.now() },
   );

@@ -11,6 +11,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { useNavGuard } from "@/components/shell/nav-guard";
+import { ConsentGate } from "@/consent/ConsentGate";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
@@ -25,11 +26,30 @@ import {
   type PendingTake,
 } from "@/takes/save-recording";
 import { useBackGuard } from "@/components/shell/back-guard";
+import { monthDay } from "./analysis/format";
 import { PrivacyNote, type PrivacyAnalysis } from "./PrivacyNote";
 import type { TalkSummary } from "./TalkScreen";
 import { useUnloadWarning } from "@/components/shell/use-unload-warning";
 
 const LOSE = "Leave without saving? This recording will be lost.";
+
+/** What is left of the month's feedback minutes, and when they reset. */
+export type Allowance = { msLeft: number; resetsAt: string };
+
+function MinutesLeft({ msLeft, resetsAt }: Allowance) {
+  const reset = monthDay(new Date(resetsAt));
+  const minutes = Math.floor(msLeft / 60_000);
+  const none = `You can still record and save. Your minutes reset ${reset}.`;
+  return (
+    <p className="max-w-sm text-xs text-muted">
+      {minutes > 0
+        ? `${minutes} ${minutes === 1 ? "minute" : "minutes"} of feedback left this month. It resets ${reset}.`
+        : msLeft > 0
+          ? `Less than a minute of feedback left this month. ${none}`
+          : `No feedback minutes left this month. ${none}`}
+    </p>
+  );
+}
 
 /** Lets a take be heard before it is saved. It never leaves the browser. */
 function UnsavedPlayer({ blob }: { blob: Blob }) {
@@ -67,6 +87,9 @@ export function TakeRecorder({
   takeName,
   first,
   privacy = "off",
+  allowance,
+  agreed = true,
+  onAgreed,
   onEngagedChange,
   onMicChange,
   revealKey,
@@ -82,6 +105,11 @@ export function TakeRecorder({
   first: boolean;
   /** What the privacy note is to say about analysis. */
   privacy?: PrivacyAnalysis;
+  /** Given only while analysis is switched on. */
+  allowance?: Allowance;
+  /** Until then there is nothing to record or upload with. */
+  agreed?: boolean;
+  onAgreed?: () => void;
   /** Whether there is anything here that unmounting would lose. */
   onEngagedChange: (engaged: boolean) => void;
   /** The microphone has been asked for, or is recording. */
@@ -330,9 +358,11 @@ export function TakeRecorder({
           {talk.title}
         </h1>
       )}
-      {(first || privacy === "new") && (
+      {/* The consent card says this itself. */}
+      {agreed && (first || privacy === "new") && (
         <PrivacyNote analysis={privacy} className="max-w-sm text-muted" />
       )}
+      {agreed && !recording && allowance && <MinutesLeft {...allowance} />}
 
       {prompt && (
         <div
@@ -363,108 +393,117 @@ export function TakeRecorder({
         </div>
       )}
 
-      <RecordPanel
-        key={round}
-        focusOnMount={focusPanel}
-        // A longer answer would be refused on saving.
-        maxDurationMs={prompt ? PRACTICE_MAX_MS : TALK_MAX_MS}
-        targetMs={
-          // The talk's limit is not an answer's.
-          prompt || talk.timeLimitMaxSec === null
-            ? undefined
-            : talk.timeLimitMaxSec * 1000
-        }
-        onComplete={onComplete}
-        onClear={onClear}
-        onRecordingChange={(next) => {
-          setRecording(next);
-          if (next) setStarted((count) => count + 1);
-        }}
-        onBusyChange={setBusy}
-        onMicChange={onMicChange}
-        desktopControls={inline}
-        revealKey={revealKey}
-        locked={saving}
-        replaceWarning={
-          take ? "This take isn’t saved. Discard it and record again?" : null
-        }
-        actions={
-          take && (
-            <div className="flex w-full flex-col gap-3">
-              <UnsavedPlayer blob={take.blob} />
-              {saving && (
-                <label className="flex flex-col gap-1.5 text-sm font-semibold">
-                  {take.stage === "uploaded"
-                    ? "Saving your take…"
-                    : `Uploading… ${Math.round(progress)}%`}
-                  <progress max={100} value={progress} className="progress" />
-                </label>
-              )}
-              {!saving && error && (
-                <p role="alert" className="text-sm font-semibold text-danger">
-                  {error}
-                </p>
-              )}
-              {!saving && signedOut && (
-                // A new tab, so this one keeps the recording.
-                <a
-                  href="/sign-in"
-                  target="_blank"
-                  rel="noopener"
-                  className="inline-flex min-h-control-sm items-center justify-center text-sm font-semibold underline underline-offset-4"
-                >
-                  Sign in (opens a new tab)
-                </a>
-              )}
-              {!tooLarge && (
-                <Button size="lg" loading={saving} onClick={save}>
-                  {saveLabel}
-                </Button>
-              )}
-              {inline &&
-                !saving &&
-                (discarding ? (
-                  <div
-                    role="group"
-                    data-confirmation
-                    aria-labelledby={discardId}
-                    className="flex flex-col items-center gap-3 rounded-lg bg-surf p-4"
+      {!agreed ? (
+        <ConsentGate
+          onAgreed={() => {
+            setFocusPanel(true);
+            onAgreed?.();
+          }}
+        />
+      ) : (
+        <RecordPanel
+          key={round}
+          focusOnMount={focusPanel}
+          // A longer answer would be refused on saving.
+          maxDurationMs={prompt ? PRACTICE_MAX_MS : TALK_MAX_MS}
+          targetMs={
+            // The talk's limit is not an answer's.
+            prompt || talk.timeLimitMaxSec === null
+              ? undefined
+              : talk.timeLimitMaxSec * 1000
+          }
+          onComplete={onComplete}
+          onClear={onClear}
+          onRecordingChange={(next) => {
+            setRecording(next);
+            if (next) setStarted((count) => count + 1);
+          }}
+          onBusyChange={setBusy}
+          onMicChange={onMicChange}
+          desktopControls={inline}
+          revealKey={revealKey}
+          locked={saving}
+          replaceWarning={
+            take ? "This take isn’t saved. Discard it and record again?" : null
+          }
+          actions={
+            take && (
+              <div className="flex w-full flex-col gap-3">
+                <UnsavedPlayer blob={take.blob} />
+                {saving && (
+                  <label className="flex flex-col gap-1.5 text-sm font-semibold">
+                    {take.stage === "uploaded"
+                      ? "Saving your take…"
+                      : `Uploading… ${Math.round(progress)}%`}
+                    <progress max={100} value={progress} className="progress" />
+                  </label>
+                )}
+                {!saving && error && (
+                  <p role="alert" className="text-sm font-semibold text-danger">
+                    {error}
+                  </p>
+                )}
+                {!saving && signedOut && (
+                  // A new tab, so this one keeps the recording.
+                  <a
+                    href="/sign-in"
+                    target="_blank"
+                    rel="noopener"
+                    className="inline-flex min-h-control-sm items-center justify-center text-sm font-semibold underline underline-offset-4"
                   >
-                    <p id={discardId} className="font-semibold">
-                      Discard this recording? It will be lost.
-                    </p>
-                    <div className="flex flex-wrap justify-center gap-3">
-                      <Button variant="danger" size="sm" onClick={discard}>
-                        Discard
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        autoFocus
-                        onClick={() => {
-                          // Back first, so focus has somewhere to return to.
-                          flushSync(() => setDiscarding(false));
-                          discardButton.current?.focus();
-                        }}
-                      >
-                        Keep it
-                      </Button>
+                    Sign in (opens a new tab)
+                  </a>
+                )}
+                {!tooLarge && (
+                  <Button size="lg" loading={saving} onClick={save}>
+                    {saveLabel}
+                  </Button>
+                )}
+                {inline &&
+                  !saving &&
+                  (discarding ? (
+                    <div
+                      role="group"
+                      data-confirmation
+                      aria-labelledby={discardId}
+                      className="flex flex-col items-center gap-3 rounded-lg bg-surf p-4"
+                    >
+                      <p id={discardId} className="font-semibold">
+                        Discard this recording? It will be lost.
+                      </p>
+                      <div className="flex flex-wrap justify-center gap-3">
+                        <Button variant="danger" size="sm" onClick={discard}>
+                          Discard
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          autoFocus
+                          onClick={() => {
+                            // Back first, so focus has somewhere to return to.
+                            flushSync(() => setDiscarding(false));
+                            discardButton.current?.focus();
+                          }}
+                        >
+                          Keep it
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                ) : (
-                  <button
-                    ref={discardButton}
-                    type="button"
-                    onClick={() => setDiscarding(true)}
-                    className="inline-flex min-h-control-sm cursor-pointer items-center justify-center self-center rounded-md px-3 text-sm font-semibold underline underline-offset-4"
-                  >
-                    Discard recording
-                  </button>
-                ))}
-            </div>
-          )
-        }
-      />
+                  ) : (
+                    <button
+                      ref={discardButton}
+                      type="button"
+                      onClick={() => setDiscarding(true)}
+                      className="inline-flex min-h-control-sm cursor-pointer items-center justify-center self-center rounded-md px-3 text-sm font-semibold underline underline-offset-4"
+                    >
+                      Discard recording
+                    </button>
+                  ))}
+              </div>
+            )
+          }
+        />
+      )}
     </div>
   );
 }

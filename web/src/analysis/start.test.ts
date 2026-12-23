@@ -1,11 +1,14 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { captureConsole } from "@/auth/console-testing";
+import { CONSENT_VERSION } from "@/consent/version";
 import type { Db } from "@/db/client";
-import { analyses, talks } from "@/db/schema";
+import { analyses, consents, mustVerifyEmail, talks, user } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import { seedUsers } from "@/takes/testing";
-import { reserveSpend } from "./limits";
+import { audioMsThisMonth, reserveSpend } from "./limits";
+import { listenStep, reserveStep } from "./pipeline";
+import { goodAcoustics } from "./testing";
 import {
   addTake,
   analysisOf,
@@ -114,6 +117,32 @@ describe("starting an analysis", () => {
     });
     expect(await getAnalysis(db, "user-b", take.id)).toBeNull();
     expect(launch).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends nothing without consent to the current terms", async () => {
+    const take = await newTake();
+    await db.update(consents).set({ version: "2000-01-01" });
+    const refused = { status: "consent-needed" };
+
+    expect(await startAnalysis(db, "user-a", take.id, options())).toEqual(
+      refused,
+    );
+    expect(await db.select().from(analyses)).toEqual([]);
+
+    await db.update(consents).set({ version: CONSENT_VERSION });
+    await startAnalysis(db, "user-a", take.id, options());
+    await db.update(analyses).set({ status: "failed" });
+    await db.delete(consents);
+    launch.mockClear();
+
+    expect(await retryAnalysis(db, "user-a", take.id, options())).toEqual(
+      refused,
+    );
+    expect(await analysisOf(db, take.id)).toMatchObject({
+      status: "failed",
+      run: 1,
+    });
+    expect(launch).not.toHaveBeenCalled();
   });
 
   it("records a run that couldn't be launched, so it can be retried", async () => {
@@ -250,5 +279,109 @@ describe("starting an analysis", () => {
 
     expect(view).toMatchObject({ takeId: take.id, status: "queued" });
     expect(JSON.stringify(view)).not.toMatch(/job-secret|users\/user-a/);
+  });
+});
+
+describe("the monthly allowance of a run", () => {
+  let db: Db;
+  let fakes: Fakes;
+  const launch = vi.fn(async () => {});
+  const options = () => ({ env: fakes.env, now: fakes.deps.now, launch });
+
+  beforeEach(async () => {
+    db = await createTestDb();
+    fakes = fakeDeps(db);
+    launch.mockReset();
+  });
+
+  const useUp = () =>
+    reserveSpend(
+      db,
+      {
+        id: "other:1",
+        analysisId: crypto.randomUUID(),
+        takeId: crypto.randomUUID(),
+        userId: "user-a",
+        usd: 0.001,
+        audioMs: 30 * 60_000,
+      },
+      { capUsd: 5, now: fakes.deps.now() },
+    );
+
+  it("saves the take but starts nothing once the minutes are used", async () => {
+    await seedUsers(db, "user-a");
+    const { take } = await addTake(db, "user-a");
+    await useUp();
+
+    expect(await startAnalysis(db, "user-a", take.id, options())).toEqual({
+      status: "limited",
+      retryAfter: new Date("2027-01-01T00:00:00Z"),
+    });
+    expect(await analysisOf(db, take.id)).toMatchObject({
+      status: "limited",
+      errorCode: "monthly-allowance",
+    });
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it("reserves the length the server measured, not the browser's", async () => {
+    const { ref } = await seedTake(fakes);
+    fakes.acoustic.mockResolvedValue({
+      ...goodAcoustics(),
+      durationMs: 90_000,
+    });
+    await listenStep(fakes.deps, ref);
+    await reserveStep(fakes.deps, ref);
+
+    expect(await audioMsThisMonth(db, "user-a", fakes.deps.now())).toBe(90_000);
+  });
+});
+
+describe("an account that has to confirm its email", () => {
+  let db: Db;
+  let fakes: Fakes;
+  const launch = vi.fn(async () => {});
+  const options = () => ({ env: fakes.env, now: fakes.deps.now, launch });
+  let takeId: string;
+
+  beforeEach(async () => {
+    db = await createTestDb();
+    fakes = fakeDeps(db);
+    launch.mockReset();
+    await seedUsers(db, "user-a");
+    takeId = (await addTake(db, "user-a")).take.id;
+    await db.insert(mustVerifyEmail).values({ userId: "user-a" });
+    fakes.env.RESEND_API_KEY = "re_test";
+    fakes.env.MAIL_FROM = "mail@example.test";
+  });
+
+  it("has its take saved but not analysed until it does", async () => {
+    expect(await startAnalysis(db, "user-a", takeId, options())).toEqual({
+      status: "unverified",
+    });
+    expect(await retryAnalysis(db, "user-a", takeId, options())).toEqual({
+      status: "unverified",
+    });
+    expect(await analysisOf(db, takeId)).toMatchObject({
+      status: "limited",
+      errorCode: "email-unverified",
+      retryAfter: null,
+      run: 1,
+    });
+    expect(launch).not.toHaveBeenCalled();
+
+    await db.update(user).set({ emailVerified: true });
+
+    expect(await retryAnalysis(db, "user-a", takeId, options())).toEqual({
+      status: "started",
+    });
+  });
+
+  it("is not held to it while mail is off", async () => {
+    delete fakes.env.MAIL_FROM;
+
+    expect(await startAnalysis(db, "user-a", takeId, options())).toEqual({
+      status: "started",
+    });
   });
 });

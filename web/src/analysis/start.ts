@@ -1,6 +1,8 @@
 // Beginning, and beginning again, the analysis of a take. Server only.
 import { and, eq } from "drizzle-orm";
 import { logSafely } from "@/auth/log";
+import { emailStanding } from "@/auth/verification";
+import { hasConsented } from "@/consent/repo";
 import type { Db } from "@/db/client";
 import { analyses, type Analysis, type TalkSnapshot } from "@/db/schema";
 import { getTake, type Take } from "@/takes/repo";
@@ -19,6 +21,10 @@ export type StartResult =
   /** The run couldn't be launched; it can be retried. */
   | { status: "failed" }
   | { status: "disabled" }
+  /** The account has to confirm its email address first. */
+  | { status: "unverified" }
+  /** The current terms have to be agreed to before any audio is sent. */
+  | { status: "consent-needed" }
   | { status: "not-found" }
   | { status: "not-retryable" };
 
@@ -69,21 +75,41 @@ async function snapshot(db: Db, take: Take): Promise<TalkSnapshot> {
     : of;
 }
 
-const limitedValues = ({ code, retryAfter }: LimitRefusal) => ({
+type Refusal = LimitRefusal | { code: "email-unverified"; retryAfter: null };
+
+const limitedValues = ({ code, retryAfter }: Refusal) => ({
   status: "limited" as const,
   errorCode: code,
   retryAfter,
 });
 
+const refusalResult = (refused: Refusal): StartResult =>
+  refused.code === "email-unverified"
+    ? { status: "unverified" }
+    : { status: "limited", retryAfter: refused.retryAfter };
+
 /**
  * An early answer for someone already at a limit. The spend itself is reserved
  * by the run, once the audio has been measured.
  */
-const atLimit = (db: Db, userId: string, options: ReturnType<typeof resolve>) =>
-  checkLimits(db, userId, 0, {
-    capUsd: monthlyCapUsd(options.env),
-    now: options.now(),
-  });
+const atLimit = async (
+  db: Db,
+  userId: string,
+  options: ReturnType<typeof resolve>,
+  analysisId?: string,
+): Promise<Refusal | null> => {
+  if ((await emailStanding(db, userId, options.env)) === "required") {
+    return { code: "email-unverified", retryAfter: null };
+  }
+  return checkLimits(
+    db,
+    userId,
+    0,
+    { capUsd: monthlyCapUsd(options.env), now: options.now() },
+    "analysis",
+    { analysisId },
+  );
+};
 
 async function launchRun(
   db: Db,
@@ -120,6 +146,7 @@ export async function startAnalysis(
   const take = await getTake(db, userId, takeId);
   if (!take) return { status: "not-found" };
   if (await findAnalysis(db, userId, take.id)) return { status: "exists" };
+  if (!(await hasConsented(db, userId))) return { status: "consent-needed" };
   const refused = await atLimit(db, userId, options);
   const now = options.now();
   const [row] = await db
@@ -136,7 +163,7 @@ export async function startAnalysis(
     .onConflictDoNothing()
     .returning();
   if (!row) return { status: "exists" };
-  if (refused) return { status: "limited", retryAfter: refused.retryAfter };
+  if (refused) return refusalResult(refused);
   return launchRun(db, { analysisId: row.id, userId, run: row.run }, options);
 }
 
@@ -169,13 +196,14 @@ export async function retryAnalysis(
       ? { status: "limited", retryAfter: row.retryAfter! }
       : { status: "not-retryable" };
   }
-  const refused = await atLimit(db, userId, options);
+  if (!(await hasConsented(db, userId))) return { status: "consent-needed" };
+  const refused = await atLimit(db, userId, options, row.id);
   if (refused) {
     await db
       .update(analyses)
       .set({ ...limitedValues(refused), updatedAt: now })
       .where(unchanged(row));
-    return { status: "limited", retryAfter: refused.retryAfter };
+    return refusalResult(refused);
   }
   const run = row.run + 1;
   const [claimed] = await db

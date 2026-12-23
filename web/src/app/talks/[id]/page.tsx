@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { analysisEnabled } from "@/analysis/enabled";
+import { allowanceLeft } from "@/analysis/limits";
 import { findQuestions } from "@/analysis/questions-repo";
 import {
   getProgression,
@@ -8,6 +9,8 @@ import {
   listAnalysisStatuses,
 } from "@/analysis/repo";
 import { requireUser } from "@/auth/session";
+import { emailStanding } from "@/auth/verification";
+import { hasConsented } from "@/consent/repo";
 import { getDb } from "@/db/client";
 import { listTakes } from "@/takes/repo";
 import { getTalk } from "@/talks/repo";
@@ -22,15 +25,19 @@ export default async function TalkPage({ params }: PageProps<"/talks/[id]">) {
   const talk = await getTalk(db, user.id, (await params).id);
   if (!talk) notFound();
   // Switched off, the browser is told nothing about analysis.
-  const [takes, analysed] = await Promise.all([
+  const [takes, consented, email, analysed] = await Promise.all([
     listTakes(db, user.id, talk.id),
+    hasConsented(db, user.id),
+    emailStanding(db, user.id, process.env),
     analysisEnabled(process.env)
       ? Promise.all([
           listAnalysisStatuses(db, user.id, talk.id),
           hasAnalyses(db, user.id),
           findQuestions(db, user.id, talk.id),
           getProgression(db, user.id, talk.id),
-        ]).then(([statuses, used, questions, progression]) => ({
+          allowanceLeft(db, user.id, new Date()),
+        ]).then(([statuses, used, questions, progression, allowance]) => ({
+          allowance,
           statuses,
           used,
           questions,
@@ -43,6 +50,10 @@ export default async function TalkPage({ params }: PageProps<"/talks/[id]">) {
   return (
     <TalkScreen
       userId={user.id}
+      consented={consented}
+      {...((email === "asked" || email === "required") && {
+        unverified: { address: user.email, required: email === "required" },
+      })}
       talk={{
         id: talk.id,
         title: talk.title,
@@ -71,6 +82,7 @@ export default async function TalkPage({ params }: PageProps<"/talks/[id]">) {
       {...(analysed && {
         analysis: {
           used: analysed.used,
+          allowance: analysed.allowance,
           questions: analysed.questions,
           fixTitles: analysed.progression?.fixTitles ?? [],
         },
