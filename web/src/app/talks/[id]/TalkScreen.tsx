@@ -14,6 +14,7 @@ import { DeleteTalkButton } from "@/talks/DeleteTalkButton";
 import { TALK_TYPE_LABELS, timeLimitLabel } from "@/talks/labels";
 import type { TalkType } from "@/talks/schema";
 import { TalkCountdown } from "@/talks/TalkCountdown";
+import { takeHeadingFocus } from "@/talks/heading-focus";
 import type { Question } from "@/analysis/questions";
 import { BackGuardProvider, useBackGuard } from "@/components/shell/back-guard";
 import { GuardedLink } from "@/components/shell/nav-guard";
@@ -99,6 +100,7 @@ function TalkWorkspace({
   const [openings, setOpenings] = useState(0);
   const compareButton = useRef<HTMLButtonElement>(null);
   const recordButton = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   /** The room under the takes, for part of the feedback on a wide window. */
   const [rail, setRail] = useState<HTMLDivElement | null>(null);
   /** The take whose feedback is open. */
@@ -139,6 +141,14 @@ function TalkWorkspace({
 
   const names = takeNames(takes);
   const answers = takes.filter((take) => take.practice).length;
+  const plan = (
+    <CountdownPlan
+      talkDate={talk.talkDate}
+      hasQa={talk.hasQa}
+      takes={takes}
+      fixTitles={analysis?.fixTitles ?? []}
+    />
+  );
   const pair = takes.flatMap((take, index): NamedTake[] =>
     compared?.includes(take.id) ? [{ ...take, name: names[index]! }] : [],
   );
@@ -199,6 +209,10 @@ function TalkWorkspace({
   );
 
   useEffect(() => {
+    if (takeHeadingFocus()) heading.current?.focus();
+  }, []);
+
+  useEffect(() => {
     if (!recording && returned === "left") recordButton.current?.focus();
   }, [recording, returned]);
 
@@ -227,7 +241,11 @@ function TalkWorkspace({
         >
           <BackLink href="/talks" label="Talks" />
           <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-end lg:justify-between lg:gap-x-6 lg:gap-y-3">
-            <h1 className="mt-4 mb-4 min-w-0 text-4xl wrap-anywhere lg:m-0 lg:text-3xl">
+            <h1
+              ref={heading}
+              tabIndex={-1}
+              className="mt-4 mb-4 min-w-0 rounded-sm text-4xl wrap-anywhere lg:m-0 lg:text-3xl"
+            >
               {talk.title}
             </h1>
             <ul
@@ -256,7 +274,7 @@ function TalkWorkspace({
             href={`/talks/${talk.id}/edit`}
             className={cx(
               buttonClasses({ variant: "ghost", size: "sm" }),
-              "mb-4 self-start lg:mb-0",
+              "mb-4 self-start lg:mt-3 lg:mb-0",
             )}
           >
             Edit details
@@ -301,6 +319,15 @@ function TalkWorkspace({
               : "max-lg:hidden",
           )}
         >
+          {/* Wide: at the top, where today's task is seen. */}
+          {isDesktop && (
+            <div
+              hidden={feedbackShown || scriptWanted}
+              className="empty:hidden"
+            >
+              {plan}
+            </div>
+          )}
           {readingTake && (
             // One place at every width, so resizing never remounts it.
             <FeedbackPanel
@@ -333,16 +360,6 @@ function TalkWorkspace({
             readingScreen && "max-lg:hidden",
           )}
         >
-          {wrapUp && talk.talkDate && (
-            // Only hidden while away, so a note half written is kept.
-            <div hidden={aside} className="empty:hidden">
-              <WrapUp
-                talk={{ ...talk, talkDate: talk.talkDate }}
-                takes={takes}
-                {...wrapUp}
-              />
-            </div>
-          )}
           {/* One place at every width, so resizing never remounts it. */}
           {(isDesktop || recording) && (
             <TakeRecorder
@@ -374,18 +391,23 @@ function TalkWorkspace({
               }}
             />
           )}
+          {wrapUp && talk.talkDate && (
+            // Only hidden while away, so a note half written is kept.
+            <div hidden={aside} className="empty:hidden">
+              <WrapUp
+                talk={{ ...talk, talkDate: talk.talkDate }}
+                takes={takes}
+                {...wrapUp}
+              />
+            </div>
+          )}
           {/* Fresh after each visit to the recording screen: nothing playing. */}
           <div
             key={visit}
             hidden={aside}
             className="flex flex-1 flex-col gap-6 lg:gap-5"
           >
-            <CountdownPlan
-              talkDate={talk.talkDate}
-              hasQa={talk.hasQa}
-              takes={takes}
-              fixTitles={analysis?.fixTitles ?? []}
-            />
+            {!isDesktop && plan}
             <TakesList
               takes={takes}
               savedNotice={returned === "saved" ? "Take saved." : ""}

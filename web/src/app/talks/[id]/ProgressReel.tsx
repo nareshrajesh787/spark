@@ -153,6 +153,8 @@ function Player({
   const turns = useRef(0);
   /** Which take is playing: the first, the latest or neither. */
   const [playing, setPlaying] = useState<0 | 1 | null>(null);
+  /** The same, for the player's events, which can arrive before a redraw. */
+  const current = useRef<0 | 1 | null>(null);
   const [picked, setPicked] = useState(0);
   const [broken, setBroken] = useState(false);
   if (silenced && playing !== null) setPlaying(null);
@@ -167,8 +169,14 @@ function Player({
   });
   const scripted = data.every((one) => one.alignment);
 
+  // Silenced above, without going through `stop`.
+  useEffect(() => {
+    current.current = playing;
+  }, [playing]);
+
   function stop() {
     turns.current++;
+    current.current = null;
     setPlaying(null);
     audio.current?.pause();
   }
@@ -177,23 +185,27 @@ function Player({
     const player = audio.current;
     if (!player) return;
     const turn = ++turns.current;
+    current.current = which;
     setPlaying(which);
     setBroken(false);
     // One element for both: Safari lets it carry on from the first click.
     player.src = `/api/takes/${pair[which].id}/audio`;
     player.currentTime = ranges[which]!.startMs / 1000;
     player.play()?.catch(() => {
-      if (turns.current === turn) setPlaying(null);
+      if (turns.current !== turn) return;
+      current.current = null;
+      setPlaying(null);
     });
   }
 
-  const next = () => (playing === 0 ? start(1) : stop());
+  const next = () => (current.current === 0 ? start(1) : stop());
 
   // One voice at a time: anything else starting stops this.
   useEffect(() => {
     const yieldTo = ({ target }: Event) => {
       if (target === audio.current) return;
       turns.current++;
+      current.current = null;
       setPlaying(null);
       audio.current?.pause();
     };
@@ -276,23 +288,26 @@ function Player({
             preload="none"
             onLoadedMetadata={(event) => {
               // Where to start, for a browser that forgot on loading.
-              if (playing === null) return;
-              const from = ranges[playing]!.startMs / 1000;
+              if (current.current === null) return;
+              const from = ranges[current.current]!.startMs / 1000;
               if (event.currentTarget.currentTime < from) {
                 event.currentTarget.currentTime = from;
               }
             }}
             onTimeUpdate={(event) => {
               const at = event.currentTarget.currentTime * 1000;
-              if (playing !== null && at >= ranges[playing]!.endMs) next();
+              const which = current.current;
+              if (which !== null && at >= ranges[which]!.endMs) next();
             }}
             onEnded={() => {
-              if (playing !== null) next();
+              if (current.current !== null) next();
             }}
             onPause={(event) => {
               // Paused from outside, as by headphones; not by reaching the end.
               const player = event.currentTarget;
-              if (player.paused && !player.ended && playing !== null) stop();
+              if (player.paused && !player.ended && current.current !== null) {
+                stop();
+              }
             }}
             onError={() => {
               setBroken(true);

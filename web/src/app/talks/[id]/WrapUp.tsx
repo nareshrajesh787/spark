@@ -2,7 +2,7 @@
 
 // After talk day: how it went, and how far the rehearsals came.
 import { useRouter } from "next/navigation";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import type { Progression } from "@/analysis/repo";
 import { DIMENSIONS, LEVEL_LABELS } from "@/analysis/rubrics";
 import { useBackGuard } from "@/components/shell/back-guard";
@@ -29,6 +29,7 @@ const LABELS: Record<WrapUpRating, string> = {
 };
 const LOSE = "Leave without saving? Your note on the talk will be lost.";
 const FAILED = "We couldn’t save that. Try again.";
+const CHOOSE = "Choose how it went.";
 
 export type WrapUpData = {
   rating: WrapUpRating | null;
@@ -53,6 +54,8 @@ export function WrapUp({ talk, takes, progression, ...stored }: WrapUpProps) {
   const today = useToday();
   const headingId = useId();
   const questionId = useId();
+  const errorId = useId();
+  const choices = useRef<HTMLFieldSetElement>(null);
   const [saved, setSaved] = useState({
     rating: stored.rating,
     note: stored.note,
@@ -96,7 +99,10 @@ export function WrapUp({ talk, takes, progression, ...stored }: WrapUpProps) {
     event.preventDefault();
     if (saving) return;
     changed();
-    if (!rating) return setError("Choose how it went.");
+    if (!rating) {
+      choices.current?.querySelector("input")?.focus();
+      return setError(CHOOSE);
+    }
     setSaving(true);
     const result = await saveWrapUp(talk.id, { rating, note }).catch(() => ({
       ok: false as const,
@@ -125,6 +131,7 @@ export function WrapUp({ talk, takes, progression, ...stored }: WrapUpProps) {
       </h2>
       <form onSubmit={save} noValidate className="flex flex-col gap-3">
         <fieldset
+          ref={choices}
           aria-labelledby={headingId}
           disabled={saving}
           className="flex min-w-0 flex-wrap gap-2"
@@ -136,6 +143,8 @@ export function WrapUp({ talk, takes, progression, ...stored }: WrapUpProps) {
               name="rating"
               value={value}
               checked={rating === value}
+              aria-invalid={error === CHOOSE || undefined}
+              aria-describedby={error === CHOOSE ? errorId : undefined}
               onChange={() => {
                 setRating(value);
                 changed();
@@ -158,7 +167,11 @@ export function WrapUp({ talk, takes, progression, ...stored }: WrapUpProps) {
           />
         </Field>
         {error && (
-          <p role="alert" className="text-sm font-semibold text-danger">
+          <p
+            id={errorId}
+            role="alert"
+            className="text-sm font-semibold text-danger"
+          >
             {error}
           </p>
         )}

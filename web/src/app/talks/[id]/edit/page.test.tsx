@@ -13,6 +13,7 @@ const request = vi.hoisted(() => ({ db: undefined as unknown }));
 vi.mock("@/db/client", () => ({ getDb: () => request.db }));
 vi.mock("@/auth/session", () => ({ requireUser: vi.fn() }));
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({}),
   notFound: () => {
     throw new Error("not-found");
   },

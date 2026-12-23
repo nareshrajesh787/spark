@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/auth/session";
 import { BackLink } from "@/components/ui/BackLink";
 import { getDb } from "@/db/client";
+import { PageHeading } from "@/talks/PageHeading";
 import { getTalk } from "@/talks/repo";
 import { TalkForm } from "../../new/TalkForm";
 
@@ -19,7 +20,7 @@ export default async function EditTalkPage({
   return (
     <main className="mx-auto flex w-full max-w-xl flex-col gap-2 px-gutter pt-3 pb-10 lg:pt-6">
       <BackLink href={`/talks/${talk.id}`} label="Your talk" />
-      <h1 className="mb-4 text-3xl">Edit details</h1>
+      <PageHeading>Edit details</PageHeading>
       <TalkForm
         talk={{
           id: talk.id,

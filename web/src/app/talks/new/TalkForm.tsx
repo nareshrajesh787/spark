@@ -25,6 +25,7 @@ import {
   type CreateTalkState,
 } from "@/talks/actions";
 import { parseTalkForm, TALK_FIELDS, type TalkFieldErrors } from "@/talks/form";
+import { focusHeadingNext } from "@/talks/heading-focus";
 import { GOAL_CHIPS, TALK_TYPE_LABELS } from "@/talks/labels";
 import {
   defaultHasQa,
@@ -52,13 +53,31 @@ const DETAILS = [
   "hasQa",
 ] as const;
 
+/** Goals come back from the form in its own order. */
+const comparable = (value: unknown) =>
+  JSON.stringify(Array.isArray(value) ? [...new Set(value)].sort() : value);
+
+/** Whether any control holds something other than what it was given. */
+function touched(form: HTMLFormElement) {
+  const lines = (text: string) => text.replace(/\r\n/g, "\n");
+  return [...form.elements].some((control) => {
+    if (control instanceof HTMLTextAreaElement) {
+      return lines(control.value) !== lines(control.defaultValue);
+    }
+    if (!(control instanceof HTMLInputElement)) return false;
+    return control.type === "checkbox" || control.type === "radio"
+      ? control.checked !== control.defaultChecked
+      : control.value !== control.defaultValue;
+  });
+}
+
 /** Whether the form no longer says what the talk does. */
 function differs(form: HTMLFormElement, talk: EditedTalk) {
   const parsed = parseTalkForm(new FormData(form));
   return (
     !parsed.ok ||
     DETAILS.some(
-      (key) => JSON.stringify(parsed.input[key]) !== JSON.stringify(talk[key]),
+      (key) => comparable(parsed.input[key]) !== comparable(talk[key]),
     )
   );
 }
@@ -166,9 +185,17 @@ function SetupForm({ talk }: { talk?: EditedTalk }) {
 
   /** Text can be typed before the page is interactive, unseen by `onChange`. */
   const noticeEarlyTyping = useEffectEvent(() => {
-    if (form.current && unsaved(form.current)) setTyped(true);
+    const filled = form.current;
+    if (filled && (!talk || touched(filled)) && unsaved(filled)) setTyped(true);
   });
   useEffect(() => noticeEarlyTyping(), []);
+
+  /** A link to the edit page can ask for a field. */
+  useEffect(() => {
+    if (window.location.hash === "#audience") {
+      document.getElementById("audience")?.focus();
+    }
+  }, []);
 
   useEffect(() => focusFirst(form.current, found), [found]);
   useEffect(() => focusFirst(form.current, state.errors), [state]);
@@ -182,6 +209,7 @@ function SetupForm({ talk }: { talk?: EditedTalk }) {
     setEdited(new Set());
     if (!parsed.ok) return setFound(parsed.errors);
     setFound(null);
+    if (talk) focusHeadingNext();
     // Sent this way, not as the form's `action`, which would empty the fields.
     startTransition(() => dispatch(data));
   }
@@ -286,6 +314,7 @@ function SetupForm({ talk }: { talk?: EditedTalk }) {
 
       <Field label="Audience" error={errors.audience}>
         <input
+          id="audience"
           name="audience"
           defaultValue={talk?.audience}
           maxLength={500}

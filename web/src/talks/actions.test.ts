@@ -320,10 +320,16 @@ describe("updateTalkAction", () => {
 describe("saveWrapUp", () => {
   const signedIn = useSignedInUser();
 
-  async function talkFor(owner: string) {
+  const daysFromNow = (days: number) =>
+    new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
+  async function talkFor(
+    owner: string,
+    talkDate: string | null = "2026-01-01",
+  ) {
     const [talk] = await signedIn.db
       .insert(talks)
-      .values({ userId: owner, title: "Mine" })
+      .values({ userId: owner, title: "Mine", talkDate })
       .returning();
     return talk!.id;
   }
@@ -331,6 +337,26 @@ describe("saveWrapUp", () => {
     const [talk] = await signedIn.db.select().from(talks);
     return [talk!.wrapUpRating, talk!.wrapUpNote];
   };
+
+  it.each([
+    ["no date", null],
+    ["a date still to come", daysFromNow(2)],
+  ])("refuses a talk with %s", async (_name, talkDate) => {
+    const talkId = await talkFor(signedIn.userId, talkDate);
+
+    expect(
+      await saveWrapUp(talkId, { rating: "same", note: "" }),
+    ).toMatchObject({ ok: false });
+    expect(await stored()).toStrictEqual([null, null]);
+  });
+
+  it("allows a day for a viewer whose calendar is ahead", async () => {
+    const talkId = await talkFor(signedIn.userId, daysFromNow(1));
+
+    expect(
+      await saveWrapUp(talkId, { rating: "same", note: "" }),
+    ).toStrictEqual({ ok: true });
+  });
 
   it("saves, then replaces, how the talk went", async () => {
     const talkId = await talkFor(signedIn.userId);

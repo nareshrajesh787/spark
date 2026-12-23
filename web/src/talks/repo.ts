@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, lte } from "drizzle-orm";
 import { z } from "zod";
 import { removeTranscriptsOfDeleted } from "@/analysis/jobs";
 import type { Db } from "@/db/client";
@@ -99,7 +99,7 @@ export async function updateTalkScript(
 
 /**
  * Saves how the talk went. False, changing nothing, if the talk isn't the
- * user's or what was said can't be saved.
+ * user's, has not had its day, or what was said can't be saved.
  */
 export async function updateTalkWrapUp(
   db: Db,
@@ -110,10 +110,13 @@ export async function updateTalkWrapUp(
   const parsed = wrapUpSchema.safeParse(input);
   if (!isUuid(talkId) || !parsed.success) return false;
   const { rating, note } = parsed.data;
+  // The viewer's calendar can be a day ahead of the server's.
+  const latest = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
   const changed = await db
     .update(talks)
     .set({ wrapUpRating: rating, wrapUpNote: note || null })
-    .where(ownTalk(userId, talkId))
+    // A talk without a date matches neither.
+    .where(and(ownTalk(userId, talkId), lte(talks.talkDate, latest)))
     .returning({ id: talks.id });
   return changed.length > 0;
 }

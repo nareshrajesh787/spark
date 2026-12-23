@@ -144,7 +144,7 @@ export function Questions({
             Likely questions need an audience, and this talk has none.
           </p>
           <GuardedLink
-            href={`/talks/${talk.id}/edit`}
+            href={`/talks/${talk.id}/edit#audience`}
             className={buttonClasses({ variant: "ghost", size: "sm" })}
           >
             Add an audience

@@ -135,6 +135,27 @@ describe("ProgressReel", () => {
     expect(screen.getByRole("button", { name: PLAY })).toBeVisible();
   });
 
+  it("ignores what the first take still reports once the latest has begun", async () => {
+    // The latest take says the section after the first take has finished it.
+    const later = finished();
+    later.alignment!.sections[0]!.span = { startMs: 40_000, endMs: 44_000 };
+    given.b = later;
+    show();
+    await click("Hear your progress");
+    await click(PLAY);
+
+    // Both arrive before the page has drawn the switch.
+    await act(async () => {
+      player().currentTime = 3.2;
+      fireEvent.timeUpdate(player());
+      fireEvent.timeUpdate(player());
+    });
+
+    expect(play).toHaveBeenCalledTimes(2);
+    expect(player()).toHaveAttribute("src", "/api/takes/b/audio");
+    expect(screen.getByRole("status")).toHaveTextContent("Take 2");
+  });
+
   it("plays the section picked, and stops when asked", async () => {
     show();
     await click("Hear your progress");

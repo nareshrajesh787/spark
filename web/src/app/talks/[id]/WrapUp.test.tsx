@@ -152,6 +152,13 @@ describe("WrapUp", () => {
 
     expect(saveWrapUp).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent("Choose how it went.");
+    const first = radio("Better than rehearsal");
+    expect(first).toHaveFocus();
+    expect(first).toHaveAttribute("aria-invalid", "true");
+    expect(first).toHaveAccessibleDescription("Choose how it went.");
+
+    fireEvent.click(first);
+    expect(first).not.toHaveAttribute("aria-invalid");
   });
 
   it("keeps what was typed when saving fails", async () => {

@@ -476,6 +476,10 @@ describe("TalkForm for an existing talk", () => {
     expect(guarded()).toBe(false);
   });
 
+  it("focuses nothing in the form unless a field was asked for", () => {
+    expect(document.body).toHaveFocus();
+  });
+
   it("gives back the talk's own Q&A on choosing its type again", async () => {
     choose("Interview answers");
     expect(qa()).toBeChecked();
@@ -483,5 +487,52 @@ describe("TalkForm for an existing talk", () => {
 
     expect(qa()).not.toBeChecked();
     expect((await saved()).input.hasQa).toBe(false);
+  });
+});
+
+describe("TalkForm on opening", () => {
+  const stored = {
+    id: "talk-1",
+    title: "Q3 product pitch",
+    description: "",
+    type: "pitch" as const,
+    audience: "",
+    goals: ["Slow down"],
+    timeLimitMinSec: null,
+    timeLimitMaxSec: null,
+    talkDate: null,
+    hasQa: true,
+  };
+  const open = (talk: typeof stored) =>
+    render(
+      <WithRouter>
+        <NavGuardProvider>
+          <TalkForm talk={talk} />
+        </NavGuardProvider>
+      </WithRouter>,
+    );
+  beforeEach(() => window.history.replaceState(null, ""));
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("is clean when untouched, even if the stored talk no longer passes", () => {
+    open({ ...stored, title: "x".repeat(121) });
+    expect(guarded()).toBe(false);
+  });
+
+  it("is clean when its own goals only come back in another order", () => {
+    open({ ...stored, goals: ["Land the ask", "Slow down", "Be funny"] });
+    fill(/title/i, "Other");
+    fill(/title/i, "Q3 product pitch");
+    expect(guarded()).toBe(false);
+  });
+
+  it("opens at the audience when asked to", () => {
+    window.history.replaceState(null, "", "#audience");
+    open(stored);
+    expect(field("Audience")).toHaveFocus();
   });
 });
