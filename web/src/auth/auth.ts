@@ -2,7 +2,7 @@ import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, like, lte, sql } from "drizzle-orm";
 import { after } from "next/server";
 import { getDb, type Db } from "@/db/client";
 import * as schema from "@/db/schema";
@@ -61,7 +61,9 @@ export function createAuth({
   const mayMail = async (userId: string) => {
     const { rateLimit: counters } = schema;
     const time = now().getTime();
-    const stale = sql`${counters.lastRequest} <= ${time - MAIL_LIMIT.window * 1000}`;
+    const stale = lte(counters.lastRequest, time - MAIL_LIMIT.window * 1000);
+    // A count whose hour is over says nothing, and is not kept.
+    await db.delete(counters).where(and(like(counters.key, "mail:%"), stale));
     const [row] = await db
       .insert(counters)
       .values({
@@ -74,10 +76,7 @@ export function createAuth({
       .onConflictDoUpdate({
         target: counters.key,
         // `lastRequest` is when the hour being counted began.
-        set: {
-          count: sql`case when ${stale} then 1 else ${counters.count} + 1 end`,
-          lastRequest: sql`case when ${stale} then ${time} else ${counters.lastRequest} end`,
-        },
+        set: { count: sql`${counters.count} + 1` },
       })
       .returning({ count: counters.count });
     return row!.count <= MAIL_LIMIT.max;

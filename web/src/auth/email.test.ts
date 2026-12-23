@@ -2,7 +2,13 @@
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/db/client";
-import { account, mustVerifyEmail, session, user } from "@/db/schema";
+import {
+  account,
+  mustVerifyEmail,
+  rateLimit,
+  session,
+  user,
+} from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import type { Mail } from "@/mail/send";
 import { captureConsole } from "./console-testing";
@@ -204,6 +210,20 @@ describe("email verification and password reset", () => {
     await Promise.all(pending);
 
     expect(sent).toHaveLength(1);
+  });
+
+  it("drops mail counts once their hour is over", async () => {
+    let time = new Date("2026-12-02T12:00:00Z");
+    auth = testAuth(db, { mail: mail(), now: () => time });
+    await db
+      .insert(rateLimit)
+      .values({ id: "old", key: "mail:gone", count: 1, lastRequest: 0 });
+
+    await signUp();
+
+    expect(await db.select().from(rateLimit)).not.toContainEqual(
+      expect.objectContaining({ key: "mail:gone" }),
+    );
   });
 
   it("logs a failure to mark an account as having to verify", async () => {

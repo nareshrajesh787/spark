@@ -75,6 +75,7 @@ describe("saveTake", () => {
   it("starts an analysis of the saved take, once", async () => {
     vi.stubEnv("ANALYSIS_ENABLED", "true");
     vi.mocked(start).mockReset();
+    await recordConsent(db, userId, new Date());
 
     await saveTake(input);
     await saveTake(input);
@@ -84,6 +85,15 @@ describe("saveTake", () => {
     expect(vi.mocked(start).mock.calls.map((call) => call[1])).toEqual([
       [{ analysisId: row!.id, userId, run: 1 }],
     ]);
+  });
+
+  it("sends nothing for an account that hasn't agreed", async () => {
+    vi.stubEnv("ANALYSIS_ENABLED", "true");
+    vi.mocked(start).mockReset();
+    await db.delete(consents);
+
+    expect(await saveTake(input)).toEqual({ ok: true, takeId: TAKE_ID });
+    expect(start).not.toHaveBeenCalled();
   });
 
   it("starts nothing while analysis is off", async () => {
