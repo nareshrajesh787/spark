@@ -7,11 +7,10 @@ import { cx } from "@/components/ui/cx";
 import { Wordmark } from "@/components/ui/Wordmark";
 import { GuardedLink, useNavHeld } from "./nav-guard";
 
-/** Entries without an `href` aren't built yet. */
-const ENTRIES: { label: string; href?: string }[] = [
+const ENTRIES = [
   { label: "Dashboard", href: "/dashboard" },
   { label: "Talks", href: "/talks" },
-  { label: "Practice" },
+  { label: "Practice", href: "/practice" },
   { label: "Progress", href: "/progress" },
   { label: "Settings", href: "/settings" },
 ];
@@ -34,27 +33,20 @@ export function Sidebar() {
       </div>
       <ul className="flex flex-col gap-1.5">
         {ENTRIES.map(({ label, href }) => {
-          const current =
-            href && (pathname === href || pathname.startsWith(`${href}/`));
+          const current = pathname === href || pathname.startsWith(`${href}/`);
           return (
             <li key={label}>
-              {href ? (
-                <GuardedLink
-                  href={href}
-                  aria-current={current ? "page" : undefined}
-                  className={cx(
-                    ROW,
-                    "ease-out",
-                    current ? "bg-block text-onblock" : "hover:bg-bg",
-                  )}
-                >
-                  {label}
-                </GuardedLink>
-              ) : (
-                <span className={cx(ROW, "text-muted")}>
-                  {label} <span className="text-xs font-medium">soon</span>
-                </span>
-              )}
+              <GuardedLink
+                href={href}
+                aria-current={current ? "page" : undefined}
+                className={cx(
+                  ROW,
+                  "ease-out",
+                  current ? "bg-block text-onblock" : "hover:bg-bg",
+                )}
+              >
+                {label}
+              </GuardedLink>
             </li>
           );
         })}

@@ -8,6 +8,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
 import { useNavGuard } from "@/components/shell/nav-guard";
@@ -97,10 +98,23 @@ export function TakeRecorder({
   onClearPrompt,
   onLeave,
   onSaved,
+  session,
 }: {
   inline: boolean;
   userId: string;
-  talk: TalkSummary;
+  /** For a practice session there is no talk, and `id` is null. */
+  talk: Pick<TalkSummary, "title" | "timeLimitMaxSec"> & { id: string | null };
+  /** The practice session being recorded. */
+  session?: {
+    promptId: string;
+    prompt: string;
+    goal: string;
+    speakSec: number;
+    /** Said about what is sent, in place of the talk's note. */
+    note: ReactNode;
+    /** What leaving a narrow window's screen is called. */
+    leaveLabel?: string;
+  };
   takeName: string;
   first: boolean;
   /** What the privacy note is to say about analysis. */
@@ -121,7 +135,7 @@ export function TakeRecorder({
   onClearPrompt?: () => void;
   /** The screen is to close. Never called while `inline`. */
   onLeave: () => void;
-  onSaved: () => void;
+  onSaved: (takeId: string) => void;
 }) {
   const [take, setTake] = useState<PendingTake | null>(null);
   const [recording, setRecording] = useState(false);
@@ -212,7 +226,11 @@ export function TakeRecorder({
   }
 
   const onComplete = (file: RecordedFile) =>
-    replace(pendingTake(file, prompt ? "practice" : "talk"));
+    replace(
+      session
+        ? pendingTake(file, "practice", session.promptId)
+        : pendingTake(file, prompt ? "practice" : "talk"),
+    );
   function onClear() {
     replace(null);
     // Recording anew answers a question about leaving.
@@ -248,7 +266,9 @@ export function TakeRecorder({
     setSignedOut(false);
     setLeaving(null);
     setDiscarding(false);
+    let savedId = take.takeId;
     const outcome = await saveRecording(take, {
+      onSaved: (id) => (savedId = id),
       userId,
       talkId: talk.id,
       signal: controller.signal,
@@ -261,7 +281,7 @@ export function TakeRecorder({
       setTake(null);
       back.leave(() => {
         reset();
-        onSaved();
+        onSaved(savedId);
       });
     } else {
       setSaving(false);
@@ -308,7 +328,7 @@ export function TakeRecorder({
             className="inline-flex min-h-control-sm cursor-pointer items-center gap-1 rounded-md pr-3 text-sm font-semibold disabled:cursor-wait disabled:opacity-55"
           >
             <BackIcon />
-            Leave
+            {session?.leaveLabel ?? "Leave"}
           </button>
         )}
         <Badge>{takeName}</Badge>
@@ -358,8 +378,17 @@ export function TakeRecorder({
           {talk.title}
         </h1>
       )}
+      {session && (
+        <div className="flex w-full flex-col items-center gap-2 rounded-lg bg-surf p-4">
+          <p className="max-w-prose font-display text-xl font-extrabold wrap-anywhere">
+            {session.prompt}
+          </p>
+          <p className="max-w-prose text-sm">{session.goal}</p>
+        </div>
+      )}
       {/* The consent card says this itself. */}
-      {agreed && (first || privacy === "new") && (
+      {agreed && session?.note}
+      {agreed && !session && (first || privacy === "new") && (
         <PrivacyNote analysis={privacy} className="max-w-sm text-muted" />
       )}
       {agreed && !recording && allowance && <MinutesLeft {...allowance} />}
@@ -405,12 +434,14 @@ export function TakeRecorder({
           key={round}
           focusOnMount={focusPanel}
           // A longer answer would be refused on saving.
-          maxDurationMs={prompt ? PRACTICE_MAX_MS : TALK_MAX_MS}
+          maxDurationMs={prompt || session ? PRACTICE_MAX_MS : TALK_MAX_MS}
           targetMs={
             // The talk's limit is not an answer's.
-            prompt || talk.timeLimitMaxSec === null
-              ? undefined
-              : talk.timeLimitMaxSec * 1000
+            session
+              ? session.speakSec * 1000
+              : prompt || talk.timeLimitMaxSec === null
+                ? undefined
+                : talk.timeLimitMaxSec * 1000
           }
           onComplete={onComplete}
           onClear={onClear}

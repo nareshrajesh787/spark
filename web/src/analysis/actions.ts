@@ -29,6 +29,7 @@ export async function requestAnalysis(
         ? await retryAnalysis(db, user.id, takeId)
         : started;
     revalidatePath("/talks/[id]", "page");
+    revalidatePath("/practice");
     return result;
   } catch (error) {
     logSafely("error", "Starting the analysis failed", error);

@@ -1,7 +1,5 @@
 # Spark Plan 5: Launch Safety
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development.
-
 **Goal:** Safe to invite strangers: nobody can drain the month, people know and agree to what happens to their voice, accounts can be recovered, and we learn whether the feedback helps.
 
 **Basis:** [product research](../../research/2026-12-22-product-and-market.md) sections 6-8. Direction approved by the author 2026-12-22. Daily practice (Plan 4) is on hold.

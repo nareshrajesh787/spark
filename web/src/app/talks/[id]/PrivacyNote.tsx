@@ -22,3 +22,22 @@ export function PrivacyNote({
 }) {
   return <p className={cx("text-xs", className)}>{SAID[analysis]}</p>;
 }
+
+/** The same for a practice session, which has no talk to send. */
+export const SESSION_SENT =
+  "For feedback, a session’s audio goes to AssemblyAI to be written down. The words, with what you were asked to do, go to Google. Neither trains AI on them.";
+
+export function SessionPrivacyNote({
+  analysis,
+  className,
+}: {
+  analysis: boolean;
+  className?: string;
+}) {
+  return (
+    <p className={cx("text-xs", className)}>
+      Your recordings are private to you and you can delete them anytime.{" "}
+      {analysis ? SESSION_SENT : "They are never used to train AI."}
+    </p>
+  );
+}

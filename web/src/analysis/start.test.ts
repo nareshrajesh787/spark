@@ -83,6 +83,28 @@ describe("starting an analysis", () => {
     });
   });
 
+  it.each([
+    ["drill-timing-update", 60, 50],
+    ["impromptu-rule", null, null],
+  ])(
+    "times a session only if its drill is about time: %s",
+    async (promptId, max, min) => {
+      await seedUsers(db, "user-a", "user-b");
+      const { take } = await addTake(db, "user-a", {
+        talkId: null,
+        kind: "practice",
+        promptId,
+      });
+
+      await startAnalysis(db, "user-a", take.id, options());
+
+      const { talk } = (await analysisOf(db, take.id))!;
+      expect(talk.timeLimitMaxSec).toBe(max);
+      expect(talk.timeLimitMinSec).toBe(min);
+      expect(talk.drill?.timeLimitSec).toBe(max ?? undefined);
+    },
+  );
+
   it("keeps them for a run of the talk", async () => {
     const take = await newTake();
 

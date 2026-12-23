@@ -10,7 +10,13 @@ import {
   type Judgment,
 } from "./judge";
 import type { Coaching } from "./judgments";
-import { dataBlock, DATA_RULE, PRACTICE_RULE, takeBlocks } from "./prompt";
+import {
+  dataBlock,
+  DATA_RULE,
+  PRACTICE_RULE,
+  sessionRules,
+  takeBlocks,
+} from "./prompt";
 import type { JsonModel } from "./providers/model";
 import { DIMENSIONS, LEVEL_LABELS, PRESETS } from "./rubrics";
 import type { Span } from "./types";
@@ -44,15 +50,37 @@ const replySchema = z.object({
   otherIssues: z.array(text(300)).max(8),
 });
 
+const SHARED_RULES = [
+  "Base statements about delivery on the measurements. Do not invent numbers or quotes. Give no overall score.",
+  "Every fix and strength needs the moment that shows it: startMs and endMs in milliseconds within the take.",
+  DATA_RULE,
+];
+
 function instructions({
   type,
   daysUntilTalk,
-  talk: { practice },
+  talk: { practice, drill },
 }: Pick<CoachInput, "type" | "daysUntilTalk" | "talk">) {
   const preset = PRESETS[type];
   const weights = DIMENSIONS.map(
     (name) => `${name} ${Math.round(preset.weights[name] * 100)}%`,
   ).join(", ");
+  const levels = `Levels run from 1 to 5: ${LEVEL_LABELS.join(", ")}.`;
+  if (drill) {
+    return [
+      "You are a speech coach giving short feedback on one daily practice session.",
+      ...sessionRules(drill),
+      ...(drill.content
+        ? []
+        : [
+            "This drill is about delivery alone. Do not comment on what was said, only on how.",
+          ]),
+      levels,
+      "Give exactly one fix, the one that most helps the goal of the session: a short title, why it matters, and how to practise it next time. Give exactly one real strength. Leave otherIssues empty.",
+      "Be direct, specific and encouraging, and speak to the speaker as you.",
+      ...SHARED_RULES,
+    ].join("\n\n");
+  }
   return [
     ...(practice
       ? [
@@ -63,15 +91,13 @@ function instructions({
       : [
           `You are a speech coach giving feedback on one take of this kind of talk: ${preset.label}.`,
         ]),
-    `Levels run from 1 to 5: ${LEVEL_LABELS.join(", ")}. What matters most here: ${weights}.`,
+    `${levels} What matters most here: ${weights}.`,
     ...(daysUntilTalk != null && daysUntilTalk >= 0
       ? [`The talk is in ${daysUntilTalk} days.`]
       : []),
     "Rank every issue by its impact on this audience and kind of talk, times how fixable it is before the talk or the next session. Give only the top one or two as fixes: a short title, why it matters, and how to practise it. List the remaining issues briefly in otherIssues.",
     "Feedback is commend, recommend, commend: give two or three real strengths around the fixes. Be direct, specific and encouraging, and speak to the speaker as you.",
-    "Base statements about delivery on the measurements. Do not invent numbers or quotes. Give no overall score.",
-    "Every fix and strength needs the moment that shows it: startMs and endMs in milliseconds within the take.",
-    DATA_RULE,
+    ...SHARED_RULES,
   ].join("\n\n");
 }
 
@@ -156,8 +182,15 @@ export async function coachTake(
           issues: `${empty.join(", ")}: no moment falls within 0 to ${durationMs} ms`,
         };
       }
+      // A session's feedback is short, whatever the model sent.
       return {
-        result: { fixes, strengths, otherIssues: reply.otherIssues },
+        result: input.talk.drill
+          ? {
+              fixes: fixes.slice(0, 1),
+              strengths: strengths.slice(0, 1),
+              otherIssues: [],
+            }
+          : { fixes, strengths, otherIssues: reply.otherIssues },
       };
     },
   );

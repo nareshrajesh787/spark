@@ -1,7 +1,5 @@
 # Spark Plan 3b: Talk Day
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development.
-
 **Goal:** Finish Plan 3: edit a talk's details after creating it, a countdown plan to talk day, an after-talk wrap-up, and a progress reel.
 
 **Spec:** [main spec](../specs/2026-12-02-spark-design.md) sections 4.3, 4.6, 4.10. Prior: [Plan 3](2026-12-22-spark-03-feedback-experience.md).

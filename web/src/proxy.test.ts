@@ -16,6 +16,8 @@ describe("proxy", () => {
     "/talks/new",
     "/talks/abc/takes",
     "/progress",
+    "/practice",
+    "/welcome",
     "/settings",
   ])("covers %s", (url) => {
     expect(unstable_doesMiddlewareMatch({ config, url })).toBe(true);

@@ -26,10 +26,16 @@
             "type": "command",
             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format-lint.sh",
             "timeout": 60,
-            "statusMessage": "Formatting and linting…"
+            "statusMessage": "Formatting and linting\u2026"
           }
         ]
       }
+    ]
+  },
+  "permissions": {
+    "deny": [
+      "Read(./web/.env*)",
+      "Read(./acoustic/.env*)"
     ]
   }
 }

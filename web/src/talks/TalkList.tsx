@@ -12,9 +12,12 @@ type ListedTalk = Pick<Talk, "id" | "title" | "type" | "talkDate">;
 /** The phone's home screen. The page around it supplies the `<main>`. */
 export function TalkList({
   talks,
+  lead,
   children,
 }: {
   talks: ListedTalk[];
+  /** Shown above the talks. */
+  lead?: React.ReactNode;
   /** Shown below the talks. */
   children?: React.ReactNode;
 }) {
@@ -29,6 +32,7 @@ export function TalkList({
           Settings
         </Link>
       </header>
+      {lead}
       <h1 className="text-3xl">Your talks</h1>
       {talks.length === 0 ? (
         <Card tone="block" className="flex flex-col gap-3 rounded-xl p-gutter">
