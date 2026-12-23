@@ -1,7 +1,5 @@
 # Spark Plan 4: Profile, Daily Practice, Habit, Onboarding
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development.
-
 **Goal:** A reason to come back between talks, and a first visit that listens first.
 
 **Spec:** [main spec](../specs/2026-12-02-spark-design.md) sections 4.1, 4.2, 4.5, 4.6, 4.10. Approved by the author 2026-12-22.

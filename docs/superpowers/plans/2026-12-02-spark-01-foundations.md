@@ -1,7 +1,5 @@
 # Spark Plan 1: Foundations Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** A deployed Spark web app where a 13+ user can sign up, create a talk, record or upload takes into private storage, play them back, and delete their data — on a verified free-tier platform, in the author's chosen visual direction.
 
 **Architecture:** One Vercel project using Services: a Next.js (App Router, TypeScript) app in `web/` and a Python service in `acoustic/` (skeleton only in this plan; real measurement is Plan 2). Postgres (Neon) via Drizzle ORM; Better Auth for email + Google sign-in; private Vercel Blob for audio, uploaded directly from the browser with server-issued tokens and played back through an authorized route.

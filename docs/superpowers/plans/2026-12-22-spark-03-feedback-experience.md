@@ -1,7 +1,5 @@
 # Spark Plan 3: Feedback Experience (first slice)
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development. Steps use checkbox (`- [ ]`) syntax.
-
 **Goal:** Turn a take's report into a conversation: see what changed since the last take, ask the coach follow-up questions, practise likely audience questions, and compare two takes by dimension. Countdown plan, after-talk wrap-up and progress reel are a later slice (Plan 3b).
 
 **Architecture:** Everything builds on Plan 2: stored `Judgment`/`Coaching`/`Measures` per take, the `LanguageModel` interface with fakes, and the spend ledger. New model calls (chat, questions) are billed through the same monthly cap and per-account daily limits, and are off whenever `ANALYSIS_ENABLED` is not `true`.
