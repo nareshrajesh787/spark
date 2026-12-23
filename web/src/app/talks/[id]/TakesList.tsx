@@ -50,8 +50,16 @@ export function TakesList({
   onCompare,
   compareRef,
   feedback,
+  title = "Takes",
+  names: named,
+  empty = "No takes yet. Your first take is your baseline: the one every later take is measured against.",
 }: {
   takes: TakeSummary[];
+  title?: string;
+  /** What each take is called, where it isn't by its place in a talk. */
+  names?: string[];
+  /** Said while there is none. */
+  empty?: string;
   /** Announced, with focus moved to the list. */
   savedNotice?: string;
   /** Nothing may play: the microphone is in use, or the list is hidden. */
@@ -79,7 +87,7 @@ export function TakesList({
     .map((take) => take.id)
     .filter((id) => picking?.includes(id));
   if (silenced && playing) setPlaying(null);
-  const names = takeNames(takes);
+  const names = named ?? takeNames(takes);
   const isDesktop = useIsDesktop();
   const [wasDesktop, setWasDesktop] = useState(isDesktop);
   if (wasDesktop !== isDesktop) {
@@ -123,7 +131,7 @@ export function TakesList({
           aria-describedby={noticeId}
           className="rounded-sm text-xl"
         >
-          Takes
+          {title}
         </h2>
         <p id={noticeId} role="status" className="text-sm font-semibold">
           {notice}
@@ -158,8 +166,7 @@ export function TakesList({
       )}
       {takes.length === 0 ? (
         <p className="rounded-lg border-2 border-dashed border-line p-5 text-muted">
-          No takes yet. Your first take is your baseline: the one every later
-          take is measured against.
+          {empty}
         </p>
       ) : (
         <ul className="flex flex-col gap-2">

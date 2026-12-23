@@ -50,7 +50,7 @@ export function Levels({
                 />
               ))}
             </div>
-            {previous && (
+            {previous?.levels[name] !== undefined && (
               <Change
                 {...changeText(previous.levels[name], level, previous.takeName)}
               />

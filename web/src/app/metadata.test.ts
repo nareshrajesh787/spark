@@ -27,7 +27,15 @@ describe("search and install files", () => {
     expect(rules).toMatchObject({
       userAgent: "*",
       allow: "/",
-      disallow: ["/api/", "/dashboard", "/talks", "/progress", "/settings"],
+      disallow: [
+        "/api/",
+        "/dashboard",
+        "/talks",
+        "/practice",
+        "/welcome",
+        "/progress",
+        "/settings",
+      ],
     });
     expect(map).toBe("https://spark.example/sitemap.xml");
   });

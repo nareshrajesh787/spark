@@ -92,9 +92,17 @@ export async function submitSignUp(page: Page, age: number) {
   return email;
 }
 
-/** Signs up an adult, who lands on the dashboard. */
+/** Signs up an adult, who skips the first take and lands on the dashboard. */
 export async function signUp(page: Page) {
   await submitSignUp(page, 20);
+  await expect(page).toHaveURL(/\/welcome$/, { timeout: 30_000 });
+  await page.waitForLoadState("networkidle");
+  // The wide window's link, or the narrow recording screen's button.
+  await page
+    .getByRole("link", { name: "Skip for now" })
+    .or(page.getByRole("button", { name: "Skip for now" }))
+    .filter({ visible: true })
+    .click();
   await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
 }
 

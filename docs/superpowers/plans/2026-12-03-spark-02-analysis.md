@@ -1,7 +1,5 @@
 # Spark Plan 2: Analysis Pipeline and Evaluation Harness
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development. Steps use checkbox (`- [ ]`) syntax.
-
 **Goal:** Every saved take is transcribed, measured, judged and coached, the speaker sees the result, and a harness shows whether the feedback can be trusted.
 
 **Architecture:** A durable Vercel Workflow per take. Measurements are pure TypeScript over word timings, plus a private Python service for duration, pitch and loudness. Providers sit behind two small interfaces with fakes, so everything is built and tested without keys.

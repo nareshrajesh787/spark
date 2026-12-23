@@ -119,12 +119,24 @@ export const grantUpload = (db: Db, userId: string, overrides: object = {}) =>
   });
 
 /** Valid `createTake` input for a take that belongs to no talk. */
-export const takeInput = (userId: string, overrides: object = {}) => ({
-  takeId: TAKE_ID,
-  talkId: null as string | null,
-  kind: "practice" as "talk" | "practice" | "onboarding",
-  blobPathname: takePathname(userId, TAKE_ID, "audio/webm"),
-  mimeType: "audio/webm",
-  durationMs: 5000,
-  ...overrides,
-});
+export const takeInput = (userId: string, overrides: object = {}) => {
+  const input = {
+    takeId: TAKE_ID,
+    talkId: null as string | null,
+    kind: "practice" as "talk" | "practice" | "onboarding",
+    blobPathname: takePathname(userId, TAKE_ID, "audio/webm"),
+    mimeType: "audio/webm",
+    durationMs: 5000,
+    promptId: undefined as string | undefined,
+    ...overrides,
+  };
+  // A practice take with no talk is a session, which has a prompt.
+  if (
+    !("promptId" in overrides) &&
+    input.kind === "practice" &&
+    input.talkId === null
+  ) {
+    input.promptId = "impromptu-advice";
+  }
+  return input;
+};

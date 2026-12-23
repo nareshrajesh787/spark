@@ -116,6 +116,18 @@ export const mustVerifyEmail = pgTable("must_verify_email", {
   userId: userId().primaryKey(),
 });
 
+/** Each time an account set how many days a week it means to practise. */
+export const weeklyGoals = pgTable(
+  "weekly_goals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: userId(),
+    goal: integer("goal").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [index("weekly_goals_user_id_idx").on(table.userId)],
+);
+
 /** An account's agreement to a version of the privacy page and terms. */
 export const consents = pgTable(
   "consents",
@@ -195,6 +207,8 @@ export const takes = pgTable(
     userId: userId(),
     talkId: uuid("talk_id"),
     kind: text("kind", { enum: TAKE_KINDS }).notNull(),
+    /** For a practice session, its entry in `practice/library.ts`. */
+    promptId: text("prompt_id"),
     blobPathname: text("blob_pathname").notNull().unique(),
     mimeType: text("mime_type").notNull(),
     durationMs: integer("duration_ms").notNull(),
@@ -240,6 +254,16 @@ export type TalkSnapshot = {
   talkDate: string | null;
   /** The take answers an audience question; it is not a run of the talk. */
   practice?: boolean;
+  /** A practice session, which belongs to no talk, as the library had it. */
+  drill?: {
+    title: string;
+    prompt: string;
+    goal: string;
+    /** False where delivery alone is judged. */
+    content: boolean;
+    /** Set where finishing on time is the point of the session. */
+    timeLimitSec?: number;
+  };
 };
 
 /** The analysis of a take, filled in step by step. Goes when the take does. */

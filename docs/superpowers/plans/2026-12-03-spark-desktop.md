@@ -1,7 +1,5 @@
 # Spark Desktop and Upload Limits Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Give Spark a real desktop website (sidebar, dashboard, talk workspace) without changing the phone experience, and cap uploads before the site goes public.
 
 **Architecture:** One Next.js app and one set of routes. Layout switches at 1024px (Tailwind `lg`) with CSS; JavaScript asks the width only to decide whether the recorder is mounted inline. Upload limits are a ledger table checked under a database lock before a Blob token is issued.

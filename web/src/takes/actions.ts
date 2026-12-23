@@ -121,5 +121,6 @@ export async function removeTake(takeId: string): Promise<RemoveTakeResult> {
     return { error: "We couldn’t delete that take. Try again." };
   }
   revalidatePath("/talks/[id]", "page");
+  revalidatePath("/practice");
   return {};
 }
