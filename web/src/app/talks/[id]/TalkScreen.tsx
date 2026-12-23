@@ -20,7 +20,9 @@ import { GuardedLink } from "@/components/shell/nav-guard";
 import { FeedbackPanel } from "./analysis/FeedbackPanel";
 import { useAnalyses } from "./analysis/use-analyses";
 import { CompareTakes, type NamedTake } from "./CompareTakes";
+import { CountdownPlan } from "./CountdownPlan";
 import { PrivacyNote } from "./PrivacyNote";
+import { ProgressReel } from "./ProgressReel";
 import { Questions, useQuestions } from "./Questions";
 import { ScriptPanel } from "./ScriptPanel";
 import { TakeRecorder } from "./TakeRecorder";
@@ -53,6 +55,8 @@ type TalkScreenProps = {
     used: boolean;
     /** The talk's predicted questions, empty before any were asked for. */
     questions?: Question[];
+    /** The fixes of the latest feedback, for the plan up to talk day. */
+    fixTitles?: string[];
   };
 };
 
@@ -376,6 +380,12 @@ function TalkWorkspace({
             hidden={aside}
             className="flex flex-1 flex-col gap-6 lg:gap-5"
           >
+            <CountdownPlan
+              talkDate={talk.talkDate}
+              hasQa={talk.hasQa}
+              takes={takes}
+              fixTitles={analysis?.fixTitles ?? []}
+            />
             <TakesList
               takes={takes}
               savedNotice={returned === "saved" ? "Take saved." : ""}
@@ -397,6 +407,13 @@ function TalkWorkspace({
               hidden={!feedbackShown}
               className="@container empty:hidden"
             />
+            {analysis && (
+              <ProgressReel
+                takes={takes}
+                statusOf={statusOf}
+                silenced={micLive || aside}
+              />
+            )}
             {!isDesktop && questions}
             <TalkNotes talk={talk} />
             <div className="mt-auto flex flex-col gap-4 px-2 sm:mt-4 lg:mt-0 lg:px-0">

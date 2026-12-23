@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { analysisEnabled } from "@/analysis/enabled";
+import { latestFixTitles } from "@/analysis/latest-fixes";
 import { findQuestions } from "@/analysis/questions-repo";
 import {
   getProgression,
@@ -29,6 +30,7 @@ export default async function TalkPage({ params }: PageProps<"/talks/[id]">) {
         used: await hasAnalyses(db, user.id),
         questions: await findQuestions(db, user.id, talk.id),
         progression: await getProgression(db, user.id, talk.id),
+        fixTitles: await latestFixTitles(db, user.id, talk.id),
       }
     : null;
 
@@ -62,7 +64,11 @@ export default async function TalkPage({ params }: PageProps<"/talks/[id]">) {
         progression: analysed?.progression ?? null,
       }}
       {...(analysed && {
-        analysis: { used: analysed.used, questions: analysed.questions },
+        analysis: {
+          used: analysed.used,
+          questions: analysed.questions,
+          fixTitles: analysed.fixTitles,
+        },
       })}
     />
   );
