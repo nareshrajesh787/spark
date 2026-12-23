@@ -213,7 +213,7 @@ type Row = [ScriptSection | undefined, ScriptSection | undefined];
  * the script may have been edited between takes. The newer script's order
  * leads; what only the older one has keeps its place among its neighbours.
  */
-function matchSections(before: Alignment, after: Alignment): Row[] {
+export function matchSections(before: Alignment, after: Alignment): Row[] {
   const unused = new Set(before.sections);
   const matched: Row[] = after.sections.map((section) => {
     // A repeated section is matched in turn.

@@ -21,6 +21,7 @@ import { useAnalyses } from "./analysis/use-analyses";
 import { CompareTakes, type NamedTake } from "./CompareTakes";
 import { CountdownPlan } from "./CountdownPlan";
 import { PrivacyNote } from "./PrivacyNote";
+import { ProgressReel } from "./ProgressReel";
 import { Questions, useQuestions } from "./Questions";
 import { ScriptPanel } from "./ScriptPanel";
 import { TakeRecorder } from "./TakeRecorder";
@@ -377,6 +378,13 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
               hidden={!feedbackShown}
               className="@container empty:hidden"
             />
+            {analysis && (
+              <ProgressReel
+                takes={takes}
+                statusOf={statusOf}
+                silenced={micLive || aside}
+              />
+            )}
             {!isDesktop && questions}
             <TalkNotes talk={talk} />
             <div className="mt-auto flex flex-col gap-4 px-2 sm:mt-4 lg:mt-0 lg:px-0">
