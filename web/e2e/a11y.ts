@@ -40,7 +40,10 @@ export async function checkScreen(page: Page, screen: string) {
   }
   await page.emulateMedia({ colorScheme: null });
   await expect
-    .soft(page.locator("h1:visible"), `${screen}: one main heading`)
+    .soft(
+      page.getByRole("heading", { level: 1 }),
+      `${screen}: one main heading`,
+    )
     .toHaveCount(1);
   const layout = await page.evaluate(() => ({
     overflow:
@@ -53,7 +56,8 @@ export async function checkScreen(page: Page, screen: string) {
     ]
       .filter(
         (field) =>
-          field.offsetParent && parseFloat(getComputedStyle(field).fontSize) < 16,
+          field.offsetParent &&
+          parseFloat(getComputedStyle(field).fontSize) < 16,
       )
       .map((field) => field.outerHTML.slice(0, 120)),
   }));

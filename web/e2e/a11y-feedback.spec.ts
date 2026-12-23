@@ -35,9 +35,7 @@ test("feedback, the coach, questions and the reel", async ({ page }) => {
     await expect(
       page.getByRole("button", { name: `Play ${name}` }),
     ).toBeVisible(SLOW);
-    await page
-      .getByRole("button", { name: new RegExp(`, ${name}$`) })
-      .click();
+    await page.getByRole("button", { name: new RegExp(`, ${name}$`) }).click();
     const panel = page.getByRole("region", { name: `Feedback on ${name}` });
     if (name === "Baseline") await checkScreen(page, "feedback under way");
     await expect(
@@ -66,9 +64,9 @@ test("feedback, the coach, questions and the reel", async ({ page }) => {
   }
 
   await page.getByRole("button", { name: "Predict questions" }).click();
-  await expect(
-    page.getByRole("button", { name: "New questions" }),
-  ).toBeVisible(SLOW);
+  await expect(page.getByRole("button", { name: "New questions" })).toBeVisible(
+    SLOW,
+  );
   await checkScreen(page, "talk with questions and plan");
   await page.getByRole("button", { name: "Hear your progress" }).click();
   await expect(
