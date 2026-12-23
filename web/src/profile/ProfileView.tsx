@@ -3,6 +3,7 @@ import { useId } from "react";
 import Link from "next/link";
 import { LEVEL_LABELS } from "@/analysis/rubrics";
 import { Change } from "@/app/talks/[id]/analysis/Levels";
+import { buttonClasses } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
 import {
   AREA_LABELS,
@@ -15,11 +16,14 @@ import {
 const TREND_TEXT: Record<Trend, string> = {
   up: "Up lately",
   same: "Holding steady",
-  down: "Down a little lately",
+  down: "Down lately",
 };
 
-const EMPTY =
-  "Your profile appears after your first take has had feedback: a level for each part of speaking, and the one thing to work on next.";
+/** What an empty profile says, which depends on whether feedback is on. */
+const empty = (analysisEnabled: boolean) =>
+  analysisEnabled
+    ? "Your profile appears after your first take has had feedback: a level for each part of speaking, and the one thing to work on next."
+    : "Feedback is turned off right now, so there is no profile to show yet. You can still record takes.";
 
 const LINK =
   "inline-flex min-h-control-sm items-center self-start rounded-md text-sm font-semibold underline underline-offset-4";
@@ -104,12 +108,21 @@ function Focus({ profile: { focus } }: { profile: Profile }) {
 }
 
 /** The whole profile. */
-export function ProfileView({ profile }: { profile: Profile | null }) {
+export function ProfileView({
+  profile,
+  analysisEnabled,
+}: {
+  profile: Profile | null;
+  analysisEnabled: boolean;
+}) {
   if (!profile) {
     return (
-      <p className="max-w-prose rounded-lg border-2 border-dashed border-line p-5">
-        {EMPTY}
-      </p>
+      <div className="flex flex-col items-start gap-4 rounded-lg border-2 border-dashed border-line p-5">
+        <p className="max-w-prose">{empty(analysisEnabled)}</p>
+        <Link href="/talks/new" className={buttonClasses({ size: "lg" })}>
+          New talk
+        </Link>
+      </div>
     );
   }
   return (
@@ -123,19 +136,25 @@ export function ProfileView({ profile }: { profile: Profile | null }) {
   );
 }
 
-/** The profile in brief, for the home screen. */
-export function ProfileCard({ profile }: { profile: Profile | null }) {
-  const id = useId();
+/**
+ * The profile in brief, for the home screen, which holds one for each width: so
+ * no ids. On a wide screen the levels sit beside the focus.
+ */
+export function ProfileCard({
+  profile,
+  analysisEnabled,
+}: {
+  profile: Profile | null;
+  analysisEnabled: boolean;
+}) {
   return (
     <section
-      aria-labelledby={id}
-      className="flex min-w-0 flex-col gap-3 rounded-lg bg-surf p-5"
+      aria-label="Speaker profile"
+      className="flex min-w-0 flex-col gap-3 rounded-lg bg-surf p-5 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-x-8"
     >
-      <h2 id={id} className="text-xl">
-        Speaker profile
-      </h2>
+      <h2 className="text-xl">Speaker profile</h2>
       {!profile ? (
-        <p className="max-w-prose text-muted">{EMPTY}</p>
+        <p className="max-w-prose text-muted">{empty(analysisEnabled)}</p>
       ) : (
         <>
           {profile.focus.length > 0 && (
@@ -146,7 +165,7 @@ export function ProfileCard({ profile }: { profile: Profile | null }) {
               </strong>
             </p>
           )}
-          <dl className="flex flex-wrap gap-x-8 gap-y-2">
+          <dl className="flex flex-wrap gap-x-8 gap-y-2 lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:self-center">
             {profile.dimensions.map(({ key, level }) => (
               <div key={key} className="flex flex-col-reverse">
                 <dt className="text-sm text-muted">{AREA_LABELS[key]}</dt>

@@ -28,7 +28,7 @@ describe("computeProfile", () => {
       ["delivery", 4],
     ]);
     expect(profile.skills.map((s) => [s.key, s.level])).toEqual([
-      ["fillers", 5],
+      ["fillers", 4],
     ]);
   });
 
@@ -66,6 +66,30 @@ describe("computeProfile", () => {
       point(1, { fillers: 1, content: 4, pace: 5 }),
     ])!;
     expect(profile.focus).toEqual(["fillers"]);
+  });
+
+  it("keeps a skill seen in one take off either end of the scale", () => {
+    expect(area([point(1, { pace: 5 })], "pace").level).toBe(4);
+    expect(area([point(1, { pace: 1 })], "pace").level).toBe(2);
+    expect(area([point(1, { content: 5 })], "content").level).toBe(5);
+    expect(
+      area([point(1, { pace: 5 }), point(2, { pace: 5 })], "pace").level,
+    ).toBe(5);
+  });
+
+  it("does not call one slip among many good takes a focus", () => {
+    const takes = (bad: number[]) =>
+      Array.from({ length: 10 }, (_, i) =>
+        point(i + 1, { fillers: bad.includes(i + 1) ? 1 : 5 }),
+      );
+    expect(computeProfile(takes([10]))!.focus).toEqual([]);
+    expect(computeProfile(takes([9, 10]))!.focus).toEqual(["fillers"]);
+  });
+
+  it("can focus on timing", () => {
+    expect(
+      computeProfile([point(1, { delivery: 3, timing: 1, pace: 5 })])!.focus,
+    ).toEqual(["timing"]);
   });
 
   it("has no focus when everything is strong", () => {

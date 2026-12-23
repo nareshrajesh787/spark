@@ -49,6 +49,32 @@ describe("toPoint", () => {
     });
   });
 
+  it("scores timing for a talk that has a time limit", () => {
+    const limited = (overByMs: number) =>
+      of({
+        measures: goodMeasures({
+          timeLimit: overByMs ? "over" : "within",
+          overByMs,
+        }),
+      }).timing;
+    expect(of()).not.toHaveProperty("timing");
+    expect(limited(0)).toBe(5);
+    expect(limited(1_000)).toBe(5);
+    expect(limited(10_000)).toBe(3);
+    expect(limited(600_000)).toBe(1);
+    expect(of({ measures: goodMeasures({ timeLimit: "under" }) }).timing).toBe(
+      3,
+    );
+  });
+
+  it("leaves an answer to a question untimed", () => {
+    const scores = of({
+      talk: { ...talk, practice: true },
+      measures: goodMeasures({ timeLimit: "under" }),
+    });
+    expect(scores).not.toHaveProperty("timing");
+  });
+
   it("counts an answer to a question for delivery only", () => {
     const scores = of({ talk: { ...talk, practice: true } });
     expect(scores).not.toHaveProperty("content");

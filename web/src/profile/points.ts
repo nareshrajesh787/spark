@@ -55,13 +55,16 @@ export function toPoint({
     energy: 0,
     // A median of zero means no pitch could be read.
     ...(acoustics.pitch.medianHz > 0 && { pitch: 0 }),
+    // Only a run of a talk with a limit can be timed.
+    ...(!talk.practice && measures.timeLimit !== null && { timing: 0 }),
   };
   for (const { skill, penalty } of deliveryFindings(
     talk.type,
     measures,
     acoustics,
   )) {
-    if (skill !== "time" && skill in penalties) penalties[skill]! += penalty;
+    const key = skill === "time" ? "timing" : skill;
+    if (key in penalties) penalties[key]! += penalty;
   }
   for (const [skill, penalty] of Object.entries(penalties)) {
     scores[skill as SkillKey] = scoreFor(penalty);

@@ -10,7 +10,7 @@ const profile = computeProfile([
 
 describe("ProfileView", () => {
   it("shows a level for each area, its trend and the focus, with no total", () => {
-    render(<ProfileView profile={profile} />);
+    render(<ProfileView analysisEnabled profile={profile} />);
     const focus = screen.getByRole("region", { name: "Work on next" });
     expect(focus).toHaveTextContent("Filler words");
     const content = screen.getByRole("listitem", { name: "Content" });
@@ -24,12 +24,12 @@ describe("ProfileView", () => {
   });
 
   it("invites a first take when there is nothing to show", () => {
-    render(<ProfileView profile={null} />);
+    render(<ProfileView analysisEnabled profile={null} />);
     expect(screen.getByText(/after your first take/i)).toBeInTheDocument();
   });
 
   it("sums up in a card that links to the whole profile", () => {
-    render(<ProfileCard profile={profile} />);
+    render(<ProfileCard analysisEnabled profile={profile} />);
     const card = screen.getByRole("region", { name: "Speaker profile" });
     expect(card).toHaveTextContent("Filler words");
     expect(card).toHaveTextContent("Content");
@@ -39,7 +39,44 @@ describe("ProfileView", () => {
   });
 
   it("says so in the card when there is nothing yet", () => {
-    render(<ProfileCard profile={null} />);
+    render(<ProfileCard analysisEnabled profile={null} />);
     expect(screen.getByText(/after your first take/i)).toBeInTheDocument();
+  });
+
+  it("promises nothing when feedback is off", () => {
+    render(<ProfileView analysisEnabled={false} profile={null} />);
+    expect(screen.getByText(/turned off/i)).toBeInTheDocument();
+    expect(screen.queryByText(/after your first take/i)).toBeNull();
+  });
+
+  it("offers a new talk from the empty page", () => {
+    render(<ProfileView analysisEnabled profile={null} />);
+    expect(screen.getByRole("link", { name: "New talk" })).toHaveAttribute(
+      "href",
+      "/talks/new",
+    );
+  });
+
+  it("names the card without an id, as it is shown in both layouts", () => {
+    render(<ProfileCard analysisEnabled profile={profile} />);
+    const card = screen.getByRole("region", { name: "Speaker profile" });
+    expect(card.querySelector("[id]")).toBeNull();
+    expect(card).not.toHaveAttribute("aria-labelledby");
+  });
+
+  it("sets the levels beside the focus on a wide screen", () => {
+    render(<ProfileCard analysisEnabled profile={profile} />);
+    const card = screen.getByRole("region", { name: "Speaker profile" });
+    expect(card.className).toMatch(/\blg:grid-cols-/);
+    expect(card.querySelector("dl")!.className).toContain("lg:col-start-2");
+  });
+
+  it("says a drop without sizing it", () => {
+    const falling = computeProfile([
+      { at: "2026-12-01T00:00:00Z", scores: { content: 5 } },
+      { at: "2026-12-02T00:00:00Z", scores: { content: 1 } },
+    ]);
+    render(<ProfileView analysisEnabled profile={falling} />);
+    expect(screen.getByText("Down lately")).toBeInTheDocument();
   });
 });

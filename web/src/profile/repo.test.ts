@@ -10,7 +10,12 @@ import { loadPoints } from "./repo";
 describe("loadPoints", () => {
   let db: Db;
 
-  async function analysed(userId: string, level: number, status = "done") {
+  async function analysed(
+    userId: string,
+    level: number,
+    status = "done",
+    practice = false,
+  ) {
     const [take] = await db
       .insert(takes)
       .values({
@@ -35,10 +40,17 @@ describe("loadPoints", () => {
         timeLimitMinSec: null,
         timeLimitMaxSec: null,
         talkDate: null,
+        practice,
       },
       judgment: {
         rubricVersion: "x",
         dimensions: [
+          {
+            name: "Content",
+            level: level as 3,
+            evidence: "",
+            moments: [],
+          },
           {
             name: "Delivery",
             level: level as 3,
@@ -55,6 +67,16 @@ describe("loadPoints", () => {
   beforeEach(async () => {
     db = await createTestDb();
     await seedUsers(db, "me", "other");
+  });
+
+  it("keeps talk takes behind many newer answers to questions", async () => {
+    await analysed("me", 2);
+    for (let i = 0; i < 41; i++) await analysed("me", 4, "done", true);
+
+    const points = await loadPoints(db, "me");
+
+    expect(points.flatMap((p) => p.scores.content ?? [])).toEqual([2]);
+    expect(points).toHaveLength(41);
   });
 
   it("reads only the user's own finished analyses", async () => {

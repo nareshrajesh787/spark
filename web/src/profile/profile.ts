@@ -10,6 +10,7 @@ export const SKILL_KEYS = [
   "fillers",
   "pitch",
   "energy",
+  "timing",
 ] as const;
 
 export type DimensionKey = (typeof DIMENSION_KEYS)[number];
@@ -28,6 +29,7 @@ export const AREA_LABELS: Record<AreaKey, string> = {
   fillers: "Filler words",
   pitch: "Pitch variety",
   energy: "Energy",
+  timing: "Timing",
 };
 
 export const FOCUS_HINTS: Record<FocusKey, string> = {
@@ -39,11 +41,13 @@ export const FOCUS_HINTS: Record<FocusKey, string> = {
   fillers: "Let a short silence stand where a filler would go.",
   pitch: "Let your voice rise and fall with what you mean.",
   energy: "Carry your voice to the end of each sentence.",
+  timing: "Rehearse against the clock, and decide what to cut or add.",
 };
 
 /** How readily practice moves each one. */
 const IMPROVABILITY: Record<FocusKey, number> = {
   fillers: 1,
+  timing: 0.95,
   pausing: 0.95,
   pace: 0.9,
   organization: 0.85,
@@ -86,6 +90,8 @@ const RECENT = 3;
 const MOVED = 0.25;
 /** A gap below this from the top isn't worth a focus. */
 const SMALLEST_GAP = 0.75;
+/** From this many takes, one that fell short is a slip and not yet a focus. */
+const HABIT_TAKES = 3;
 /** A second focus must matter at least this much beside the first. */
 const SECOND_SHARE = 0.75;
 
@@ -114,15 +120,28 @@ function state<K extends AreaKey>(
     const moved = score - weighted(scores.slice(recent));
     trend = moved > MOVED ? "up" : moved < -MOVED ? "down" : "same";
   }
-  return [{ key, score, level: Math.round(score) as Level, trend }];
+  let level = Math.round(score) as Level;
+  // One take is too little to call a skill, which it scores coarsely, either
+  // the best or the worst. The other levels were judged as they stand.
+  if (scores.length === 1 && (SKILL_KEYS as readonly string[]).includes(key)) {
+    level = Math.min(4, Math.max(2, level)) as Level;
+  }
+  return [{ key, score, level, trend }];
 }
 
-function focusOf(areas: AreaState[]): FocusKey[] {
+function isSlip(key: AreaKey, newestFirst: Point[]) {
+  const scores = newestFirst
+    .flatMap((p) => p.scores[key] ?? [])
+    .slice(0, WINDOW);
+  return scores.length >= HABIT_TAKES && scores.filter((s) => s < 5).length < 2;
+}
+
+function focusOf(areas: AreaState[], newestFirst: Point[]): FocusKey[] {
   const ranked = areas
     .flatMap((area) => {
       if (area.key === "delivery") return [];
       const gap = 5 - area.score;
-      return gap >= SMALLEST_GAP
+      return gap >= SMALLEST_GAP && !isSlip(area.key, newestFirst)
         ? [{ key: area.key, rank: gap * IMPROVABILITY[area.key] }]
         : [];
     })
@@ -140,5 +159,6 @@ export function computeProfile(points: Point[]): Profile | null {
   const dimensions = DIMENSION_KEYS.flatMap((key) => state(key, newestFirst));
   const skills = SKILL_KEYS.flatMap((key) => state(key, newestFirst));
   if (dimensions.length + skills.length === 0) return null;
-  return { dimensions, skills, focus: focusOf([...dimensions, ...skills]) };
+  const focus = focusOf([...dimensions, ...skills], newestFirst);
+  return { dimensions, skills, focus };
 }

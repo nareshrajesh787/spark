@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { analysisEnabled } from "@/analysis/enabled";
 import { requireUser } from "@/auth/session";
 import { BackLink } from "@/components/ui/BackLink";
 import { getDb } from "@/db/client";
@@ -19,7 +20,10 @@ export default async function ProgressPage() {
         <BackLink href="/dashboard" label="Home" />
       </div>
       <PageHeading>Your speaker profile</PageHeading>
-      <ProfileView profile={computeProfile(points)} />
+      <ProfileView
+        profile={computeProfile(points)}
+        analysisEnabled={analysisEnabled(process.env)}
+      />
     </main>
   );
 }

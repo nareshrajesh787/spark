@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { analysisEnabled } from "@/analysis/enabled";
 import { requireUser } from "@/auth/session";
 import { Dashboard } from "@/dashboard/Dashboard";
 import { loadDashboard } from "@/dashboard/repo";
@@ -17,17 +18,24 @@ export default async function DashboardPage() {
     loadDashboard(db, user.id),
     loadPoints(db, user.id),
   ]);
-  const profile = <ProfileCard profile={computeProfile(points)} />;
+  const profile = computeProfile(points);
+  // One element for each layout: a shared one would repeat its markup's ids.
+  const card = () => (
+    <ProfileCard
+      profile={profile}
+      analysisEnabled={analysisEnabled(process.env)}
+    />
+  );
 
   // Both layouts are sent; the window's width shows one.
   return (
     <main className="flex flex-col">
       <div className="lg:hidden">
-        <TalkList talks={talks}>{profile}</TalkList>
+        <TalkList talks={talks}>{card()}</TalkList>
       </div>
       <div className="mx-auto w-full max-w-6xl px-8 py-6 max-lg:hidden">
         <Dashboard talks={talks} recent={recent} week={week}>
-          {profile}
+          {card()}
         </Dashboard>
       </div>
     </main>
