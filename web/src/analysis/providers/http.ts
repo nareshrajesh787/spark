@@ -15,7 +15,10 @@ export async function send(
       ...init,
       // A redirect would carry the key somewhere else.
       redirect: "error",
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: AbortSignal.any([
+        AbortSignal.timeout(timeoutMs),
+        ...(init.signal ? [init.signal] : []),
+      ]),
     });
   } catch {
     throw new ProviderError(provider, "network", true);

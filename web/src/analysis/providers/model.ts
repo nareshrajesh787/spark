@@ -7,7 +7,31 @@ import { InvalidOutputError, ProviderError, type Usage } from "./errors";
  */
 export const MAX_OUTPUT_TOKENS = 6_144;
 
+/** The most a chat reply may be billed for, thinking included. */
+export const CHAT_MAX_OUTPUT_TOKENS = 2_048;
+
+export type ChatTurn = { role: "user" | "model"; text: string };
+
+export type StreamRequest = {
+  system: string;
+  /** The newest turn, after `history`. */
+  user: string;
+  history: ChatTurn[];
+  signal?: AbortSignal;
+};
+
+/** A reply's text as it arrives, to be read once. */
+export type ModelStream = AsyncIterable<string> & {
+  /** What was billed, once the provider has said. */
+  readonly usage: Usage | undefined;
+};
+
 export type LanguageModel = {
+  /**
+   * A free-text reply, piece by piece. Reading it throws `ProviderError` when
+   * the model didn't reply or didn't finish.
+   */
+  stream(req: StreamRequest): ModelStream;
   /**
    * One reply fitting `schema`. Throws `InvalidOutputError` when the model
    * replied with something else, and `ProviderError` when it didn't reply.
@@ -19,9 +43,12 @@ export type LanguageModel = {
   }): Promise<{ value: T } & Usage>;
 };
 
+/** All that analysing a take asks of a model. */
+export type JsonModel = Pick<LanguageModel, "generate">;
+
 /** Counts what every reply cost, usable or not, and which model gave it. */
-export function meter(model: LanguageModel): {
-  model: LanguageModel;
+export function meter(model: JsonModel): {
+  model: JsonModel;
   calls: Usage[];
 } {
   const calls: Usage[] = [];

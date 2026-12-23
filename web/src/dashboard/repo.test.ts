@@ -37,13 +37,14 @@ describe("loadDashboard", () => {
     talkId: string | null,
     created: Date,
     durationMs: number,
+    kind: "talk" | "practice" = talkId ? "talk" : "practice",
   ) {
     const [take] = await db
       .insert(takes)
       .values({
         userId,
         talkId,
-        kind: talkId ? "talk" : "practice",
+        kind,
         blobPathname: `users/${userId}/takes/secret-${++files}.webm`,
         mimeType: "audio/webm",
         durationMs,
@@ -59,6 +60,25 @@ describe("loadDashboard", () => {
       recent: [],
       week: [],
     });
+  });
+
+  it("lists practice answers without counting them as takes", async () => {
+    const talk = await addTalk("me", "Talk", daysAgo(5));
+    await addTake("me", talk.id, daysAgo(3), 100_000);
+    await addTake("me", talk.id, daysAgo(2), 40_000, "practice");
+    await addTake("me", talk.id, daysAgo(1), 200_000);
+    await addTake("me", talk.id, daysAgo(0), 30_000, "practice");
+
+    const { talks: rows, recent, week } = await loadDashboard(db, "me", NOW);
+
+    expect(rows[0]).toMatchObject({ takeCount: 2, lastDurationMs: 200_000 });
+    expect(recent.map((take) => take.name)).toEqual([
+      "Practice answer 2",
+      "Take 2",
+      "Practice answer",
+      "Baseline",
+    ]);
+    expect(week).toHaveLength(4);
   });
 
   it("returns talks newest first with take counts and the last length", async () => {

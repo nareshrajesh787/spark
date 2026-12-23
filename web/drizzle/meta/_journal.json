@@ -43,6 +43,27 @@
       "when": 1796371027530,
       "tag": "0005_analyses",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797974274874,
+      "tag": "0006_call_charges",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797976164997,
+      "tag": "0007_chat_exchanges",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797976643554,
+      "tag": "0008_predicted_questions",
+      "breakpoints": true
     }
   ]
 }

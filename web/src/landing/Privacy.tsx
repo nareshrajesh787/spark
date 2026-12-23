@@ -4,7 +4,7 @@ const FACTS = [
   ["Not training data", "Your recordings are never used to train AI."],
   [
     "Who processes them",
-    "To produce feedback, your audio is processed by AssemblyAI and the text of your talk by Google.",
+    "To produce feedback, your audio is processed by AssemblyAI and the text of your talk, its audience and goals, and your messages to the coach by Google.",
   ],
   ["Adults only", "Spark is for people 18 and over."],
 ];

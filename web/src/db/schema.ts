@@ -15,6 +15,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { Coaching, Judgment } from "../analysis/judgments";
+import type { Question } from "../analysis/questions";
 import type { Transcribed } from "../analysis/providers/transcriber";
 import type { Acoustics, Alignment, Measures } from "../analysis/types";
 import { TALK_TYPES, type TalkType } from "../talks/schema";
@@ -214,6 +215,8 @@ export type TalkSnapshot = {
   timeLimitMinSec: number | null;
   timeLimitMaxSec: number | null;
   talkDate: string | null;
+  /** The take answers an audience question; it is not a run of the talk. */
+  practice?: boolean;
 };
 
 /** The analysis of a take, filled in step by step. Goes when the take does. */
@@ -258,6 +261,56 @@ export const analyses = pgTable(
 );
 
 /**
+ * A question to the coach about a take, and its reply. The row is written before
+ * the model is asked and only ever updated after, so a reply to a question
+ * deleted meanwhile (with its take or its chat) is saved nowhere. Goes when the
+ * take does.
+ */
+export const chatExchanges = pgTable(
+  "chat_exchanges",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** The order asked in. */
+    seq: integer("seq").notNull().generatedAlwaysAsIdentity(),
+    takeId: uuid("take_id").notNull(),
+    userId: userId(),
+    question: text("question").notNull(),
+    /** Null until the reply is over. */
+    reply: text("reply"),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("chat_exchanges_take_id_idx").on(table.takeId, table.seq),
+    index("chat_exchanges_user_id_idx").on(table.userId),
+    foreignKey({
+      columns: [table.takeId, table.userId],
+      foreignColumns: [takes.id, takes.userId],
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
+ * The questions a talk's audience may ask, one set for each talk. Goes when the
+ * talk does.
+ */
+export const predictedQuestions = pgTable(
+  "predicted_questions",
+  {
+    talkId: uuid("talk_id").primaryKey(),
+    userId: userId(),
+    questions: jsonb("questions").$type<Question[]>().notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("predicted_questions_user_id_idx").on(table.userId),
+    foreignKey({
+      columns: [table.talkId, table.userId],
+      foreignColumns: [talks.id, talks.userId],
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
  * What each run of an analysis may spend, which the monthly cap and the daily
  * limit count. See `analysis/limits.ts`. No foreign keys: spend, and any
  * transcript still to be deleted at the provider, outlive deletion.
@@ -265,10 +318,18 @@ export const analyses = pgTable(
 export const analysisCharges = pgTable(
   "analysis_charges",
   {
-    /** `{analysisId}:{run}`, so a run is charged once. */
+    /**
+     * `{analysisId}:{run}`, so a run is charged once; a random id for a
+     * one-off call.
+     */
     id: text("id").primaryKey(),
-    analysisId: uuid("analysis_id").notNull(),
-    takeId: uuid("take_id").notNull(),
+    /** What the charge pays for. Only analyses count to the analysis limit. */
+    kind: text("kind", { enum: ["analysis", "chat", "questions"] })
+      .notNull()
+      .default("analysis"),
+    /** Not set for a one-off call. */
+    analysisId: uuid("analysis_id"),
+    takeId: uuid("take_id"),
     userId: text("user_id").notNull(),
     reservedUsd: doublePrecision("reserved_usd").notNull(),
     spentUsd: doublePrecision("spent_usd").notNull().default(0),

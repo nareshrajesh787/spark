@@ -4,10 +4,10 @@ import { z } from "zod";
 import type { TalkType } from "../talks/schema";
 import { clockSeconds } from "../talks/time";
 import type { DimensionJudgment, Judgment } from "./judgments";
-import { DATA_RULE, takeBlocks } from "./prompt";
+import { DATA_RULE, PRACTICE_RULE, takeBlocks } from "./prompt";
 import { InvalidOutputError } from "./providers/errors";
-import type { LanguageModel } from "./providers/model";
-import { PRESETS, RUBRIC_VERSION, type Level } from "./rubrics";
+import type { JsonModel } from "./providers/model";
+import { ANSWER_RUBRIC, PRESETS, RUBRIC_VERSION, type Level } from "./rubrics";
 import type { Acoustics, Alignment, Measures, Span, Word } from "./types";
 
 export type JudgeInput = {
@@ -19,6 +19,8 @@ export type JudgeInput = {
     audience: string;
     script: string;
     goals: string[];
+    /** A practice answer to an audience question, not a run of the talk. */
+    practice?: boolean;
   };
   words: Word[];
   measures: Measures;
@@ -64,7 +66,7 @@ export const momentSchema = z.object({
  * that fits the schema into the result, or says what is still wrong with it.
  */
 export async function askWithRepair<T, R>(
-  model: LanguageModel,
+  model: JsonModel,
   request: { system: string; user: string; schema: z.ZodType<T> },
   finish: (value: T) => { result: R } | { issues: string },
 ): Promise<R> {
@@ -276,20 +278,26 @@ const replySchema = z.object({
   organization: judgedSchema,
 });
 
-function instructions(type: TalkType) {
+function instructions(type: TalkType, practice = false) {
   const preset = PRESETS[type];
+  const { focus, descriptors } = practice ? ANSWER_RUBRIC : preset;
   const rubric = (["Content", "Organization"] as const).map(
     (name) =>
-      `${name}. Look for: ${preset.focus[name]}\n${preset.descriptors[name]
+      `${name}. Look for: ${focus[name]}\n${descriptors[name]
         .map((text, i) => `${i + 1} - ${text}`)
         .join("\n")}`,
   );
   return [
-    `You are an experienced speech judge assessing one take of this kind of talk: ${preset.label}.`,
+    practice
+      ? `You are an experienced speech judge assessing one spoken answer from a speaker preparing this kind of talk: ${preset.label}.`
+      : `You are an experienced speech judge assessing one take of this kind of talk: ${preset.label}.`,
+    ...(practice ? [PRACTICE_RULE] : []),
     "Judge only Content and Organization. Delivery is measured separately.",
     ...rubric,
-    "Judge against the audience, goals and script where given. Paraphrasing a script is fine.",
-    ...(type === "custom"
+    practice
+      ? "Judge it as an answer to this audience, where one is given."
+      : "Judge against the audience, goals and script where given. Paraphrasing a script is fine.",
+    ...(type === "custom" && !practice
       ? [
           "The talk's description may say what matters to the speaker; weigh that as part of what to look for.",
         ]
@@ -300,7 +308,7 @@ function instructions(type: TalkType) {
 }
 
 export async function judgeTake(
-  model: LanguageModel,
+  model: JsonModel,
   input: JudgeInput,
 ): Promise<Judgment> {
   requireSpeech(input.words);
@@ -310,7 +318,7 @@ export async function judgeTake(
   return askWithRepair<z.output<typeof replySchema>, Judgment>(
     model,
     {
-      system: instructions(input.type),
+      system: instructions(input.type, input.talk.practice),
       user: takeBlocks(input).join("\n"),
       schema: replySchema,
     },

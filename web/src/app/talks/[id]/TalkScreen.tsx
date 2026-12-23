@@ -9,16 +9,18 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Summary } from "@/components/ui/Summary";
 import { cx } from "@/components/ui/cx";
-import { takeName } from "@/takes/take-name";
+import { practiceName, takeName, takeNames } from "@/takes/take-name";
 import { DeleteTalkButton } from "@/talks/DeleteTalkButton";
 import { TALK_TYPE_LABELS, timeLimitLabel } from "@/talks/labels";
 import type { TalkType } from "@/talks/schema";
 import { TalkCountdown } from "@/talks/TalkCountdown";
+import type { Question } from "@/analysis/questions";
 import { BackGuardProvider, useBackGuard } from "@/components/shell/back-guard";
 import { FeedbackPanel } from "./analysis/FeedbackPanel";
 import { useAnalyses } from "./analysis/use-analyses";
 import { CompareTakes, type NamedTake } from "./CompareTakes";
 import { PrivacyNote } from "./PrivacyNote";
+import { Questions, useQuestions } from "./Questions";
 import { ScriptPanel } from "./ScriptPanel";
 import { TakeRecorder } from "./TakeRecorder";
 import { TakesList, type TakeSummary } from "./TakesList";
@@ -45,6 +47,8 @@ type TalkScreenProps = {
   analysis?: {
     /** Whether this account has had a take analysed before. */
     used: boolean;
+    /** The talk's predicted questions, empty before any were asked for. */
+    questions?: Question[];
   };
 };
 
@@ -85,6 +89,12 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
   const [rail, setRail] = useState<HTMLDivElement | null>(null);
   /** The take whose feedback is open. */
   const [reading, setReading] = useState<string | null>(null);
+  const predicted = useQuestions(talk.id, analysis?.questions ?? []);
+  /**
+   * The question the next recording answers, which makes it a practice take.
+   * The question itself is never saved.
+   */
+  const [prompt, setPrompt] = useState<string | null>(null);
   const first = takes.length === 0;
   /** A narrow window showing the recording screen: the rest steps aside. */
   const away = recording && !isDesktop;
@@ -97,7 +107,7 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
   const privacy = !analysis ? "off" : analysis.used ? "used" : "new";
   const { entries, statusOf, refresh } = useAnalyses(
     takes,
-    readingTake?.id ?? null,
+    !analysis ? [] : (compared ?? (readingTake ? [readingTake.id] : [])),
   );
   /** Beside the recorder, the script gets its place back while recording. */
   const scriptWanted = isDesktop && micLive && talk.script !== "";
@@ -113,8 +123,10 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
   });
   const limit = timeLimitLabel(talk.timeLimitMinSec, talk.timeLimitMaxSec);
 
+  const names = takeNames(takes);
+  const answers = takes.filter((take) => take.practice).length;
   const pair = takes.flatMap((take, index): NamedTake[] =>
-    compared?.includes(take.id) ? [{ ...take, name: takeName(index) }] : [],
+    compared?.includes(take.id) ? [{ ...take, name: names[index]! }] : [],
   );
   const comparing: [NamedTake, NamedTake] | null =
     isDesktop && pair.length === 2 ? [pair[0]!, pair[1]!] : null;
@@ -145,6 +157,32 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
     flushSync(() => setCompared(null));
     compareButton.current?.focus();
   }
+
+  /** A narrow window's recording screen. */
+  function openRecorder() {
+    setReturned(null);
+    setVisit((visit) => visit + 1);
+    setRecording(true);
+  }
+
+  function practise(question: string) {
+    setPrompt(question);
+    // Beside the script, the recorder is already there.
+    if (!isDesktop) openRecorder();
+  }
+
+  const questions = analysis && (
+    <Questions
+      talk={talk}
+      {...predicted}
+      blocked={
+        engaged || micLive
+          ? "Save or discard your recording to practise a question."
+          : null
+      }
+      onPractise={practise}
+    />
+  );
 
   useEffect(() => {
     if (!recording && returned === "left") recordButton.current?.focus();
@@ -208,9 +246,8 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
             size="lg"
             className="lg:hidden"
             onClick={() => {
-              setReturned(null);
-              setVisit((visit) => visit + 1);
-              setRecording(true);
+              setPrompt(null);
+              openRecorder();
             }}
           >
             Record a take
@@ -226,6 +263,7 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
           limitSec={{ min: talk.timeLimitMinSec, max: talk.timeLimitMaxSec }}
           silenced={micLive}
           onClose={closeComparison}
+          feedback={analysis && { entries, onRefresh: refresh }}
         />
       )}
 
@@ -245,7 +283,7 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
             <FeedbackPanel
               key={readingTake.id}
               take={readingTake}
-              name={takeName(readingIndex)}
+              name={names[readingIndex]!}
               entry={entries[readingTake.id]}
               narrow={!isDesktop}
               hidden={!feedbackShown}
@@ -261,6 +299,7 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
             <div className="contents max-lg:hidden">
               <DeskNotes talk={talk} />
             </div>
+            {isDesktop && questions}
           </div>
         </div>
 
@@ -277,17 +316,25 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
               inline={isDesktop}
               userId={userId}
               talk={talk}
-              takeName={takeName(takes.length)}
+              takeName={
+                prompt
+                  ? practiceName(answers)
+                  : takeName(takes.length - answers)
+              }
               first={first}
               privacy={privacy}
               onEngagedChange={onEngagedChange}
               onMicChange={setMicLive}
               revealKey={openings}
+              prompt={prompt}
+              onClearPrompt={() => setPrompt(null)}
               onLeave={() => {
+                setPrompt(null);
                 setReturned("left");
                 setRecording(false);
               }}
               onSaved={() => {
+                setPrompt(null);
                 router.refresh();
                 setReturned("saved");
                 setRecording(false);
@@ -321,6 +368,7 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
               hidden={!feedbackShown}
               className="@container empty:hidden"
             />
+            {!isDesktop && questions}
             <TalkNotes talk={talk} />
             <div className="mt-auto flex flex-col gap-4 px-2 sm:mt-4 lg:mt-0 lg:px-0">
               {/* Not twice: beside the recorder it is already said. */}

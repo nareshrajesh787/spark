@@ -3,6 +3,11 @@
   "services": {
     "web": {
       "root": "web/",
+      "functions": {
+        "src/app/api/takes/*/chat/route.ts": {
+          "supportsCancellation": true
+        }
+      },
       "bindings": [
         {
           "type": "service",

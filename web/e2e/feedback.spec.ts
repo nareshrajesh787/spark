@@ -82,6 +82,26 @@ test("progress, the result, and a moment of it played", async ({ page }) => {
   await expect.poll(async () => (await state()).paused, SLOW).toBe(true);
   expect((await state()).at).toBeLessThan(56);
 
+  // Tabbed into, the coach's question box is clear of the player at the foot.
+  const coach = panel.locator("summary", { hasText: "Ask the coach" });
+  await coach.click();
+  const question = panel.getByRole("textbox", { name: "Your question" });
+  await expect(question).toBeVisible();
+  // The box starts just below the window, so that Tab has to scroll to it.
+  await question.evaluate((box) => {
+    window.scrollBy(
+      0,
+      box.getBoundingClientRect().top - window.innerHeight + 8,
+    );
+  });
+  await panel.getByRole("button", { name: /matter most in this take/ }).focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(question).toBeFocused();
+  const box = (await question.boundingBox())!;
+  const player = (await audio.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(player.y);
+
   await deleteAccount(page);
 });
 
@@ -132,5 +152,49 @@ test("at the daily limit the take is saved and told when", async ({ page }) => {
   ).toBeVisible();
   await expect(panel).toContainText("Your take is saved. Ask again after");
   await expect(panel.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await deleteAccount(page);
+});
+
+test("two takes compared by level, with a section replayed", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Comparing takes is offered on wide windows only.");
+  await signUp(page);
+  await createTalk(page, "E2E compare feedback");
+  // A script the stand-in transcript says, so that there is a section to play.
+  await page.getByRole("button", { name: "Edit script" }).click();
+  await page
+    .getByRole("textbox", { name: "Script or outline" })
+    .fill("Good morning, thanks for making the time today.");
+  await page.getByRole("button", { name: "Save script" }).click();
+  await expect(page.getByText("Script saved.")).toBeVisible();
+  for (const count of [1, 2]) {
+    await page.locator('input[type="file"]').setInputFiles(minuteOfSilence());
+    await page.getByRole("button", { name: "Save take" }).click();
+    await expect(
+      page.getByRole("button", { name: /See feedback/ }),
+    ).toHaveCount(count, SLOW);
+  }
+
+  await page.getByRole("button", { name: "Compare takes" }).click();
+  await page.getByRole("checkbox", { name: "Compare Baseline" }).check();
+  await page.getByRole("checkbox", { name: "Compare Take 2" }).check();
+  await page.getByRole("button", { name: "Show comparison" }).click();
+
+  const comparison = page.getByRole("region", { name: "Compare takes" });
+  await expect(
+    comparison.getByRole("region", { name: "Levels" }),
+  ).toContainText("Same as Baseline");
+  await comparison
+    .getByRole("button", { name: /^Play Take 2, section 1,/ })
+    .click();
+  await expect
+    .poll(() =>
+      comparison
+        .locator('audio[aria-label="Take 2 recording"]')
+        .evaluate((a: HTMLAudioElement) => a.paused),
+    )
+    .toBe(false);
   await deleteAccount(page);
 });

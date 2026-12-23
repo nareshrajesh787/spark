@@ -1,16 +1,26 @@
-// How much analysis may be paid for. Server only.
+// How much model use may be paid for: analyses, and one-off calls (chat replies,
+// predictions of questions). Server only.
 //
 // Each run of an analysis has a charge in `analysis_charges`, reserved before
 // its first paid call. Every paid call is then added to the charge at its worst
 // cost before it is made, and corrected once the real cost is known. A charge
 // counts as the larger of its reservation and its spending, until the run is
-// over and every call's cost is known; from then on, as what was spent. The
-// monthly cap sums the charges made this calendar month (UTC), and the daily
-// limit counts an account's charges of the last 24 hours.
-import { and, asc, eq, gt, gte, isNull, lt, sql, sum } from "drizzle-orm";
+// over and every call's cost is known; from then on, as what was spent.
+//
+// A one-off call has a charge of its own, reserved at its worst cost and settled
+// once at what was billed. Never settled, it goes on counting its reservation.
+//
+// The monthly cap sums every kind of charge made this calendar month (UTC). Each
+// kind has its own daily limit, on an account's charges of the last 24 hours.
+import { and, asc, eq, gt, gte, isNull, lt, ne, sql, sum } from "drizzle-orm";
+import { logSafely } from "@/auth/log";
 import type { Db } from "@/db/client";
 import { analysisCharges } from "@/db/schema";
-import { DAILY_ANALYSES } from "./allowance";
+import {
+  DAILY_ANALYSES,
+  DAILY_CHAT_REPLIES,
+  DAILY_QUESTION_PREDICTIONS,
+} from "./allowance";
 
 export { DAILY_ANALYSES };
 const DEFAULT_CAP_USD = 5;
@@ -29,7 +39,20 @@ export function monthlyCapUsd(env: Record<string, string | undefined>) {
   return Number.isFinite(cap) && cap >= 0 ? cap : 0;
 }
 
-export type LimitCode = "daily-limit" | "monthly-cap";
+export type LimitCode =
+  "daily-limit" | "monthly-cap" | "chat-daily-limit" | "questions-daily-limit";
+
+/** What a charge pays for. */
+export type ChargeKind = "analysis" | "chat" | "questions";
+
+const DAILY: Record<ChargeKind, { count: number; code: LimitCode }> = {
+  analysis: { count: DAILY_ANALYSES, code: "daily-limit" },
+  chat: { count: DAILY_CHAT_REPLIES, code: "chat-daily-limit" },
+  questions: {
+    count: DAILY_QUESTION_PREDICTIONS,
+    code: "questions-daily-limit",
+  },
+};
 
 export type LimitRefusal = { ok: false; code: LimitCode; retryAfter: Date };
 
@@ -39,6 +62,8 @@ const { reservedUsd, spentUsd, settled, unknown, openCalls } = analysisCharges;
 
 /** What a charge counts as, in SQL. As `counted` below. */
 const countedUsd = sql<number>`case when ${settled} and not ${unknown} and ${openCalls} = 0 then ${spentUsd} else greatest(${reservedUsd}, ${spentUsd}) end`;
+
+const isUsd = (usd: number) => Number.isFinite(usd) && usd >= 0;
 
 const monthStart = (date: Date, monthsOn = 0) =>
   new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + monthsOn));
@@ -106,14 +131,16 @@ export async function analysisCostUsd(
 }
 
 /**
- * Which limit one more analysis, expected to cost `usd`, would break. Writes
- * nothing, so only `reserveSpend` can rely on the answer.
+ * Which limit one more charge of `kind` (an analysis by default), expected to
+ * cost `usd`, would break. Writes nothing, so only `reserveSpend` and
+ * `reserveCall` can rely on the answer.
  */
 export async function checkLimits(
   db: Db,
   userId: string,
   usd: number,
   options: Options,
+  kind: ChargeKind = "analysis",
 ): Promise<LimitRefusal | null> {
   const { capUsd, now } = options;
   const recent = await db
@@ -122,6 +149,7 @@ export async function checkLimits(
     .where(
       and(
         eq(analysisCharges.userId, userId),
+        eq(analysisCharges.kind, kind),
         gt(analysisCharges.createdAt, new Date(now.getTime() - DAY_MS)),
       ),
     )
@@ -132,12 +160,13 @@ export async function checkLimits(
     const retryAfter = await capRetryAfter(db, usd, options);
     return { ok: false, code: "monthly-cap", retryAfter };
   }
-  if (recent.length >= DAILY_ANALYSES) {
+  const daily = DAILY[kind];
+  if (recent.length >= daily.count) {
     // When enough of them have left the window.
-    const leaving = recent[recent.length - DAILY_ANALYSES]!.createdAt;
+    const leaving = recent[recent.length - daily.count]!.createdAt;
     return {
       ok: false,
-      code: "daily-limit",
+      code: daily.code,
       retryAfter: new Date(leaving.getTime() + DAY_MS),
     };
   }
@@ -181,6 +210,71 @@ export function reserveSpend(
       .values({ ...values, reservedUsd: usd, createdAt: options.now });
     return { ok: true as const };
   });
+}
+
+/**
+ * Sets spend aside for one model call outside an analysis (a chat reply, a
+ * prediction of questions), at the most it may cost. Counts to the same monthly
+ * cap as analyses. Keeps nothing but a random id and the account. Follow with
+ * `settleCall` once the call is over; a call never settled keeps its whole
+ * reservation counted. Throws, reserving nothing, if `worstCaseUsd` is not a
+ * sum of money.
+ */
+export function reserveCall(
+  db: Db,
+  call: {
+    userId: string;
+    kind: "chat" | "questions";
+    worstCaseUsd: number;
+    now: Date;
+    capUsd: number;
+  },
+): Promise<{ ok: true; chargeId: string } | LimitRefusal> {
+  const { userId, kind, worstCaseUsd: usd, now, capUsd } = call;
+  // A NaN stored would void the month's total, and so the cap.
+  if (!isUsd(usd)) {
+    return Promise.reject(new RangeError(`Invalid worstCaseUsd: ${usd}`));
+  }
+  return withSpendLock(db, async (tx) => {
+    const refused = await checkLimits(tx, userId, usd, { capUsd, now }, kind);
+    if (refused) return refused;
+    const chargeId = crypto.randomUUID();
+    await tx.insert(analysisCharges).values({
+      id: chargeId,
+      kind,
+      userId,
+      reservedUsd: usd,
+      createdAt: now,
+    });
+    return { ok: true as const, chargeId };
+  });
+}
+
+/**
+ * The call is over, and cost `actualUsd`: from now on it counts as that, even
+ * if more than was set aside, since it has been billed. Only the first
+ * settlement of a one-off call takes effect, and a figure that is not a sum of
+ * money is ignored, leaving the reservation counted.
+ */
+export async function settleCall(
+  db: Db,
+  chargeId: string,
+  actualUsd: number,
+): Promise<void> {
+  if (!isUsd(actualUsd)) {
+    logSafely("error", `A call's cost was not a sum of money: ${actualUsd}`);
+    return;
+  }
+  await db
+    .update(analysisCharges)
+    .set({ spentUsd: actualUsd, settled: true })
+    .where(
+      and(
+        eq(analysisCharges.id, chargeId),
+        ne(analysisCharges.kind, "analysis"),
+        eq(settled, false),
+      ),
+    );
 }
 
 async function findCharge(db: Db, id: string) {

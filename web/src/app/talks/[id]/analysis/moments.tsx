@@ -21,9 +21,9 @@ type Moments = {
   toggle: (moment: Span) => void;
 };
 
-const MomentContext = createContext<Moments | null>(null);
+export const MomentContext = createContext<Moments | null>(null);
 
-const keyOf = ({ startMs, endMs }: Span) => `${startMs}-${endMs}`;
+export const keyOf = ({ startMs, endMs }: Span) => `${startMs}-${endMs}`;
 
 /**
  * Holds the take's one player, which stays at the foot of the view, and lets
@@ -176,9 +176,12 @@ export function PlayThisMoment({ moment }: { moment: Span }) {
 export function MomentChip({
   moment,
   detail,
+  of,
   className,
 }: {
   moment: Span;
+  /** Which recording and part, where one screen plays more than one. */
+  of?: string;
   /** What was found there, shown after the time. */
   detail?: string;
   className?: string;
@@ -189,7 +192,7 @@ export function MomentChip({
   return (
     <button
       type="button"
-      aria-label={`${on ? "Stop" : "Play"} ${time} to ${clockMs(moment.endMs)}${detail ? `, ${detail}` : ""}`}
+      aria-label={`${on ? "Stop" : "Play"} ${of ? `${of}, ` : ""}${time} to ${clockMs(moment.endMs)}${detail ? `, ${detail}` : ""}`}
       aria-disabled={silenced || undefined}
       onClick={() => toggle(moment)}
       className={cx(

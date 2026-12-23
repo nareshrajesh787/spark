@@ -23,7 +23,7 @@ import {
   DEFAULT_GEMINI_MODEL,
   geminiFromEnv,
 } from "@/analysis/providers/gemini";
-import { meter, type LanguageModel } from "@/analysis/providers/model";
+import { meter, type JsonModel } from "@/analysis/providers/model";
 import {
   estimateTakeCostUsd,
   modelCostUsd,
@@ -55,7 +55,7 @@ export type EvalDeps = {
   /** Puts a local file where the transcriber can read it. */
   upload(path: string): Promise<string>;
   transcriber: Transcriber;
-  model: LanguageModel;
+  model: JsonModel;
   now(): number;
   sleep(ms: number): Promise<void>;
 };

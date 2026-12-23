@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
 import { SENT_FOR_FEEDBACK } from "../PrivacyNote";
 import type { TakeSummary } from "../TakesList";
+import { AskCoach } from "./AskCoach";
 import { CoachNote } from "./CoachNote";
 import { Delivery } from "./Delivery";
 import { isUnderWay, problemText, steps } from "./format";
@@ -105,10 +106,17 @@ export function FeedbackPanel({
       onKeyDown={(event) => {
         if (event.key === "Escape") onClose();
       }}
+      onFocus={({ target }) => {
+        // On focus a browser only brings a text box's caret into view, which
+        // leaves the box itself under the player.
+        if (target.matches("textarea, input")) {
+          target.scrollIntoView?.({ block: "nearest" });
+        }
+      }}
       className={cx(
         "@container flex min-w-0 flex-col gap-4",
         // Keyboard focus is never left behind the player at the foot.
-        "[&_:is(button,summary)]:scroll-mb-36",
+        "[&_:is(button,summary,textarea,input)]:scroll-mb-36",
         watched && "arriving",
       )}
     >
@@ -246,8 +254,8 @@ function Results({
         </div>
       )}
       {isUnderWay(status) && !canRetry && <Progress steps={steps(data)} />}
-      {coaching && <CoachNote coaching={coaching} />}
-      {judgment && <Levels judgment={judgment} />}
+      {coaching && <CoachNote coaching={coaching} previous={data.previous} />}
+      {judgment && <Levels judgment={judgment} previous={data.previous} />}
       {/* A portal, so its moments still play in this take's player. */}
       {delivery && deliverySlot
         ? createPortal(delivery, deliverySlot)
@@ -259,6 +267,13 @@ function Results({
           type={talk.type}
           measures={measures}
           coaching={coaching}
+        />
+      )}
+      {status === "done" && coaching && judgment && measures && (
+        <AskCoach
+          takeId={data.takeId}
+          topFix={coaching.fixes[0]?.title ?? "your next fix"}
+          durationMs={measures.durationMs}
         />
       )}
     </>

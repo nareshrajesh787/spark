@@ -84,3 +84,15 @@ Before and at switching on: [turning on AI feedback](../../turning-on-analysis.m
   real provider output.
 - The privacy wording about AssemblyAI and Google is worth the author's read.
 - The 20-minute take against the 300 s function limit is unmeasured on Vercel.
+
+## From Plan 3, first slice
+
+- Try on a deployment: one coach reply against real Gemini (the stream format is
+  built from the docs), and that Stop cancels the request.
+- A practice answer is judged against the whole talk's script and time limit,
+  and uses one of the daily analyses.
+- The audience can only be set when a talk is created, so talks without one get
+  no predicted questions.
+- Long script sections are clamped to three lines in the comparison; comparison
+  is desktop only.
+- WebKit and mobile Safari end to end not run for this slice.

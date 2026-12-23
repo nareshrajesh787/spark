@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
 import { BackIcon } from "@/components/ui/icons";
-import { TALK_MAX_MS } from "@/recording/limits";
+import { PRACTICE_MAX_MS, TALK_MAX_MS } from "@/recording/limits";
 import { RecordPanel, type RecordedFile } from "@/recording/RecordPanel";
 import {
   discardPending,
@@ -70,6 +70,8 @@ export function TakeRecorder({
   onEngagedChange,
   onMicChange,
   revealKey,
+  prompt = null,
+  onClearPrompt,
   onLeave,
   onSaved,
 }: {
@@ -86,6 +88,9 @@ export function TakeRecorder({
   onMicChange: (live: boolean) => void;
   /** Changes when the record button may have been pushed out of view. */
   revealKey: number;
+  /** A question to answer aloud, shown while recording. */
+  prompt?: string | null;
+  onClearPrompt?: () => void;
   /** The screen is to close. Never called while `inline`. */
   onLeave: () => void;
   onSaved: () => void;
@@ -113,6 +118,7 @@ export function TakeRecorder({
   const root = useRef<HTMLDivElement>(null);
   const questionId = useId();
   const discardId = useId();
+  const promptId = useId();
 
   const unsaved = recording || take !== null;
   const held = unsaved || saving;
@@ -147,6 +153,12 @@ export function TakeRecorder({
     if (openedAsScreen.current) heading.current?.focus();
   }, []);
   useEffect(() => () => attempt.current?.abort(), []);
+  const promptBox = useRef<HTMLDivElement>(null);
+  // A question chosen: focus has it read out, and brings it to where the answer
+  // is recorded. After the heading's own focus, so this one stands.
+  useEffect(() => {
+    if (prompt) promptBox.current?.focus();
+  }, [prompt]);
 
   /** Gives up the take in hand, if any, for `next`. */
   function replace(next: PendingTake | null) {
@@ -171,7 +183,8 @@ export function TakeRecorder({
     setRound((round) => round + 1);
   }
 
-  const onComplete = (file: RecordedFile) => replace(pendingTake(file));
+  const onComplete = (file: RecordedFile) =>
+    replace(pendingTake(file, prompt ? "practice" : "talk"));
   function onClear() {
     replace(null);
     // Recording anew answers a question about leaving.
@@ -321,12 +334,43 @@ export function TakeRecorder({
         <PrivacyNote analysis={privacy} className="max-w-sm text-muted" />
       )}
 
+      {prompt && (
+        <div
+          ref={promptBox}
+          role="group"
+          tabIndex={-1}
+          aria-labelledby={promptId}
+          className="flex w-full flex-col items-center gap-1 rounded-lg bg-surf p-4"
+        >
+          <span id={promptId} className="text-xs font-semibold text-muted">
+            Question to answer
+          </span>
+          <p className="max-w-prose font-display text-xl font-extrabold wrap-anywhere">
+            {prompt}
+          </p>
+          {inline && !unsaved && (
+            <button
+              type="button"
+              onClick={() => {
+                onClearPrompt?.();
+                root.current?.focus();
+              }}
+              className="inline-flex min-h-control-sm cursor-pointer items-center rounded-md px-3 text-sm font-semibold underline underline-offset-4"
+            >
+              Clear question
+            </button>
+          )}
+        </div>
+      )}
+
       <RecordPanel
         key={round}
         focusOnMount={focusPanel}
-        maxDurationMs={TALK_MAX_MS}
+        // A longer answer would be refused on saving.
+        maxDurationMs={prompt ? PRACTICE_MAX_MS : TALK_MAX_MS}
         targetMs={
-          talk.timeLimitMaxSec === null
+          // The talk's limit is not an answer's.
+          prompt || talk.timeLimitMaxSec === null
             ? undefined
             : talk.timeLimitMaxSec * 1000
         }

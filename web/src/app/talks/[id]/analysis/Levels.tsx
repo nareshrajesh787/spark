@@ -1,11 +1,25 @@
 import type { Judgment } from "@/analysis/judgments";
+import type { Previous } from "@/analysis/repo";
 import { DIMENSIONS, LEVEL_LABELS } from "@/analysis/rubrics";
 import { cx } from "@/components/ui/cx";
-import { distinctStarts } from "./format";
+import { ArrowDownIcon, ArrowUpIcon, EqualsIcon } from "@/components/ui/icons";
+import { changeText, distinctStarts } from "./format";
 import { MomentChip } from "./moments";
 
+const CHANGE_ICONS = {
+  up: ArrowUpIcon,
+  same: EqualsIcon,
+  down: ArrowDownIcon,
+};
+
 /** The three dimensions on the shared scale. There is no total. */
-export function Levels({ judgment }: { judgment: Judgment }) {
+export function Levels({
+  judgment,
+  previous = null,
+}: {
+  judgment: Judgment;
+  previous?: Previous | null;
+}) {
   const dimensions = DIMENSIONS.flatMap(
     (name) => judgment.dimensions.find((d) => d.name === name) ?? [],
   );
@@ -36,6 +50,11 @@ export function Levels({ judgment }: { judgment: Judgment }) {
                 />
               ))}
             </div>
+            {previous && (
+              <Change
+                {...changeText(previous.levels[name], level, previous.takeName)}
+              />
+            )}
             <p className="max-w-prose wrap-anywhere">{evidence}</p>
             {moments.length > 0 && (
               <div className="flex flex-wrap gap-2">
@@ -48,5 +67,22 @@ export function Levels({ judgment }: { judgment: Judgment }) {
         ))}
       </ul>
     </section>
+  );
+}
+
+/** Text and an icon both say it, so colour is never all there is. */
+export function Change({
+  direction,
+  text,
+}: {
+  direction: keyof typeof CHANGE_ICONS;
+  text: string;
+}) {
+  const Arrow = CHANGE_ICONS[direction];
+  return (
+    <p className="flex items-center gap-1.5 text-sm font-semibold">
+      <Arrow />
+      {text}
+    </p>
   );
 }

@@ -12,6 +12,8 @@ const MULTIPART_BYTES = 8 * 1024 * 1024;
 /** A recording not yet saved, with how far saving it has got. */
 export type PendingTake = RecordedFile & {
   takeId: string;
+  /** `practice`: an answer to a predicted question. */
+  kind: "talk" | "practice";
   /**
    * `unsure`: an upload failed, but may have arrived. `uploaded`: the file is
    * in the store, waiting to be saved.
@@ -24,8 +26,12 @@ export type SaveOutcome =
   /** `error` is ready to show. Pass `next` back in to try again. */
   | { ok: false; error: string; next: PendingTake; signedOut?: true };
 
-export const pendingTake = (file: RecordedFile): PendingTake => ({
+export const pendingTake = (
+  file: RecordedFile,
+  kind: PendingTake["kind"] = "talk",
+): PendingTake => ({
   ...file,
+  kind,
   takeId: crypto.randomUUID(),
   stage: "new",
 });
@@ -84,7 +90,7 @@ export async function saveRecording(
     saveTake({
       takeId,
       talkId,
-      kind: "talk",
+      kind: take.kind,
       blobPathname: takePathname(userId, takeId, mimeType),
       mimeType,
       durationMs,

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  changeText,
   clockMs,
   countFillers,
   distinctStarts,
+  fixNote,
   playRange,
   problemText,
   rowLabel,
@@ -181,5 +183,41 @@ describe("distinctStarts", () => {
     ];
 
     expect(distinctStarts(moments)).toEqual(moments.slice(0, 2));
+  });
+});
+
+describe("changeText", () => {
+  it("says which way a level moved, in words", () => {
+    expect(changeText(3, 4, "Take 2")).toEqual({
+      direction: "up",
+      text: "Up one level since Take 2",
+    });
+    expect(changeText(3, 3, "Baseline")).toEqual({
+      direction: "same",
+      text: "Same as Baseline",
+    });
+    expect(changeText(4, 3, "Take 2")).toEqual({
+      direction: "down",
+      text: "Down one level since Take 2",
+    });
+    expect(changeText(1, 4, "Take 2").text).toBe(
+      "Up three levels since Take 2",
+    );
+    expect(changeText(5, 2, "Take 2").text).toBe(
+      "Down three levels since Take 2",
+    );
+  });
+});
+
+describe("fixNote", () => {
+  it("is back again when half of the shorter title's words come back", () => {
+    expect(fixNote("Slow down at the end", ["Slow down"])).toBe("back");
+    expect(fixNote("slow DOWN", ["Slow down at the end"])).toBe("back");
+    expect(fixNote("Cut the filler words", ["Cut filler"])).toBe("back");
+    expect(fixNote("End on the ask", ["Slow down", "Cut filler"])).toBe("new");
+    expect(fixNote("Slow your opening", ["Open slowly now"])).toBe("new");
+  });
+  it("is new when there were no fixes before", () => {
+    expect(fixNote("Slow down", [])).toBe("new");
   });
 });

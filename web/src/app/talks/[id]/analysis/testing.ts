@@ -114,6 +114,7 @@ export const finished = (change: Partial<AnalysisData> = {}): AnalysisData => ({
   speechModel: "fake",
   languageModel: "fake",
   updatedAt: "2026-12-02T14:00:00.000Z",
+  previous: null,
   ...change,
 });
 

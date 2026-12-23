@@ -76,6 +76,21 @@ describe("coachTake", () => {
     expect(user).toContain("JUDGED-EVIDENCE");
   });
 
+  it("coaches a practice answer as a short answer to a question", async () => {
+    const model = fakeModel([reply]);
+    const input = await coachInput({ type: "pitch" });
+
+    await coachTake(model, {
+      ...input,
+      talk: { ...input.talk, practice: true },
+    });
+
+    const { system } = model.requests[0];
+    expect(system).toMatch(/short answer to a likely audience question/i);
+    expect(system).toMatch(/no time limit or script/i);
+    expect(system).not.toContain("one take of this kind of talk");
+  });
+
   it("keeps user text inside data blocks", async () => {
     const model = fakeModel([reply]);
     const input = await coachInput();

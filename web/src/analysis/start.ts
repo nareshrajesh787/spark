@@ -46,7 +46,7 @@ const resolve = ({
 
 async function snapshot(db: Db, take: Take): Promise<TalkSnapshot> {
   const talk = take.talkId ? await getTalk(db, take.userId, take.talkId) : null;
-  return {
+  const of: TalkSnapshot = {
     type: talk?.type ?? "custom",
     title: talk?.title ?? "",
     description: talk?.description ?? "",
@@ -57,6 +57,16 @@ async function snapshot(db: Db, take: Take): Promise<TalkSnapshot> {
     timeLimitMaxSec: talk?.timeLimitMaxSec ?? null,
     talkDate: talk?.talkDate ?? null,
   };
+  // An answer to a question is held to neither the script nor the time limit.
+  return take.kind === "practice"
+    ? {
+        ...of,
+        practice: true,
+        script: "",
+        timeLimitMinSec: null,
+        timeLimitMaxSec: null,
+      }
+    : of;
 }
 
 const limitedValues = ({ code, retryAfter }: LimitRefusal) => ({

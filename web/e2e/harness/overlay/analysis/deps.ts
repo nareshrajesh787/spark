@@ -130,12 +130,38 @@ const REPLIES = [
       "The thank-you could be shorter.",
     ],
   },
+  {
+    questions: [
+      ["friendly", "What did the pilot team like most about it?"],
+      ["friendly", "Which queue would you take it to first?"],
+      ["pointed", "What happens to the four in ten it can’t answer?"],
+      ["pointed", "How did you measure the nine hours?"],
+      ["hard", "Who answers for a confident wrong reply that gets through?"],
+    ].map(([difficulty, question]) => ({
+      question,
+      why: "A leadership team weighs risk before it spends.",
+      difficulty,
+    })),
+  },
 ];
 
 /** The judging prompts already refused, so that a retry of one succeeds. */
 const refused = new Set<string>();
 
 const model: LanguageModel = {
+  stream() {
+    async function* text() {
+      for (const piece of ["Say the ask in one breath, ", "then stop."]) {
+        await wait();
+        yield piece;
+      }
+    }
+    const chunks = text();
+    return {
+      [Symbol.asyncIterator]: () => chunks,
+      usage: { model: "harness", inputTokens: 100, outputTokens: 50 },
+    };
+  },
   async generate({ user, schema }) {
     await wait();
     const judging = schema.safeParse(REPLIES[0]).success;

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { analysisEnabled } from "@/analysis/enabled";
+import { findQuestions } from "@/analysis/questions-repo";
 import { hasAnalyses, listAnalysisStatuses } from "@/analysis/repo";
 import { requireUser } from "@/auth/session";
 import { getDb } from "@/db/client";
@@ -22,6 +23,7 @@ export default async function TalkPage({ params }: PageProps<"/talks/[id]">) {
     ? {
         statuses: await listAnalysisStatuses(db, user.id, talk.id),
         used: await hasAnalyses(db, user.id),
+        questions: await findQuestions(db, user.id, talk.id),
       }
     : null;
 
@@ -46,9 +48,12 @@ export default async function TalkPage({ params }: PageProps<"/talks/[id]">) {
         id: take.id,
         durationMs: take.durationMs,
         createdAt: take.createdAt.toISOString(),
+        ...(take.kind === "practice" && { practice: true }),
         ...(analysed && { analysis: analysed.statuses.get(take.id) ?? null }),
       }))}
-      {...(analysed && { analysis: { used: analysed.used } })}
+      {...(analysed && {
+        analysis: { used: analysed.used, questions: analysed.questions },
+      })}
     />
   );
 }

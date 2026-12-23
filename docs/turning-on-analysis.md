@@ -1,7 +1,9 @@
 # Turning on AI feedback
 
-Feedback on takes is built and **off**. While it is off nothing is sent to any
-provider and the app shows no trace of it.
+Feedback on takes is built, and its variables are set in Vercel Production. It
+is off wherever `ANALYSIS_ENABLED` is not `true`: nothing is sent to any provider
+and the app shows no trace of it. The coach chat and predicted questions follow
+the same switch and share the monthly cap.
 
 ## Before
 

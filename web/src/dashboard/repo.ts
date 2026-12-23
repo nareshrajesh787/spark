@@ -1,5 +1,5 @@
 import { asc, desc, eq } from "drizzle-orm";
-import { takeName } from "@/takes/take-name";
+import { practiceName, takeName } from "@/takes/take-name";
 import type { Db } from "@/db/client";
 import { takes, talks } from "@/db/schema";
 import type { RecentTake, TalkRow, TimedTake } from "./summary";
@@ -45,6 +45,7 @@ export async function loadDashboard(
       talkId: takes.talkId,
       durationMs: takes.durationMs,
       createdAt: takes.createdAt,
+      kind: takes.kind,
     })
     .from(takes)
     .where(eq(takes.userId, userId))
@@ -54,21 +55,32 @@ export async function loadDashboard(
   const byTalk = new Map(
     talkRows.map((talk) => [
       talk.id,
-      { title: talk.title, count: 0, lastMs: null as number | null },
+      {
+        title: talk.title,
+        count: 0,
+        answers: 0,
+        lastMs: null as number | null,
+      },
     ]),
   );
   const named: RecentTake[] = [];
-  for (const { id, talkId, durationMs, createdAt } of takeRows) {
+  for (const { id, talkId, durationMs, createdAt, kind } of takeRows) {
     const talk = talkId === null ? undefined : byTalk.get(talkId);
     if (!talk) continue;
     named.push({
       id,
       talkId: talkId!,
       talkTitle: talk.title,
-      name: takeName(talk.count),
+      name:
+        kind === "practice" ? practiceName(talk.answers) : takeName(talk.count),
       durationMs,
       createdAt: createdAt.toISOString(),
     });
+    // A practice answer is not a take of the talk: not counted or timed as one.
+    if (kind === "practice") {
+      talk.answers += 1;
+      continue;
+    }
     talk.count += 1;
     talk.lastMs = durationMs;
   }

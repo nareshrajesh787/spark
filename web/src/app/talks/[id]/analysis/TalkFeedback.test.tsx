@@ -389,6 +389,49 @@ describe("finished feedback", () => {
     expect(panel().textContent).not.toMatch(/overall|score/i);
   });
 
+  describe("against the previous take", () => {
+    const previous = (fixTitles: string[]) => ({
+      takeName: "Take 2",
+      levels: { Content: 2, Organization: 4, Delivery: 3 } as const,
+      fixTitles,
+    });
+    const openWith = async (fixTitles: string[] | null) => {
+      answers = [finished({ previous: fixTitles && previous(fixTitles) })];
+      return open();
+    };
+
+    it("says in words how each level moved", async () => {
+      const view = await openWith(["Slow down"]);
+
+      expect(view.getByText("Up one level since Take 2")).toBeInTheDocument();
+      expect(view.getByText("Same as Take 2")).toBeInTheDocument();
+      expect(view.getByText("Down one level since Take 2")).toBeInTheDocument();
+    });
+
+    it("marks a fix that is back again, and one that is new", async () => {
+      const back = await openWith(["End on the ask"]);
+      const again = back.getByText("Back again");
+      expect(again).toHaveClass("rounded-full");
+      expect(again.querySelector("svg")).not.toBeNull();
+      expect(back.queryByText("New")).not.toBeInTheDocument();
+      cleanup();
+
+      const fresh = await openWith(["Slow down"]);
+      const added = fresh.getByText("New");
+      expect(added).toHaveClass("rounded-full");
+      expect(added.querySelector("svg")).not.toBeNull();
+      expect(fresh.queryByText("Back again")).not.toBeInTheDocument();
+    });
+
+    it("shows nothing of it on the first take", async () => {
+      const view = await openWith(null);
+
+      expect(view.queryByText(/since|Same as/)).not.toBeInTheDocument();
+      expect(view.queryByText("Back again")).not.toBeInTheDocument();
+      expect(view.queryByText("New")).not.toBeInTheDocument();
+    });
+  });
+
   it("gives the delivery measures and the script's fate", async () => {
     await open();
     const text = panel().textContent!;
@@ -531,5 +574,60 @@ describe("beside the recorder", () => {
 
     expect(queryPanel()).toBeNull();
     expect(screen.getByRole("heading", { name: "Script" })).toBeVisible();
+  });
+});
+
+describe("comparing two analysed takes", () => {
+  it("asks for both takes' feedback and shows their levels", async () => {
+    installViewport(true);
+    installFakeRecording();
+    answers = [finished()];
+    render(
+      <WithRouter>
+        <NavGuardProvider>
+          <TalkScreen
+            userId="u1"
+            talk={talk}
+            takes={[take("done"), { ...take("done"), id: "b" }]}
+            analysis={{ used: true }}
+          />
+        </NavGuardProvider>
+      </WithRouter>,
+    );
+
+    await click("Compare takes");
+    for (const name of ["Compare Baseline", "Compare Take 2"]) {
+      await act(async () => {
+        fireEvent.click(screen.getByRole("checkbox", { name }));
+      });
+    }
+    await click("Show comparison");
+
+    expect(fetched.mock.calls.map((call) => String(call.at(0)))).toEqual([
+      "/api/takes/a/analysis",
+      "/api/takes/b/analysis",
+    ]);
+    expect(screen.getByRole("region", { name: "Levels" })).toBeVisible();
+  });
+});
+
+describe("Ask the coach", () => {
+  const openFeedback = async (name: RegExp) => {
+    fireEvent.click(screen.getByRole("button", { name }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+  };
+
+  it("sits below a finished report, and not before", async () => {
+    answers = [underWay({ status: "judging" })];
+    show({ status: "judging" });
+    await openFeedback(/Feedback in progress/);
+    expect(screen.queryByText("Ask the coach")).toBeNull();
+    cleanup();
+
+    answers = [finished()];
+    show({ status: "done" });
+    await openFeedback(/See feedback/);
+
+    expect(screen.getByText("Ask the coach")).toBeTruthy();
   });
 });
