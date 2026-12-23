@@ -14,6 +14,8 @@ export type PendingTake = RecordedFile & {
   takeId: string;
   /** `practice`: an answer to a predicted question. */
   kind: "talk" | "practice";
+  /** For a practice session, its entry in the library. */
+  promptId?: string;
   /**
    * `unsure`: an upload failed, but may have arrived. `uploaded`: the file is
    * in the store, waiting to be saved.
@@ -29,9 +31,11 @@ export type SaveOutcome =
 export const pendingTake = (
   file: RecordedFile,
   kind: PendingTake["kind"] = "talk",
+  promptId?: string,
 ): PendingTake => ({
   ...file,
   kind,
+  ...(promptId && { promptId }),
   takeId: crypto.randomUUID(),
   stage: "new",
 });
@@ -67,9 +71,13 @@ export async function saveRecording(
     talkId,
     onProgress,
     signal,
+    onSaved,
   }: {
     userId: string;
-    talkId: string;
+    /** Null for a practice session. */
+    talkId: string | null;
+    /** Told the id it was saved under, which may not be the one it came with. */
+    onSaved?: (takeId: string) => void;
     onProgress?: (percentage: number) => void;
     signal?: AbortSignal;
   },
@@ -86,15 +94,19 @@ export async function saveRecording(
     return failed("Spark can’t store this kind of audio file.", take);
   }
 
-  const save = (takeId: string) =>
-    saveTake({
+  const save = async (takeId: string) => {
+    const result = await saveTake({
       takeId,
       talkId,
       kind: take.kind,
       blobPathname: takePathname(userId, takeId, mimeType),
       mimeType,
       durationMs,
+      ...(take.promptId && { promptId: take.promptId }),
     });
+    if (result.ok) onSaved?.(result.takeId);
+    return result;
+  };
   /** Gives up this take's name, along with anything stored under it. */
   const startOver = (from: PendingTake): PendingTake => {
     discardPending({ ...from, stage: "unsure" });

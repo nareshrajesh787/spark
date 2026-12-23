@@ -4,6 +4,7 @@ import { removeTranscriptsOfDeleted } from "@/analysis/jobs";
 import { logSafely } from "@/auth/log";
 import type { Db } from "@/db/client";
 import { TAKE_KINDS, takes, type Take } from "@/db/schema";
+import { findPrompt } from "@/practice/library";
 import { getTalk } from "@/talks/repo";
 import {
   DURATION_TOLERANCE_MS,
@@ -53,10 +54,19 @@ const takeInputSchema = z
     blobPathname: z.string(),
     mimeType: z.enum(TAKE_MIME_TYPES),
     durationMs: z.int32().positive(),
+    promptId: z
+      .string()
+      .refine((id) => findPrompt(id) !== null)
+      .optional(),
   })
   // A talk take belongs to a talk; an onboarding take to none.
   .refine(({ kind, talkId }) => kind !== "talk" || talkId !== null)
-  .refine(({ kind, talkId }) => kind !== "onboarding" || talkId === null);
+  .refine(({ kind, talkId }) => kind !== "onboarding" || talkId === null)
+  // A practice take with no talk is a session, and only a session has a prompt.
+  .refine(
+    ({ kind, talkId, promptId }) =>
+      (promptId !== undefined) === (kind === "practice" && talkId === null),
+  );
 
 export type TakeInput = {
   takeId: string;
@@ -65,6 +75,8 @@ export type TakeInput = {
   blobPathname: string;
   mimeType: string;
   durationMs: number;
+  /** Given for a practice session, and for nothing else. */
+  promptId?: string;
 };
 
 /** Matches one take only if it belongs to the user. */
@@ -133,7 +145,7 @@ export async function createTake(
   }
   const parsed = takeInputSchema.safeParse(input);
   if (!parsed.success) throw new InvalidTakeError();
-  const { takeId, talkId, kind, blobPathname, mimeType, durationMs } =
+  const { takeId, talkId, kind, blobPathname, mimeType, durationMs, promptId } =
     parsed.data;
   if (blobPathname !== takePathname(userId, takeId, mimeType)) {
     throw new InvalidTakeError();
@@ -163,6 +175,7 @@ export async function createTake(
         blobPathname,
         mimeType,
         durationMs,
+        promptId,
       },
       bytes,
     );

@@ -5,6 +5,7 @@ import { emailStanding } from "@/auth/verification";
 import { hasConsented } from "@/consent/repo";
 import type { Db } from "@/db/client";
 import { analyses, type Analysis, type TalkSnapshot } from "@/db/schema";
+import { findPrompt } from "@/practice/library";
 import { getTake, type Take } from "@/takes/repo";
 import { getTalk } from "@/talks/repo";
 import { analysisEnabled } from "./enabled";
@@ -63,6 +64,12 @@ async function snapshot(db: Db, take: Take): Promise<TalkSnapshot> {
     timeLimitMaxSec: talk?.timeLimitMaxSec ?? null,
     talkDate: talk?.talkDate ?? null,
   };
+  if (!take.talkId) {
+    const session = take.promptId ? findPrompt(take.promptId) : null;
+    if (!session) return of;
+    const { title, prompt, goal, content } = session;
+    return { ...of, title, drill: { title, prompt, goal, content } };
+  }
   // An answer to a question is held to neither the script nor the time limit.
   return take.kind === "practice"
     ? {

@@ -195,6 +195,8 @@ export const takes = pgTable(
     userId: userId(),
     talkId: uuid("talk_id"),
     kind: text("kind", { enum: TAKE_KINDS }).notNull(),
+    /** For a practice session, its entry in `practice/library.ts`. */
+    promptId: text("prompt_id"),
     blobPathname: text("blob_pathname").notNull().unique(),
     mimeType: text("mime_type").notNull(),
     durationMs: integer("duration_ms").notNull(),
@@ -240,6 +242,14 @@ export type TalkSnapshot = {
   talkDate: string | null;
   /** The take answers an audience question; it is not a run of the talk. */
   practice?: boolean;
+  /** A practice session, which belongs to no talk, as the library had it. */
+  drill?: {
+    title: string;
+    prompt: string;
+    goal: string;
+    /** False where delivery alone is judged. */
+    content: boolean;
+  };
 };
 
 /** The analysis of a take, filled in step by step. Goes when the take does. */

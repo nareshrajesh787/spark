@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { TalkType } from "../talks/schema";
 import { clockSeconds } from "../talks/time";
 import type { DimensionJudgment, Judgment } from "./judgments";
-import { DATA_RULE, PRACTICE_RULE, takeBlocks } from "./prompt";
+import { DATA_RULE, PRACTICE_RULE, sessionRules, takeBlocks } from "./prompt";
 import { InvalidOutputError } from "./providers/errors";
 import type { JsonModel } from "./providers/model";
 import { ANSWER_RUBRIC, PRESETS, RUBRIC_VERSION, type Level } from "./rubrics";
@@ -21,6 +21,8 @@ export type JudgeInput = {
     goals: string[];
     /** A practice answer to an audience question, not a run of the talk. */
     practice?: boolean;
+    /** A practice session; there is then no talk. */
+    drill?: { prompt: string; goal: string; content: boolean };
   };
   words: Word[];
   measures: Measures;
@@ -293,7 +295,7 @@ const replySchema = z.object({
   organization: judgedSchema,
 });
 
-function instructions(type: TalkType, practice = false) {
+function instructions(type: TalkType, { practice, drill }: JudgeInput["talk"]) {
   const preset = PRESETS[type];
   const { focus, descriptors } = practice ? ANSWER_RUBRIC : preset;
   const rubric = (["Content", "Organization"] as const).map(
@@ -303,16 +305,21 @@ function instructions(type: TalkType, practice = false) {
         .join("\n")}`,
   );
   return [
-    practice
-      ? `You are an experienced speech judge assessing one spoken answer from a speaker preparing this kind of talk: ${preset.label}.`
-      : `You are an experienced speech judge assessing one take of this kind of talk: ${preset.label}.`,
+    drill
+      ? "You are an experienced speech judge assessing one short spoken practice session."
+      : practice
+        ? `You are an experienced speech judge assessing one spoken answer from a speaker preparing this kind of talk: ${preset.label}.`
+        : `You are an experienced speech judge assessing one take of this kind of talk: ${preset.label}.`,
     ...(practice ? [PRACTICE_RULE] : []),
+    ...(drill ? sessionRules(drill) : []),
     "Judge only Content and Organization. Delivery is measured separately.",
     ...rubric,
-    practice
-      ? "Judge it as an answer to this audience, where one is given."
-      : "Judge against the audience, goals and script where given. Paraphrasing a script is fine.",
-    ...(type === "custom" && !practice
+    drill
+      ? "Judge it as a response to what was asked, weighing the session's goal."
+      : practice
+        ? "Judge it as an answer to this audience, where one is given."
+        : "Judge against the audience, goals and script where given. Paraphrasing a script is fine.",
+    ...(type === "custom" && !practice && !drill
       ? [
           "The talk's description may say what matters to the speaker; weigh that as part of what to look for.",
         ]
@@ -329,11 +336,15 @@ export async function judgeTake(
   requireSpeech(input.words);
   const { durationMs } = input.measures;
   const delivery = judgeDelivery(input.type, input.measures, input.acoustics);
+  // A drill of delivery alone: what was measured is the whole judgment.
+  if (input.talk.drill && !input.talk.drill.content) {
+    return { rubricVersion: RUBRIC_VERSION, dimensions: [delivery] };
+  }
 
   return askWithRepair<z.output<typeof replySchema>, Judgment>(
     model,
     {
-      system: instructions(input.type, input.talk.practice),
+      system: instructions(input.type, input.talk),
       user: takeBlocks(input).join("\n"),
       schema: replySchema,
     },

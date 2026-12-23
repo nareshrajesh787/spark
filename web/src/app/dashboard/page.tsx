@@ -4,6 +4,7 @@ import { requireUser } from "@/auth/session";
 import { Dashboard } from "@/dashboard/Dashboard";
 import { loadDashboard } from "@/dashboard/repo";
 import { getDb } from "@/db/client";
+import { PracticeCard } from "@/practice/PracticeCard";
 import { computeProfile } from "@/profile/profile";
 import { ProfileCard } from "@/profile/ProfileView";
 import { loadPoints } from "@/profile/repo";
@@ -31,11 +32,16 @@ export default async function DashboardPage() {
   return (
     <main className="flex flex-col">
       <div className="lg:hidden">
-        <TalkList talks={talks}>{card()}</TalkList>
+        <TalkList talks={talks} lead={<PracticeCard points={points} />}>
+          {card()}
+        </TalkList>
       </div>
       <div className="mx-auto w-full max-w-6xl px-8 py-6 max-lg:hidden">
         <Dashboard talks={talks} recent={recent} week={week}>
-          {card()}
+          <div className="grid gap-4 xl:grid-cols-2">
+            <PracticeCard points={points} />
+            {card()}
+          </div>
         </Dashboard>
       </div>
     </main>

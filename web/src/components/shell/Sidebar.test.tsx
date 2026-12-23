@@ -70,6 +70,7 @@ describe("sidebar", () => {
     ).toEqual([
       ["Dashboard", "/dashboard"],
       ["Talks", "/talks"],
+      ["Practice", "/practice"],
       ["Progress", "/progress"],
       ["Settings", "/settings"],
       ["New talk", "/talks/new"],
@@ -82,6 +83,7 @@ describe("sidebar", () => {
     ["/talks", "Talks"],
     ["/talks/new", "Talks"],
     ["/talks/abc", "Talks"],
+    ["/practice", "Practice"],
     ["/settings", "Settings"],
   ])("marks the current page on %s", (pathname, name) => {
     show(pathname);
@@ -91,18 +93,6 @@ describe("sidebar", () => {
       .filter((link) => link.getAttribute("aria-current") === "page");
     expect(current.map((link) => link.textContent)).toEqual([name]);
   });
-
-  it.each(["Practice"])(
-    "shows %s as coming soon, with nothing to follow or focus",
-    (name) => {
-      show("/dashboard");
-
-      const item = within(nav()).getByText(name).closest("li")!;
-      expect(item).toHaveTextContent(`${name} soon`);
-      expect(item.querySelector("a, button, [tabindex]")).toBeNull();
-      expect(item).not.toHaveAttribute("tabindex");
-    },
-  );
 
   it.each(["Dashboard", "Talks", "Settings", "New talk"])(
     "asks before %s leaves something unsaved",

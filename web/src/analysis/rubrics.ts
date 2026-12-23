@@ -4,7 +4,7 @@
 import { defaultHasQa, type TalkType } from "../talks/schema";
 
 /** Stored with each result. Change it whenever a rubric, norm or prompt does. */
-export const RUBRIC_VERSION = "2026-12-22.1";
+export const RUBRIC_VERSION = "2026-12-22.2";
 
 export const LEVEL_LABELS = [
   "Getting started",
