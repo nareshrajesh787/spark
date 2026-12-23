@@ -13,14 +13,21 @@ describe("funnel counts", () => {
     const { take, talk } = await addTake(db, "a");
     await addTake(db, "a", { talkId: talk.id });
     await addTake(db, "b");
-    await db
-      .insert(analyses)
-      .values({
-        takeId: take.id,
-        userId: "a",
-        status: "done",
-        talk: {} as never,
-      });
+    // Looping an opening is not a take of anything.
+    const loop = await addTake(db, "c", { kind: "opening" });
+    await addTake(db, "c", { talkId: loop.talk.id, kind: "opening" });
+    await db.insert(analyses).values({
+      takeId: loop.take.id,
+      userId: "c",
+      status: "done",
+      talk: {} as never,
+    });
+    await db.insert(analyses).values({
+      takeId: take.id,
+      userId: "a",
+      status: "done",
+      talk: {} as never,
+    });
     await db.insert(fixRatings).values([
       { takeId: take.id, userId: "a", fixIndex: 0, rating: "helpful" },
       { takeId: take.id, userId: "a", fixIndex: 1, rating: "not-right" },
@@ -28,7 +35,7 @@ describe("funnel counts", () => {
 
     expect(await funnelCounts(db)).toEqual({
       accounts: 4,
-      firstTalk: 2,
+      firstTalk: 3,
       firstTake: 2,
       firstReport: 1,
       secondTake: 1,

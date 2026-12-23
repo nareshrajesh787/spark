@@ -2,8 +2,8 @@
  * A silent WAV as long as the stand-ins' take, so that their moments are in it:
  * 8 kHz, 8-bit, mono.
  */
-export function minuteOfSilence() {
-  const samples = 66 * 8_000;
+export function minuteOfSilence(seconds = 66) {
+  const samples = seconds * 8_000;
   const wav = Buffer.alloc(44 + samples, 0x80);
   wav.write("RIFF", 0);
   wav.writeUInt32LE(36 + samples, 4);

@@ -197,7 +197,13 @@ export const uploadGrants = pgTable(
   ],
 );
 
-export const TAKE_KINDS = ["talk", "practice", "onboarding"] as const;
+export const TAKE_KINDS = [
+  "talk",
+  "practice",
+  "onboarding",
+  /** An attempt at a talk's first seconds; never a run of the talk. */
+  "opening",
+] as const;
 export const TAKE_STATUSES = ["uploaded"] as const;
 
 export const takes = pgTable(
@@ -254,6 +260,8 @@ export type TalkSnapshot = {
   talkDate: string | null;
   /** The take answers an audience question; it is not a run of the talk. */
   practice?: boolean;
+  /** The take is an attempt at the talk's first seconds. */
+  opening?: boolean;
   /** A practice session, which belongs to no talk, as the library had it. */
   drill?: {
     title: string;

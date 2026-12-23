@@ -20,6 +20,7 @@ import {
 } from "@/talks/schema";
 import { useToday } from "@/talks/use-today";
 import { clockMs, timeVerdict } from "./analysis/format";
+import { PracticeBridge } from "./PracticeBridge";
 import type { TakeSummary } from "./TakesList";
 
 const LABELS: Record<WrapUpRating, string> = {
@@ -282,6 +283,7 @@ function Takes({
           {progression.fixTitles.join("; ")}
         </p>
       )}
+      {progression?.practise && <PracticeBridge {...progression.practise} />}
     </div>
   );
 }

@@ -492,10 +492,19 @@ export async function measureStep(deps: Deps, ref: Ref): Promise<StepResult> {
 function judgeInput(analysis: Analysis): JudgeInput {
   const { talk, transcript, measures, acoustics, alignment } = analysis;
   const { type, title, description, audience, script, goals } = talk;
-  const { practice, drill } = talk;
+  const { practice, opening, drill } = talk;
   return {
     type,
-    talk: { title, description, audience, script, goals, practice, drill },
+    talk: {
+      title,
+      description,
+      audience,
+      script,
+      goals,
+      practice,
+      opening,
+      drill,
+    },
     words: transcript!.words,
     measures: measures!,
     acoustics: acoustics!,

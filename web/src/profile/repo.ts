@@ -29,7 +29,13 @@ export async function loadPoints(db: Db, userId: string): Promise<Point[]> {
         and(eq(takes.id, analyses.takeId), eq(takes.userId, analyses.userId)),
       )
       .where(
-        and(eq(analyses.userId, userId), eq(analyses.status, "done"), kind),
+        and(
+          eq(analyses.userId, userId),
+          eq(analyses.status, "done"),
+          // Looped many times over, openings would crowd out the takes.
+          sql`${analyses.talk}->>'opening' is distinct from 'true'`,
+          kind,
+        ),
       )
       .orderBy(desc(takes.createdAt), desc(takes.id))
       .limit(LATEST);

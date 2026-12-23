@@ -1,5 +1,9 @@
 // What a take may be. Safe to import from client code.
-import { PRACTICE_MAX_MS, TALK_MAX_MS } from "@/recording/limits";
+import {
+  OPENING_MAX_MS,
+  PRACTICE_MAX_MS,
+  TALK_MAX_MS,
+} from "@/recording/limits";
 
 /** Largest audio file Spark stores. Check `blob.size` before uploading. */
 export const MAX_TAKE_BYTES = 100 * 1024 * 1024;
@@ -10,6 +14,15 @@ export const isUploadSize = (bytes: unknown): bytes is number =>
   Number.isInteger(bytes) &&
   bytes >= 1 &&
   bytes <= MAX_TAKE_BYTES;
+
+/**
+ * Opening attempts allowed in any 24 hours. Looping is the point of the drill,
+ * so it has its own limit and can't use up the day's uploads and feedback.
+ */
+export const OPENING_DAILY_ATTEMPTS = 6;
+
+export const OPENINGS_USED_UP =
+  "That’s today’s opening attempts. More tomorrow.";
 
 /** How long an upload token can be used to start an upload. */
 export const UPLOAD_TOKEN_LIFETIME_MS = 10 * 60_000;
@@ -54,6 +67,7 @@ export const MAX_TAKE_MS = {
   talk: TALK_MAX_MS,
   practice: PRACTICE_MAX_MS,
   onboarding: PRACTICE_MAX_MS,
+  opening: OPENING_MAX_MS,
 } as const;
 
 /** A recording stopped at the limit can measure slightly past it. */

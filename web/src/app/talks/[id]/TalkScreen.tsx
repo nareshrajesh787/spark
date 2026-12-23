@@ -284,15 +284,20 @@ function TalkWorkspace({
               )}
             </ul>
           </div>
-          <GuardedLink
-            href={`/talks/${talk.id}/edit`}
-            className={cx(
-              buttonClasses({ variant: "ghost", size: "sm" }),
-              "mb-4 self-start lg:mt-3 lg:mb-0",
-            )}
-          >
-            Edit details
-          </GuardedLink>
+          <div className="mb-4 flex flex-wrap gap-2 lg:mt-3 lg:mb-0">
+            <GuardedLink
+              href={`/talks/${talk.id}/opening`}
+              className={buttonClasses({ variant: "ghost", size: "sm" })}
+            >
+              Nail your opening
+            </GuardedLink>
+            <GuardedLink
+              href={`/talks/${talk.id}/edit`}
+              className={buttonClasses({ variant: "ghost", size: "sm" })}
+            >
+              Edit details
+            </GuardedLink>
+          </div>
           {first && (
             <PrivacyNote analysis={privacy} className="mb-4 lg:hidden" />
           )}

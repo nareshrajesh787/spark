@@ -4,10 +4,22 @@ import { z } from "zod";
 import type { TalkType } from "../talks/schema";
 import { clockSeconds } from "../talks/time";
 import type { DimensionJudgment, Judgment } from "./judgments";
-import { DATA_RULE, PRACTICE_RULE, sessionRules, takeBlocks } from "./prompt";
+import {
+  DATA_RULE,
+  OPENING_RULE,
+  PRACTICE_RULE,
+  sessionRules,
+  takeBlocks,
+} from "./prompt";
 import { InvalidOutputError } from "./providers/errors";
 import type { JsonModel } from "./providers/model";
-import { ANSWER_RUBRIC, PRESETS, RUBRIC_VERSION, type Level } from "./rubrics";
+import {
+  ANSWER_RUBRIC,
+  OPENING_RUBRIC,
+  PRESETS,
+  RUBRIC_VERSION,
+  type Level,
+} from "./rubrics";
 import type { Acoustics, Alignment, Measures, Span, Word } from "./types";
 
 export type JudgeInput = {
@@ -21,6 +33,8 @@ export type JudgeInput = {
     goals: string[];
     /** A practice answer to an audience question, not a run of the talk. */
     practice?: boolean;
+    /** An attempt at the talk's first seconds, likewise. */
+    opening?: boolean;
     /** A practice session; there is then no talk. */
     drill?: {
       prompt: string;
@@ -300,9 +314,16 @@ const replySchema = z.object({
   organization: judgedSchema,
 });
 
-function instructions(type: TalkType, { practice, drill }: JudgeInput["talk"]) {
+function instructions(
+  type: TalkType,
+  { practice, opening, drill }: JudgeInput["talk"],
+) {
   const preset = PRESETS[type];
-  const { focus, descriptors } = practice ? ANSWER_RUBRIC : preset;
+  const { focus, descriptors } = practice
+    ? ANSWER_RUBRIC
+    : opening
+      ? OPENING_RUBRIC
+      : preset;
   const rubric = (["Content", "Organization"] as const).map(
     (name) =>
       `${name}. Look for: ${focus[name]}\n${descriptors[name]
@@ -314,8 +335,11 @@ function instructions(type: TalkType, { practice, drill }: JudgeInput["talk"]) {
       ? "You are an experienced speech judge assessing one short spoken practice session."
       : practice
         ? `You are an experienced speech judge assessing one spoken answer from a speaker preparing this kind of talk: ${preset.label}.`
-        : `You are an experienced speech judge assessing one take of this kind of talk: ${preset.label}.`,
+        : opening
+          ? `You are an experienced speech judge assessing the opening of this kind of talk: ${preset.label}.`
+          : `You are an experienced speech judge assessing one take of this kind of talk: ${preset.label}.`,
     ...(practice ? [PRACTICE_RULE] : []),
+    ...(opening ? [OPENING_RULE] : []),
     ...(drill ? sessionRules(drill) : []),
     "Judge only Content and Organization. Delivery is measured separately.",
     ...rubric,
@@ -323,8 +347,10 @@ function instructions(type: TalkType, { practice, drill }: JudgeInput["talk"]) {
       ? "Judge it as a response to what was asked, weighing the session's goal."
       : practice
         ? "Judge it as an answer to this audience, where one is given."
-        : "Judge against the audience, goals and script where given. Paraphrasing a script is fine.",
-    ...(type === "custom" && !practice && !drill
+        : opening
+          ? "Judge it as an opening for this audience, where one is given."
+          : "Judge against the audience, goals and script where given. Paraphrasing a script is fine.",
+    ...(type === "custom" && !practice && !opening && !drill
       ? [
           "The talk's description may say what matters to the speaker; weigh that as part of what to look for.",
         ]

@@ -10,6 +10,10 @@ export const DATA_RULE =
 export const PRACTICE_RULE =
   "This take is not a run of the talk. It is a practice answer: a short answer to a likely audience question about the talk. The question itself is not given, so infer it from the answer and do not claim that a particular question was missed. No time limit or script applies to it; never mention either. The talk's title, description and goals say what the question is about, not what the answer has to cover.";
 
+/** Told to every model shown an attempt at an opening. */
+export const OPENING_RULE =
+  "This take is not a whole talk. It is an attempt at the first 30 seconds of the talk, which the speaker is rehearsing on repeat. Do not expect a conclusion, a full preview, the talk's main points or anything that comes later, and never fault their absence. No time limit or script applies to it; never mention either.";
+
 /** Told to every model shown a practice session, with what it was for. */
 export const sessionRules = (drill: {
   prompt: string;

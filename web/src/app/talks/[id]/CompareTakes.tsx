@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { Span } from "@/analysis/types";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
@@ -53,10 +53,18 @@ export function CompareTakes({
   onClose,
   silenced = false,
   feedback,
+  title = "Compare takes",
+  measured,
+  children,
 }: {
   takes: [NamedTake, NamedTake];
   limitSec: Limit;
-  onClose: () => void;
+  /** Absent where the comparison is part of the page, and stays. */
+  onClose?: () => void;
+  title?: string;
+  /** What was measured of each, shown with it. */
+  measured?: (take: NamedTake) => ReactNode;
+  children?: ReactNode;
   /** The microphone is in use, which playback would bleed into. */
   silenced?: boolean;
   /** Given only while analysis is switched on. */
@@ -73,7 +81,11 @@ export function CompareTakes({
   if (silenced && section) setSection(null);
   const limit = timeLimitLabel(limitSec.min, limitSec.max);
 
-  useEffect(() => heading.current?.focus(), []);
+  // Asked for, it takes focus; part of the page, it leaves focus where it is.
+  const asked = useRef(onClose !== undefined);
+  useEffect(() => {
+    if (asked.current) heading.current?.focus();
+  }, []);
 
   // One voice at a time, here and across the page.
   useEffect(() => {
@@ -120,9 +132,9 @@ export function CompareTakes({
     <section
       aria-labelledby={headingId}
       onKeyDown={(event) => {
-        if (event.key === "Escape") onClose();
+        if (event.key === "Escape") onClose?.();
       }}
-      className="flex min-w-0 flex-col gap-4 rounded-xl bg-surf p-5"
+      className="flex min-w-0 flex-col gap-4 rounded-xl bg-surf p-4 sm:p-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-baseline gap-x-3">
@@ -132,7 +144,7 @@ export function CompareTakes({
             tabIndex={-1}
             className="rounded-sm text-xl"
           >
-            Compare takes
+            {title}
           </h2>
           {limit && (
             <p className="text-sm text-muted tabular-nums">
@@ -140,10 +152,13 @@ export function CompareTakes({
             </p>
           )}
         </div>
-        <Button variant="ghost" size="sm" onClick={onClose}>
-          Close comparison
-        </Button>
+        {onClose && (
+          <Button variant="ghost" size="sm" onClick={onClose}>
+            Close comparison
+          </Button>
+        )}
       </div>
+      {children}
       <div className="grid grid-cols-2 gap-3">
         {takes.map((take) => (
           <Side
@@ -154,6 +169,7 @@ export function CompareTakes({
             register={register}
             range={section?.takeId === take.id ? section.range : null}
             onLeave={() => leave(take.id)}
+            measured={measured?.(take)}
           />
         ))}
       </div>
@@ -184,8 +200,10 @@ function Side({
   register,
   range,
   onLeave,
+  measured,
 }: {
   take: NamedTake;
+  measured?: ReactNode;
   limit: Limit;
   silenced: boolean;
   register: (takeId: string, player: HTMLAudioElement) => () => void;
@@ -203,7 +221,7 @@ function Side({
     <div
       role="group"
       aria-labelledby={nameId}
-      className="flex min-w-0 flex-col gap-2 rounded-lg border-2 border-line bg-bg p-4"
+      className="flex min-w-0 flex-col gap-2 rounded-lg border-2 border-line bg-bg p-3 wrap-anywhere sm:p-4"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <h3 id={nameId} className="text-lg">
@@ -265,6 +283,7 @@ function Side({
           We couldn’t play this recording. Close the comparison and try again.
         </p>
       )}
+      {measured}
     </div>
   );
 }

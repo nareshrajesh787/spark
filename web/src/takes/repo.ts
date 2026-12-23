@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, count, eq, gt, ne, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { removeTranscriptsOfDeleted } from "@/analysis/jobs";
 import { logSafely } from "@/auth/log";
@@ -11,6 +11,8 @@ import {
   isTakeMimeType,
   MAX_TAKE_BYTES,
   MAX_TAKE_MS,
+  OPENING_DAILY_ATTEMPTS,
+  OPENINGS_USED_UP,
   TAKE_MIME_TYPES,
 } from "./limits";
 import { isTakeId, isUnderUserPrefix, takePathname } from "./paths";
@@ -59,8 +61,11 @@ const takeInputSchema = z
       .refine((id) => findPrompt(id) !== null)
       .optional(),
   })
-  // A talk take belongs to a talk; an onboarding take to none.
-  .refine(({ kind, talkId }) => kind !== "talk" || talkId !== null)
+  // A talk take or opening attempt belongs to a talk; an onboarding take to none.
+  .refine(
+    ({ kind, talkId }) =>
+      (kind !== "talk" && kind !== "opening") || talkId !== null,
+  )
   .refine(({ kind, talkId }) => kind !== "onboarding" || talkId === null)
   // A practice take with no talk is a session, and only a session has a prompt.
   .refine(
@@ -158,11 +163,14 @@ export async function createTake(
     const limit = MAX_TAKE_MS[kind];
     if (durationMs > limit + DURATION_TOLERANCE_MS) {
       throw new UnusableUploadError(
-        `That recording is too long. The limit is ${limit / 60_000} minutes.`,
+        `That recording is too long. The limit is ${limit / 60_000} ${limit === 60_000 ? "minute" : "minutes"}.`,
       );
     }
     if (talkId !== null && !(await getTalk(db, userId, talkId))) {
       throw new TalkNotFoundError();
+    }
+    if (kind === "opening" && (await openingsLeft(db, userId)) === 0) {
+      throw new UnusableUploadError(OPENINGS_USED_UP);
     }
     const bytes = await checkStoredAudio(blobPathname, mimeType);
     return await insertTake(
@@ -185,6 +193,25 @@ export async function createTake(
     }
     throw error;
   }
+}
+
+/** How many more attempts at an opening the user can save today. */
+export async function openingsLeft(
+  db: Db,
+  userId: string,
+  now = new Date(),
+): Promise<number> {
+  const [row] = await db
+    .select({ used: count() })
+    .from(takes)
+    .where(
+      and(
+        eq(takes.userId, userId),
+        eq(takes.kind, "opening"),
+        gt(takes.createdAt, new Date(now.getTime() - 24 * 60 * 60 * 1000)),
+      ),
+    );
+  return Math.max(0, OPENING_DAILY_ATTEMPTS - row!.used);
 }
 
 /** Saves the row and counts its file as stored, or neither. */
@@ -233,18 +260,34 @@ export async function discardUnsavedUpload(
   await discardUpload(db, userId, takePathname(userId, takeId, mimeType));
 }
 
-/** A talk's takes, oldest first. Don't send `blobPathname` to the browser. */
+const talkTakes = (db: Db, userId: string, talkId: string, kind: SQL) =>
+  db
+    .select()
+    .from(takes)
+    .where(and(eq(takes.userId, userId), eq(takes.talkId, talkId), kind))
+    .orderBy(asc(takes.createdAt), asc(takes.id));
+
+/**
+ * A talk's takes, oldest first, without the attempts at its opening. Don't send
+ * `blobPathname` to the browser.
+ */
 export async function listTakes(
   db: Db,
   userId: string,
   talkId: string,
 ): Promise<Take[]> {
   if (!z.guid().safeParse(talkId).success) return [];
-  return db
-    .select()
-    .from(takes)
-    .where(and(eq(takes.userId, userId), eq(takes.talkId, talkId)))
-    .orderBy(asc(takes.createdAt), asc(takes.id));
+  return talkTakes(db, userId, talkId, ne(takes.kind, "opening"));
+}
+
+/** The attempts at a talk's opening, likewise. */
+export async function listOpenings(
+  db: Db,
+  userId: string,
+  talkId: string,
+): Promise<Take[]> {
+  if (!z.guid().safeParse(talkId).success) return [];
+  return talkTakes(db, userId, talkId, eq(takes.kind, "opening"));
 }
 
 export async function getTake(

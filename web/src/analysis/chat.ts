@@ -46,10 +46,11 @@ const asQuestion = (text: string) => dataBlock("question", text);
 /** An analysis far enough along to be asked about, or false. */
 export function isAnswerable(analysis: Analysis) {
   const { status, talk, transcript, measures, judgment, coaching } = analysis;
-  // A practice session's feedback is short, with no conversation about it.
+  // A practice session's or opening's feedback is short, with no conversation.
   return (
     status === "done" &&
     !talk.drill &&
+    !talk.opening &&
     !!(transcript && measures && judgment && coaching)
   );
 }

@@ -41,3 +41,22 @@ export function SessionPrivacyNote({
     </p>
   );
 }
+
+/** The same for an attempt at a talk's opening, whose script isn't sent. */
+export const OPENING_SENT =
+  "For feedback, an attempt’s audio goes to AssemblyAI to be written down. The words, with your talk’s details, audience and goals, go to Google. Neither trains AI on them.";
+
+export function OpeningPrivacyNote({
+  analysis,
+  className,
+}: {
+  analysis: boolean;
+  className?: string;
+}) {
+  return (
+    <p className={cx("text-xs", className)}>
+      Your recordings are private to you and you can delete them anytime.{" "}
+      {analysis ? OPENING_SENT : "They are never used to train AI."}
+    </p>
+  );
+}

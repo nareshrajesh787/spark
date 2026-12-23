@@ -13,6 +13,7 @@ import type { Coaching } from "./judgments";
 import {
   dataBlock,
   DATA_RULE,
+  OPENING_RULE,
   PRACTICE_RULE,
   sessionRules,
   takeBlocks,
@@ -59,7 +60,7 @@ const SHARED_RULES = [
 function instructions({
   type,
   daysUntilTalk,
-  talk: { practice, drill },
+  talk: { practice, opening, drill },
 }: Pick<CoachInput, "type" | "daysUntilTalk" | "talk">) {
   const preset = PRESETS[type];
   const weights = DIMENSIONS.map(
@@ -88,9 +89,15 @@ function instructions({
           PRACTICE_RULE,
           "Every fix and strength is about answering a question aloud. Do not ask an answer to have a talk's opening, preview, sections or closing ask.",
         ]
-      : [
-          `You are a speech coach giving feedback on one take of this kind of talk: ${preset.label}.`,
-        ]),
+      : opening
+        ? [
+            `You are a speech coach giving feedback on one attempt at the opening of this kind of talk: ${preset.label}.`,
+            OPENING_RULE,
+            "Every fix and strength is about how the talk begins.",
+          ]
+        : [
+            `You are a speech coach giving feedback on one take of this kind of talk: ${preset.label}.`,
+          ]),
     `${levels} What matters most here: ${weights}.`,
     ...(daysUntilTalk != null && daysUntilTalk >= 0
       ? [`The talk is in ${daysUntilTalk} days.`]

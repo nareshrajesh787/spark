@@ -5,6 +5,7 @@ import { analyses, takes, talks } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import { seedUsers } from "@/takes/testing";
 import type { Judgment } from "./judgments";
+import { goodAcoustics, goodMeasures } from "./testing";
 import { getAnalysis, getProgression } from "./repo";
 import { SCRIPT } from "./pipeline-testing";
 
@@ -93,6 +94,29 @@ describe("the previous take an analysis is compared with", () => {
     }
     return id;
   }
+
+  it("offers practice for what a full talk take showed, and only there", async () => {
+    const talk = await newTalk();
+    const full = await add("me", talk.id, 0, { levels: [5, 1, 5] });
+    const answer = await add(
+      "me",
+      talk.id,
+      1,
+      { levels: [1, 1, 1] },
+      "practice",
+    );
+    // What the pipeline stores beside the judgment.
+    await db
+      .update(analyses)
+      .set({ measures: goodMeasures(), acoustics: goodAcoustics() });
+
+    const bridge = { line: "your structure is hard to follow" };
+    expect((await getAnalysis(db, "me", full))?.practise).toMatchObject(bridge);
+    expect((await getProgression(db, "me", talk.id))?.practise).toMatchObject(
+      bridge,
+    );
+    expect((await getAnalysis(db, "me", answer))?.practise).toBeNull();
+  });
 
   it("is null for the first take", async () => {
     const talk = await newTalk();

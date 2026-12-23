@@ -18,6 +18,7 @@ export const finished = (change: Partial<AnalysisData> = {}): AnalysisData => ({
   retryAfter: null,
   canRetry: false,
   fixRatings: {},
+  practise: null,
   talk: {
     type: "pitch",
     title: "Q3 product pitch",

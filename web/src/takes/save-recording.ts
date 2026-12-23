@@ -12,8 +12,11 @@ const MULTIPART_BYTES = 8 * 1024 * 1024;
 /** A recording not yet saved, with how far saving it has got. */
 export type PendingTake = RecordedFile & {
   takeId: string;
-  /** `practice`: an answer to a predicted question. */
-  kind: "talk" | "practice";
+  /**
+   * `practice`: an answer to a predicted question, or a session. `opening`: an
+   * attempt at a talk's first seconds.
+   */
+  kind: "talk" | "practice" | "opening";
   /** For a practice session, its entry in the library. */
   promptId?: string;
   /**

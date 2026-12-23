@@ -90,6 +90,7 @@ export const sample: AnalysisData = {
   retryAfter: null,
   canRetry: false,
   fixRatings: {},
+  practise: null,
   talk,
   transcript: { language: "en", words },
   acoustics: null,
