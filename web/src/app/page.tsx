@@ -81,7 +81,15 @@ export default function Home() {
             </h1>
             <div className="flex flex-col items-start gap-5 lg:pb-1">
               <p className="max-w-md text-xl leading-snug">{DESCRIPTION}</p>
-              <SignUpButton />
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <SignUpButton />
+                <Link
+                  href="/sample"
+                  className="inline-flex min-h-control-sm items-center rounded-md font-semibold underline underline-offset-4"
+                >
+                  See a sample report
+                </Link>
+              </div>
             </div>
           </div>
           <MarkedTake />

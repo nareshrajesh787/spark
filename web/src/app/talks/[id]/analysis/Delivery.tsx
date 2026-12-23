@@ -63,7 +63,7 @@ function Figure({ value, unit }: { value: string; unit: string }) {
 }
 
 function Pace({ measures, type }: { measures: Measures; type: TalkType }) {
-  const { playing, silenced, toggle } = useMoments();
+  const { playing, silenced, still, toggle } = useMoments();
   const [slowest, fastest] = PRESETS[type].norms.paceWpm;
   const { paceWindows } = measures;
   const top = Math.max(fastest * 1.2, ...paceWindows.map((w) => w.wpm));
@@ -78,7 +78,8 @@ function Pace({ measures, type }: { measures: Measures; type: TalkType }) {
       />
       <p className="text-sm text-muted">
         Comfortable for this kind of talk: {slowest} to {fastest}, the shaded
-        band. Striped bars fall outside it. Tap a bar to hear it.
+        band. Striped bars fall outside it.
+        {still ? "" : " Tap a bar to hear it."}
       </p>
       {paceWindows.length > 0 && (
         <ul
@@ -89,39 +90,56 @@ function Pace({ measures, type }: { measures: Measures; type: TalkType }) {
             const wpm = Math.round(window.wpm);
             const out = against(window.wpm);
             const on = playing === `${window.startMs}-${window.endMs}`;
+            const bars = (
+              <>
+                <span className="font-bold">{wpm}</span>
+                <span className="relative block h-28">
+                  <span
+                    className="absolute inset-x-0 bg-ink/12"
+                    style={{
+                      bottom: percent(slowest),
+                      height: percent(fastest - slowest),
+                    }}
+                  />
+                  <span
+                    className={cx(
+                      "level-bar absolute inset-x-1.5 bottom-0 rounded-t-sm",
+                      out ? STRIPES : "bg-ink",
+                    )}
+                    style={{ height: percent(window.wpm) }}
+                  />
+                </span>
+                <span className="border-t-2 border-control pt-0.5">
+                  {clockMs(window.startMs)}
+                </span>
+              </>
+            );
             return (
               <li key={window.startMs} className="flex min-w-11 flex-1">
-                <button
-                  type="button"
-                  aria-label={`${on ? "Stop" : "Play"} ${clockMs(window.startMs)} to ${clockMs(window.endMs)}: ${wpm} words a minute${out ? `, ${out}` : ""}`}
-                  aria-disabled={silenced || undefined}
-                  onClick={() => toggle(window)}
-                  className={cx(
-                    "flex w-full cursor-pointer flex-col items-stretch rounded-sm text-center text-xs tabular-nums -outline-offset-3 aria-disabled:cursor-not-allowed",
-                    on && "bg-coral text-oncoral",
-                  )}
-                >
-                  <span className="font-bold">{wpm}</span>
-                  <span className="relative block h-28">
-                    <span
-                      className="absolute inset-x-0 bg-ink/12"
-                      style={{
-                        bottom: percent(slowest),
-                        height: percent(fastest - slowest),
-                      }}
-                    />
-                    <span
-                      className={cx(
-                        "level-bar absolute inset-x-1.5 bottom-0 rounded-t-sm",
-                        out ? STRIPES : "bg-ink",
-                      )}
-                      style={{ height: percent(window.wpm) }}
-                    />
-                  </span>
-                  <span className="border-t-2 border-control pt-0.5">
-                    {clockMs(window.startMs)}
-                  </span>
-                </button>
+                {still ? (
+                  <p className="flex w-full flex-col items-stretch text-center text-xs tabular-nums">
+                    <span className="sr-only">
+                      {clockMs(window.startMs)} to {clockMs(window.endMs)}:{" "}
+                      {wpm} words a minute{out ? `, ${out}` : ""}
+                    </span>
+                    <span aria-hidden="true" className="contents">
+                      {bars}
+                    </span>
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    aria-label={`${on ? "Stop" : "Play"} ${clockMs(window.startMs)} to ${clockMs(window.endMs)}: ${wpm} words a minute${out ? `, ${out}` : ""}`}
+                    aria-disabled={silenced || undefined}
+                    onClick={() => toggle(window)}
+                    className={cx(
+                      "flex w-full cursor-pointer flex-col items-stretch rounded-sm text-center text-xs tabular-nums -outline-offset-3 aria-disabled:cursor-not-allowed",
+                      on && "bg-coral text-oncoral",
+                    )}
+                  >
+                    {bars}
+                  </button>
+                )}
               </li>
             );
           })}

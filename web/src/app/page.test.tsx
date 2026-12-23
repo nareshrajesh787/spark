@@ -27,6 +27,13 @@ describe("the landing page", () => {
     }
   });
 
+  it("offers a sample report before any account", () => {
+    show();
+    expect(
+      screen.getByRole("link", { name: "See a sample report" }),
+    ).toHaveAttribute("href", "/sample");
+  });
+
   it("has a navigation to its sections and to sign-in", () => {
     const { container } = show();
     const nav = within(screen.getByRole("navigation", { name: "Main" }));
