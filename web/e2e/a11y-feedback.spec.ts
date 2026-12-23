@@ -1,12 +1,14 @@
 // The screens that only exist with feedback on, checked with axe in both themes.
 import { checkScreen } from "./a11y";
 import {
+  agreeIfAsked,
   createTalk,
   deleteAccount,
   expect,
   isWide,
   openRecorder,
   signUp,
+  submitSignUp,
   test,
 } from "./support";
 import { minuteOfSilence } from "./wav";
@@ -88,5 +90,35 @@ test("feedback, the coach, questions and the reel", async ({ page }) => {
     await page.waitForLoadState("networkidle");
     await checkScreen(page, `${path} with feedback`);
   }
+  await deleteAccount(page);
+});
+
+test("feedback on the first take and on a practice session", async ({
+  page,
+}) => {
+  test.slow();
+  await submitSignUp(page, 20);
+  await expect(page).toHaveURL(/\/welcome$/, { timeout: 30_000 });
+  await page.waitForLoadState("networkidle");
+  await agreeIfAsked(page);
+  await checkScreen(page, "welcome with feedback");
+  await page.locator('input[type="file"]').setInputFiles(minuteOfSilence());
+  await page.getByRole("button", { name: "Save take" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Your next fix" }),
+  ).toBeVisible(SLOW);
+  await expect(page.getByText(/^Start with:/)).toBeVisible(SLOW);
+  await checkScreen(page, "welcome, heard");
+
+  await page.goto("/practice");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Start" }).click();
+  await page.getByRole("button", { name: "Start speaking now" }).click();
+  await page.locator('input[type="file"]').setInputFiles(minuteOfSilence());
+  await page.getByRole("button", { name: "Save take" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Your next fix" }),
+  ).toBeVisible(SLOW);
+  await checkScreen(page, "session feedback");
   await deleteAccount(page);
 });

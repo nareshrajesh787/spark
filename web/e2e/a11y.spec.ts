@@ -1,6 +1,7 @@
 // Every screen that needs no feedback, checked with axe in both themes.
 import { checkScreen } from "./a11y";
 import {
+  agreeIfAsked,
   createTalk,
   deleteAccount,
   expect,
@@ -12,6 +13,8 @@ import {
   submitSignUp,
   test,
 } from "./support";
+
+const SLOW = { timeout: 60_000 };
 
 const PUBLIC = [
   "/",
@@ -120,5 +123,53 @@ test("signed-in screens", async ({ page }) => {
   await visit("/dashboard", "dashboard");
   await visit("/talks", "talks");
   await visit("/progress", "progress");
+  await deleteAccount(page);
+});
+
+test("the first visit and daily practice", async ({ page }) => {
+  test.slow();
+  await submitSignUp(page, 20);
+  await expect(page).toHaveURL(/\/welcome$/, { timeout: 30_000 });
+  await page.waitForLoadState("networkidle");
+  await agreeIfAsked(page);
+  await checkScreen(page, "welcome");
+  await recordUntil(page, /0:02/);
+  await checkScreen(page, "welcome, unsaved take");
+  await page.getByRole("button", { name: "Save take" }).click();
+  await expect(
+    page.getByRole("heading", { name: "That’s your first take" }),
+  ).toBeVisible(SLOW);
+  await checkScreen(page, "welcome, first take saved");
+
+  await page.goto("/practice");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("button", { name: "Start" })).toBeVisible();
+  await checkScreen(page, "practice");
+
+  // By keyboard: choosing a goal keeps focus where it was.
+  const goal = page.getByLabel("Days a week");
+  await goal.focus();
+  await goal.selectOption("5");
+  await expect(goal).toBeFocused();
+  await expect(goal).toBeEnabled();
+
+  // Stopped, so the time to prepare can't run out under the check.
+  await page.clock.install();
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByRole("timer")).toBeVisible();
+  await checkScreen(page, "session, getting ready");
+  await page.getByRole("button", { name: "Start speaking now" }).click();
+  await page.clock.resume();
+  await checkScreen(page, "session, recorder");
+  await recordUntil(page, /0:02/);
+  await checkScreen(page, "session, unsaved");
+  await page.getByRole("button", { name: "Save take" }).click();
+  await expect(page.getByText("Session saved.")).toBeVisible(SLOW);
+  await checkScreen(page, "session saved");
+
+  await page.goto("/dashboard");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("link", { name: "Practise now" })).toBeVisible();
+  await checkScreen(page, "dashboard with the week");
   await deleteAccount(page);
 });
