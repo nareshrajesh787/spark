@@ -39,8 +39,8 @@ export default async function PrivacyPage() {
           <li>
             Feedback: the words written down from a recording, measurements such
             as pace, pauses, fillers, pitch and loudness, the judgments and
-            notes, your questions to the coach and its answers, and predicted
-            audience questions.
+            notes, whether you found each fix right, your questions to the coach
+            and its answers, and predicted audience questions.
           </li>
           <li>
             Usage: how much audio was analysed and what it cost, to enforce

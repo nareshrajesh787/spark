@@ -283,6 +283,33 @@ export const analyses = pgTable(
   ],
 );
 
+export const FIX_RATINGS = ["helpful", "not-right"] as const;
+export type FixRating = (typeof FIX_RATINGS)[number];
+
+/** Whether the speaker found a fix right. Goes when the take does. */
+export const fixRatings = pgTable(
+  "fix_ratings",
+  {
+    takeId: uuid("take_id").notNull(),
+    userId: userId(),
+    /** The fix's place in the take's feedback, from 0. */
+    fixIndex: integer("fix_index").notNull(),
+    rating: text("rating", { enum: FIX_RATINGS }).notNull(),
+    /** Of the feedback that was rated. */
+    rubricVersion: text("rubric_version"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.takeId, table.fixIndex] }),
+    index("fix_ratings_user_id_idx").on(table.userId),
+    foreignKey({
+      columns: [table.takeId, table.userId],
+      foreignColumns: [takes.id, takes.userId],
+    }).onDelete("cascade"),
+  ],
+);
+
 /**
  * A question to the coach about a take, and its reply. The row is written before
  * the model is asked and only ever updated after, so a reply to a question

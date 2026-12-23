@@ -92,6 +92,13 @@
       "when": 1797995016886,
       "tag": "0012_must_verify_email",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797995561802,
+      "tag": "0013_fix_ratings",
+      "breakpoints": true
     }
   ]
 }
