@@ -32,6 +32,7 @@ describe("search and install files", () => {
         "/dashboard",
         "/talks",
         "/practice",
+        "/welcome",
         "/progress",
         "/settings",
       ],

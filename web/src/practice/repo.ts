@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { analyses, takes, weeklyGoals } from "@/db/schema";
 import type { HabitRecords } from "./habit";
+import { WELCOME } from "./library";
 
 /** Sessions listed on the practice page. */
 const SHOWN = 20;
@@ -35,6 +36,32 @@ export async function listSessions(db: Db, userId: string) {
     .orderBy(desc(takes.createdAt), desc(takes.id))
     .limit(SHOWN);
   return rows.reverse();
+}
+
+/** The user's latest first-visit take, if any, without its storage path. */
+export async function findWelcome(db: Db, userId: string) {
+  const [found] = await db
+    .select({
+      id: takes.id,
+      durationMs: takes.durationMs,
+      createdAt: takes.createdAt,
+      analysis: analyses.status,
+    })
+    .from(takes)
+    .leftJoin(
+      analyses,
+      and(eq(analyses.takeId, takes.id), eq(analyses.userId, takes.userId)),
+    )
+    .where(
+      and(
+        eq(takes.userId, userId),
+        isNull(takes.talkId),
+        eq(takes.promptId, WELCOME.id),
+      ),
+    )
+    .orderBy(desc(takes.createdAt), desc(takes.id))
+    .limit(1);
+  return found ?? null;
 }
 
 /** What the weekly habit is worked out from. */

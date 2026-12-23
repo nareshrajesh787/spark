@@ -298,6 +298,18 @@ export const LIBRARY: readonly Prompt[] = [
   ),
 ];
 
-const byId = new Map(LIBRARY.map((entry) => [entry.id, entry]));
+/** The first thing a new account is asked. Never a day's pick. */
+export const WELCOME: Prompt = {
+  id: "welcome",
+  format: "impromptu",
+  title: "Let’s hear you",
+  prompt: "Tell me about something you care about.",
+  goal: "Say what it is and why it matters to you. A minute is plenty; 30 seconds is enough.",
+  prepSec: 0,
+  speakSec: 60,
+  content: true,
+};
+
+const byId = new Map([...LIBRARY, WELCOME].map((entry) => [entry.id, entry]));
 
 export const findPrompt = (id: string): Prompt | null => byId.get(id) ?? null;

@@ -112,6 +112,8 @@ export function TakeRecorder({
     speakSec: number;
     /** Said about what is sent, in place of the talk's note. */
     note: ReactNode;
+    /** What leaving a narrow window's screen is called. */
+    leaveLabel?: string;
   };
   takeName: string;
   first: boolean;
@@ -326,7 +328,7 @@ export function TakeRecorder({
             className="inline-flex min-h-control-sm cursor-pointer items-center gap-1 rounded-md pr-3 text-sm font-semibold disabled:cursor-wait disabled:opacity-55"
           >
             <BackIcon />
-            Leave
+            {session?.leaveLabel ?? "Leave"}
           </button>
         )}
         <Badge>{takeName}</Badge>

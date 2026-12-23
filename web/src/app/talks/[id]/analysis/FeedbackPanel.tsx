@@ -64,7 +64,8 @@ export function FeedbackPanel({
   /** Where the delivery figures go when there is room beside the feedback. */
   deliverySlot?: HTMLElement | null;
   onRefresh: () => Promise<unknown>;
-  onClose: () => void;
+  /** Absent where the feedback is the page, and there is nothing to close. */
+  onClose?: () => void;
 }) {
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -112,7 +113,7 @@ export function FeedbackPanel({
       aria-labelledby={headingId}
       hidden={hidden}
       onKeyDown={(event) => {
-        if (event.key === "Escape") onClose();
+        if (event.key === "Escape") onClose?.();
       }}
       onFocus={({ target }) => {
         // On focus a browser only brings a text box's caret into view, which
@@ -129,7 +130,7 @@ export function FeedbackPanel({
       )}
     >
       <div className="flex flex-col gap-1 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between lg:gap-3">
-        {narrow && (
+        {narrow && onClose && (
           <button
             type="button"
             onClick={onClose}
@@ -147,7 +148,7 @@ export function FeedbackPanel({
         >
           Feedback on {name}
         </h2>
-        {!narrow && (
+        {!narrow && onClose && (
           <Button variant="ghost" size="sm" onClick={onClose}>
             <CloseIcon />
             Close feedback

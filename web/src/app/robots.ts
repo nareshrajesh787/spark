@@ -11,6 +11,7 @@ export default function robots(): MetadataRoute.Robots {
         "/dashboard",
         "/talks",
         "/practice",
+        "/welcome",
         "/progress",
         "/settings",
       ],

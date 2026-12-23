@@ -40,7 +40,7 @@ export default async function DashboardPage() {
       </div>
       <div className="mx-auto w-full max-w-6xl px-8 py-6 max-lg:hidden">
         <Dashboard talks={talks} recent={recent} week={week}>
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid items-start gap-4 xl:grid-cols-[22rem_minmax(0,1fr)]">
             <PracticeCard points={points} records={records} />
             {card()}
           </div>

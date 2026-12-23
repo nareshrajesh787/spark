@@ -28,6 +28,7 @@ export const config = {
     "/dashboard/:path*",
     "/talks/:path*",
     "/practice/:path*",
+    "/welcome",
     "/progress/:path*",
     "/settings/:path*",
   ],

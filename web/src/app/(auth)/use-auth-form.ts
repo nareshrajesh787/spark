@@ -18,6 +18,8 @@ export function useAuthForm(
   send: (field: (name: string) => string) => Promise<Result>,
   /** Which input a refusal is about. */
   locate: (message: string) => string | null,
+  /** Where success leads. */
+  destination = "/dashboard",
 ) {
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
@@ -50,7 +52,7 @@ export function useAuthForm(
     } catch {
       return fail(GENERIC_ERROR, null);
     }
-    router.push("/dashboard");
+    router.push(destination);
     // Drops anything the router cached while signed out.
     router.refresh();
   }

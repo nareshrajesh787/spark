@@ -27,6 +27,8 @@ export function SignUpForm() {
         birthDate: field("birthDate"),
       }),
     locate,
+    // A new account is heard first.
+    "/welcome",
   );
 
   return (
