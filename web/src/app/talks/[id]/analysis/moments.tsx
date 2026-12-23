@@ -210,7 +210,7 @@ export function PlayThisMoment({ moment }: { moment: Span }) {
       className="inline-flex min-h-control-md cursor-pointer flex-wrap items-center justify-center gap-x-2.5 self-stretch rounded-lg @md:self-start bg-coral px-5 py-2 font-bold text-oncoral ease-out hover:brightness-95 active:translate-y-px aria-disabled:cursor-not-allowed aria-disabled:opacity-55"
     >
       {on ? <StopIcon /> : <PlayIcon />}
-      <span>{label}</span>
+      <span>{label}</span>{" "}
       <span className="text-sm font-semibold tabular-nums">{times}</span>
     </button>
   );
@@ -246,7 +246,8 @@ export function MomentChip({
   return (
     <button
       type="button"
-      aria-label={`${on ? "Stop" : "Play"} ${of ? `${of}, ` : ""}${time} to ${clockMs(moment.endMs)}${detail ? `, ${detail}` : ""}`}
+      // What the chip shows stays in one piece, so it can be asked for by voice.
+      aria-label={`${on ? "Stop" : "Play"} ${of ? `${of}, ` : ""}${time}${detail ? ` ${detail}, ends` : " to"} ${clockMs(moment.endMs)}`}
       aria-disabled={silenced || undefined}
       onClick={() => toggle(moment)}
       className={cx(
@@ -260,7 +261,12 @@ export function MomentChip({
     >
       {on ? <StopIcon size={12} /> : <PlayIcon size={12} />}
       <span>{time}</span>
-      {detail && <span className="font-normal">{detail}</span>}
+      {detail && (
+        <>
+          {" "}
+          <span className="font-normal">{detail}</span>
+        </>
+      )}
     </button>
   );
 }
