@@ -93,7 +93,13 @@ export async function askWithRepair<T, R>(
 
 // Delivery
 
-type Finding = { penalty: number; note: string; moments: Span[] };
+export type Finding = {
+  /** The part of delivery it counts against; `time` is the talk's limit. */
+  skill: "pace" | "pausing" | "fillers" | "pitch" | "energy" | "time";
+  penalty: number;
+  note: string;
+  moments: Span[];
+};
 
 const PAUSE_STALL_MS = 1_000;
 /** An overrun this small is the time it takes to stop the recording. */
@@ -117,7 +123,8 @@ function fillerCluster(fillers: Span[]): Span[] {
 
 const span = ({ startMs, endMs }: Span): Span => ({ startMs, endMs });
 
-function findings(
+/** What measured delivery falls short in, against the norms of the talk type. */
+export function deliveryFindings(
   type: TalkType,
   measures: Measures,
   { pitch, loudness }: Acoustics,
@@ -135,6 +142,7 @@ function findings(
       fast ? b.wpm - a.wpm : a.wpm - b.wpm,
     );
     found.push({
+      skill: "pace",
       penalty: wpm < slowest * 0.8 || wpm > fastest * 1.2 ? 2 : 1,
       note: `That is ${fast ? "faster" : "slower"} than the usual ${slowest} to ${fastest}.`,
       moments: windows.slice(0, 1).map(span),
@@ -144,6 +152,7 @@ function findings(
   const rate = measures.fillers.length / minutes;
   if (rate > norms.fillersPerMinute.ok) {
     found.push({
+      skill: "fillers",
       penalty: rate > norms.fillersPerMinute.high ? 2 : 1,
       note: `Fillers came ${rate.toFixed(1)} times a minute.`,
       moments: fillerCluster(measures.fillers),
@@ -153,6 +162,7 @@ function findings(
   // A median of zero means no pitch could be read.
   if (pitch.medianHz > 0 && pitch.rangeSemitones < norms.pitchRangeSemitones) {
     found.push({
+      skill: "pitch",
       penalty: pitch.rangeSemitones < norms.pitchRangeSemitones * 0.65 ? 2 : 1,
       note: `Your pitch moved only ${pitch.rangeSemitones.toFixed(1)} semitones, which can sound flat.`,
       moments: [],
@@ -162,6 +172,7 @@ function findings(
   const faded = loudness.trailingOff;
   if (faded.length / minutes > 1) {
     found.push({
+      skill: "energy",
       penalty: faded.length / minutes > 3 ? 2 : 1,
       note: `Your voice trailed off at the end of ${faded.length} phrases.`,
       moments: faded.slice(0, 2).map(span),
@@ -174,6 +185,7 @@ function findings(
   );
   if (stalls.length / minutes > 2) {
     found.push({
+      skill: "pausing",
       penalty: stalls.length / minutes > 4 ? 2 : 1,
       note: `You stopped mid-phrase for a second or more ${stalls.length} times.`,
       moments: stalls.slice(0, 2).map(span),
@@ -185,6 +197,7 @@ function findings(
   ).length;
   if (measures.durationMs >= 60_000 && breaks / minutes < 2) {
     found.push({
+      skill: "pausing",
       penalty: 1,
       note: "You rarely paused between sentences.",
       moments: [],
@@ -194,6 +207,7 @@ function findings(
   if (measures.timeLimit === "over" && measures.overByMs > IGNORED_OVERRUN_MS) {
     const { overByMs, durationMs } = measures;
     found.push({
+      skill: "time",
       penalty: overByMs > norms.seriouslyOverMs ? 2 : 1,
       note: `You ran ${clockSeconds(Math.ceil(overByMs / 1000))} over the time limit.`,
       moments:
@@ -203,6 +217,7 @@ function findings(
     });
   } else if (measures.timeLimit === "under") {
     found.push({
+      skill: "time",
       penalty: 1,
       note: "You finished under the minimum time.",
       moments: [],
@@ -229,7 +244,7 @@ export function judgeDelivery(
   measures: Measures,
   acoustics: Acoustics,
 ): DimensionJudgment {
-  const found = findings(type, measures, acoustics);
+  const found = deliveryFindings(type, measures, acoustics);
   const inside = (moments: Span[]) =>
     moments
       .map((m) => clampMoment(m, measures.durationMs))

@@ -70,6 +70,7 @@ describe("sidebar", () => {
     ).toEqual([
       ["Dashboard", "/dashboard"],
       ["Talks", "/talks"],
+      ["Progress", "/progress"],
       ["Settings", "/settings"],
       ["New talk", "/talks/new"],
     ]);
@@ -91,7 +92,7 @@ describe("sidebar", () => {
     expect(current.map((link) => link.textContent)).toEqual([name]);
   });
 
-  it.each(["Practice", "Progress"])(
+  it.each(["Practice"])(
     "shows %s as coming soon, with nothing to follow or focus",
     (name) => {
       show("/dashboard");

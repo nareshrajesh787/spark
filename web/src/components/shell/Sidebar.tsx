@@ -12,7 +12,7 @@ const ENTRIES: { label: string; href?: string }[] = [
   { label: "Dashboard", href: "/dashboard" },
   { label: "Talks", href: "/talks" },
   { label: "Practice" },
-  { label: "Progress" },
+  { label: "Progress", href: "/progress" },
   { label: "Settings", href: "/settings" },
 ];
 
