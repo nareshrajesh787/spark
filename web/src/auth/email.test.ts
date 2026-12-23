@@ -213,7 +213,7 @@ describe("email verification and password reset", () => {
   });
 
   it("drops mail counts once their hour is over", async () => {
-    let time = new Date("2026-12-02T12:00:00Z");
+    const time = new Date("2026-12-02T12:00:00Z");
     auth = testAuth(db, { mail: mail(), now: () => time });
     await db
       .insert(rateLimit)
