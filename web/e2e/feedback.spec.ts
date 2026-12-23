@@ -73,8 +73,8 @@ test("progress, the result, and a moment of it played", async ({ page }) => {
       box.getBoundingClientRect().top - window.innerHeight + 8,
     );
   });
-  await panel.getByRole("button", { name: /matter most in this take/ }).focus();
-  await page.keyboard.press("Tab");
+  // From the last suggestion, as WebKit's Tab passes over buttons.
+  await panel.getByRole("button", { name: /sound like done well/ }).focus();
   await page.keyboard.press("Tab");
   await expect(question).toBeFocused();
   const box = (await question.boundingBox())!;

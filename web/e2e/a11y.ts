@@ -12,17 +12,13 @@ const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
  */
 export async function checkScreen(page: Page, screen: string) {
   await expect.soft(page, `${screen}: page title`).toHaveTitle(/\S/);
+  // Nothing caught part of the way through arriving or changing theme.
+  await page.addStyleTag({
+    content:
+      "*, ::before, ::after { animation: none !important; transition: none !important }",
+  });
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
-    // Nothing caught part of the way through arriving or changing theme.
-    await page.evaluate(() =>
-      Promise.all(
-        document
-          .getAnimations()
-          .filter((a) => a.effect?.getTiming().iterations !== Infinity)
-          .map((a) => a.finished.catch(() => {})),
-      ),
-    );
     const { violations } = await new AxeBuilder({ page })
       .withTags(TAGS)
       // The development server's own button.
