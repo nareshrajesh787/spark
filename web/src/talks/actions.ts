@@ -7,7 +7,12 @@ import { logSafely } from "@/auth/log";
 import { currentUser, requireUser, SIGNED_OUT } from "@/auth/session";
 import { getDb } from "@/db/client";
 import { parseTalkForm, type TalkFieldErrors } from "./form";
-import { createTalk, deleteTalk, updateTalkScript } from "./repo";
+import {
+  createTalk,
+  deleteTalk,
+  updateTalkDetails,
+  updateTalkScript,
+} from "./repo";
 import { scriptProblem } from "./schema";
 
 export type CreateTalkState = {
@@ -37,6 +42,34 @@ export async function createTalkAction(
     return { error: "We couldn’t save your talk. Try again." };
   }
   revalidatePath("/talks");
+  // Replaces the entry on top, which is the one the form adds to catch Back.
+  redirect(`/talks/${talkId}`, RedirectType.replace);
+}
+
+/**
+ * Saves the edit form over the signed-in user's talk, all but its script, then
+ * opens it. Never redirects to sign-in: the form holds what was typed.
+ */
+export async function updateTalkAction(
+  talkId: string,
+  formData: FormData,
+): Promise<CreateTalkState> {
+  const user = await currentUser(await headers(), { keepCookies: true });
+  if (!user) return { signedOut: true, error: SIGNED_OUT };
+  const parsed = parseTalkForm(formData);
+  if (!parsed.ok) return { errors: parsed.errors };
+  try {
+    if (!(await updateTalkDetails(getDb(), user.id, talkId, parsed.input))) {
+      return {
+        error: "We couldn’t find that talk. It may have been deleted.",
+      };
+    }
+  } catch (error) {
+    logSafely("error", "Saving the talk failed", error);
+    return { error: "We couldn’t save your changes. Try again." };
+  }
+  revalidatePath("/talks");
+  revalidatePath(`/talks/${talkId}`);
   // Replaces the entry on top, which is the one the form adds to catch Back.
   redirect(`/talks/${talkId}`, RedirectType.replace);
 }

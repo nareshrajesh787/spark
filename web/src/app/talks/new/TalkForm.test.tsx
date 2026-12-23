@@ -10,11 +10,14 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GuardedLink, NavGuardProvider } from "@/components/shell/nav-guard";
 import { testRouter, WithRouter } from "@/components/shell/testing";
-import { createTalkAction } from "@/talks/actions";
+import { createTalkAction, updateTalkAction } from "@/talks/actions";
 import { parseTalkForm } from "@/talks/form";
 import { TalkForm } from "./TalkForm";
 
-vi.mock("@/talks/actions", () => ({ createTalkAction: vi.fn() }));
+vi.mock("@/talks/actions", () => ({
+  createTalkAction: vi.fn(),
+  updateTalkAction: vi.fn(),
+}));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
   useRouter: () => testRouter,
@@ -402,5 +405,83 @@ describe("TalkForm", () => {
       ).toBeNull();
       expect(guarded()).toBe(true);
     });
+  });
+});
+
+describe("TalkForm for an existing talk", () => {
+  const talk = {
+    id: "talk-1",
+    title: "Q3 product pitch",
+    description: "Ask for one quarter.",
+    type: "pitch" as const,
+    audience: "Leadership",
+    goals: ["Slow down", "Land the ask"],
+    timeLimitMinSec: 240,
+    timeLimitMaxSec: 330,
+    talkDate: "2026-12-30",
+    // Not the type's default.
+    hasQa: false,
+  };
+
+  beforeEach(() => {
+    vi.mocked(updateTalkAction).mockReset().mockResolvedValue({});
+    window.history.replaceState(null, "");
+    vi.spyOn(window.history, "back").mockImplementation(popEntry);
+    vi.spyOn(window.history, "pushState");
+    render(
+      <WithRouter>
+        <NavGuardProvider>
+          <TalkForm talk={talk} />
+          <GuardedLink href="/talks">Away</GuardedLink>
+        </NavGuardProvider>
+      </WithRouter>,
+    );
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  async function saved() {
+    await click("Save changes");
+    await waitFor(() => expect(updateTalkAction).toHaveBeenCalledOnce());
+    const [id, data] = vi.mocked(updateTalkAction).mock.calls[0]!;
+    const parsed = parseTalkForm(data);
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
+    return { id, input: parsed.input };
+  }
+
+  it("is filled in, without the script, and saves what it holds", async () => {
+    expect(field(/title/i)).toHaveValue("Q3 product pitch");
+    expect(field(/minimum/i)).toHaveValue("4:00");
+    expect(field("Another goal")).toHaveValue("Land the ask");
+    expect(screen.queryByLabelText(/script/i)).not.toBeInTheDocument();
+
+    const { id, input } = await saved();
+
+    const { id: talkId, ...details } = talk;
+    expect(id).toBe(talkId);
+    expect(input).toMatchObject(details);
+  });
+
+  it("asks before leaving only once something has changed", () => {
+    expect(guarded()).toBe(false);
+
+    fill(/title/i, "Q4 product pitch");
+    expect(guarded()).toBe(true);
+    leave();
+    expect(question()).toHaveTextContent(/changes will be lost/i);
+
+    fill(/title/i, "Q3 product pitch");
+    expect(guarded()).toBe(false);
+  });
+
+  it("gives back the talk's own Q&A on choosing its type again", async () => {
+    choose("Interview answers");
+    expect(qa()).toBeChecked();
+    choose("Pitch");
+
+    expect(qa()).not.toBeChecked();
+    expect((await saved()).input.hasQa).toBe(false);
   });
 });

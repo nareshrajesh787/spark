@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 import { useIsDesktop } from "@/components/shell/use-is-desktop";
 import { BackLink } from "@/components/ui/BackLink";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClasses } from "@/components/ui/Button";
 import { Summary } from "@/components/ui/Summary";
 import { cx } from "@/components/ui/cx";
 import { practiceName, takeName, takeNames } from "@/takes/take-name";
@@ -16,6 +16,7 @@ import type { TalkType } from "@/talks/schema";
 import { TalkCountdown } from "@/talks/TalkCountdown";
 import type { Question } from "@/analysis/questions";
 import { BackGuardProvider, useBackGuard } from "@/components/shell/back-guard";
+import { GuardedLink } from "@/components/shell/nav-guard";
 import { FeedbackPanel } from "./analysis/FeedbackPanel";
 import { useAnalyses } from "./analysis/use-analyses";
 import { CompareTakes, type NamedTake } from "./CompareTakes";
@@ -238,6 +239,15 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
               )}
             </ul>
           </div>
+          <GuardedLink
+            href={`/talks/${talk.id}/edit`}
+            className={cx(
+              buttonClasses({ variant: "ghost", size: "sm" }),
+              "mb-4 self-start lg:mb-0",
+            )}
+          >
+            Edit details
+          </GuardedLink>
           {first && (
             <PrivacyNote analysis={privacy} className="mb-4 lg:hidden" />
           )}

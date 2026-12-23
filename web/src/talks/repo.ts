@@ -50,6 +50,29 @@ export async function getTalk(
 }
 
 /**
+ * Changes everything written about the talk except its script, which has its
+ * own editor. False, changing nothing, if the talk isn't the user's. Analyses
+ * keep the talk as it was.
+ */
+export async function updateTalkDetails(
+  db: Db,
+  userId: string,
+  talkId: string,
+  input: TalkInput,
+): Promise<boolean> {
+  if (!isUuid(talkId)) return false;
+  // Re-parsing strips unknown keys, so input can't set `userId`, `id`, etc.
+  const values: Partial<TalkInput> = talkInputSchema.parse(input);
+  delete values.script;
+  const changed = await db
+    .update(talks)
+    .set(values)
+    .where(ownTalk(userId, talkId))
+    .returning({ id: talks.id });
+  return changed.length > 0;
+}
+
+/**
  * Replaces the talk's script. False, changing nothing, if the talk isn't the
  * user's or the script can't be saved.
  */
