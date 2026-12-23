@@ -19,6 +19,7 @@ import { BackGuardProvider, useBackGuard } from "@/components/shell/back-guard";
 import { FeedbackPanel } from "./analysis/FeedbackPanel";
 import { useAnalyses } from "./analysis/use-analyses";
 import { CompareTakes, type NamedTake } from "./CompareTakes";
+import { CountdownPlan } from "./CountdownPlan";
 import { PrivacyNote } from "./PrivacyNote";
 import { Questions, useQuestions } from "./Questions";
 import { ScriptPanel } from "./ScriptPanel";
@@ -49,6 +50,8 @@ type TalkScreenProps = {
     used: boolean;
     /** The talk's predicted questions, empty before any were asked for. */
     questions?: Question[];
+    /** The fixes of the latest feedback, for the plan up to talk day. */
+    fixTitles?: string[];
   };
 };
 
@@ -347,6 +350,12 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
             hidden={aside}
             className="flex flex-1 flex-col gap-6 lg:gap-5"
           >
+            <CountdownPlan
+              talkDate={talk.talkDate}
+              hasQa={talk.hasQa}
+              takes={takes}
+              fixTitles={analysis?.fixTitles ?? []}
+            />
             <TakesList
               takes={takes}
               savedNotice={returned === "saved" ? "Take saved." : ""}
