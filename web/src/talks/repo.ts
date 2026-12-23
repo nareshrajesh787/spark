@@ -5,7 +5,12 @@ import type { Db } from "@/db/client";
 import { takes, talks, type Talk } from "@/db/schema";
 import { releaseUploads } from "@/takes/quota";
 import { deleteBlobs } from "@/takes/storage";
-import { scriptSchema, talkInputSchema, type TalkInput } from "./schema";
+import {
+  scriptSchema,
+  talkInputSchema,
+  wrapUpSchema,
+  type TalkInput,
+} from "./schema";
 
 export type { Talk };
 
@@ -87,6 +92,27 @@ export async function updateTalkScript(
   const changed = await db
     .update(talks)
     .set({ script: parsed.data })
+    .where(ownTalk(userId, talkId))
+    .returning({ id: talks.id });
+  return changed.length > 0;
+}
+
+/**
+ * Saves how the talk went. False, changing nothing, if the talk isn't the
+ * user's or what was said can't be saved.
+ */
+export async function updateTalkWrapUp(
+  db: Db,
+  userId: string,
+  talkId: string,
+  input: unknown,
+): Promise<boolean> {
+  const parsed = wrapUpSchema.safeParse(input);
+  if (!isUuid(talkId) || !parsed.success) return false;
+  const { rating, note } = parsed.data;
+  const changed = await db
+    .update(talks)
+    .set({ wrapUpRating: rating, wrapUpNote: note || null })
     .where(ownTalk(userId, talkId))
     .returning({ id: talks.id });
   return changed.length > 0;

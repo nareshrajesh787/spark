@@ -138,19 +138,9 @@ export type Previous = {
   fixTitles: string[];
 };
 
-/**
- * The latest finished analysis of an earlier take of the same talk, named by
- * that take's place in the talk. Practice answers are neither compared nor
- * counted. No provider is asked.
- */
-async function findPrevious(db: Db, row: Analysis): Promise<Previous | null> {
-  if (row.status !== "done") return null;
-  const [own] = await db
-    .select({ talkId: takes.talkId })
-    .from(takes)
-    .where(and(eq(takes.id, row.takeId), eq(takes.userId, row.userId)));
-  if (!own?.talkId) return null;
-  const all = await db
+/** The talk's full takes and their analyses, oldest first. Not practice. */
+function fullTakes(db: Db, userId: string, talkId: string) {
+  return db
     .select({
       takeId: takes.id,
       status: analyses.status,
@@ -164,31 +154,79 @@ async function findPrevious(db: Db, row: Analysis): Promise<Previous | null> {
     )
     .where(
       and(
-        eq(takes.userId, row.userId),
-        eq(takes.talkId, own.talkId),
+        eq(takes.userId, userId),
+        eq(takes.talkId, talkId),
         eq(takes.kind, "talk"),
       ),
     )
     .orderBy(asc(takes.createdAt), asc(takes.id));
+}
+
+/** What a finished analysis said, or null unless it covers every dimension. */
+function results({
+  status,
+  judgment,
+  coaching,
+}: Awaited<ReturnType<typeof fullTakes>>[number]) {
+  if (status !== "done" || !judgment || !coaching) return null;
+  const levels = {} as Record<Dimension, Level>;
+  for (const name of DIMENSIONS) {
+    const found = judgment.dimensions.find((d) => d.name === name);
+    if (!found) return null;
+    levels[name] = found.level;
+  }
+  return { levels, fixTitles: coaching.fixes.map((fix) => fix.title) };
+}
+
+/**
+ * The latest finished analysis of an earlier take of the same talk, named by
+ * that take's place in the talk. Practice answers are neither compared nor
+ * counted. No provider is asked.
+ */
+async function findPrevious(db: Db, row: Analysis): Promise<Previous | null> {
+  if (row.status !== "done") return null;
+  const [own] = await db
+    .select({ talkId: takes.talkId })
+    .from(takes)
+    .where(and(eq(takes.id, row.takeId), eq(takes.userId, row.userId)));
+  if (!own?.talkId) return null;
+  const all = await fullTakes(db, row.userId, own.talkId);
   // -1 for a practice answer, which is compared with nothing.
   const at = all.findIndex((found) => found.takeId === row.takeId);
   for (let index = at - 1; index >= 0; index--) {
-    const { judgment, coaching, status } = all[index]!;
-    if (status !== "done" || !judgment || !coaching) continue;
-    const levels = {} as Record<Dimension, Level>;
-    for (const name of DIMENSIONS) {
-      const found = judgment.dimensions.find((d) => d.name === name);
-      if (!found) break;
-      levels[name] = found.level;
-    }
-    if (Object.keys(levels).length < DIMENSIONS.length) continue;
-    return {
-      takeName: takeName(index),
-      levels,
-      fixTitles: coaching.fixes.map((fix) => fix.title),
-    };
+    const found = results(all[index]!);
+    if (found) return { takeName: takeName(index), ...found };
   }
   return null;
+}
+
+/** How the talk's analysed full takes have moved. */
+export type Progression = {
+  first: Record<Dimension, Level>;
+  /** Null while only one take has been analysed. */
+  latest: Record<Dimension, Level> | null;
+  /** From the latest analysis. */
+  fixTitles: string[];
+};
+
+/** Null while no full take of the user's talk has a finished analysis. */
+export async function getProgression(
+  db: Db,
+  userId: string,
+  talkId: string,
+): Promise<Progression | null> {
+  if (!z.guid().safeParse(talkId).success) return null;
+  const found = (await fullTakes(db, userId, talkId)).flatMap(
+    (take) => results(take) ?? [],
+  );
+  const first = found[0];
+  const last = found.at(-1);
+  if (!first || !last) return null;
+  return {
+    first: first.levels,
+    latest: found.length > 1 ? last.levels : null,
+    fixTitles: last.fixTitles,
+  };
 }
 
 export type AnalysisView = ReturnType<typeof toView>;

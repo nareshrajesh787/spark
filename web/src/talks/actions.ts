@@ -12,6 +12,7 @@ import {
   deleteTalk,
   updateTalkDetails,
   updateTalkScript,
+  updateTalkWrapUp,
 } from "./repo";
 import { scriptProblem } from "./schema";
 
@@ -107,6 +108,27 @@ export async function saveScript(
     ok: false,
     error: "We couldn’t find that talk. It may have been deleted.",
   };
+}
+
+/**
+ * Saves how the signed-in user's talk went. Like `saveScript`, never redirects
+ * or revalidates: the caller refreshes the page.
+ */
+export async function saveWrapUp(
+  talkId: string,
+  input: { rating: string; note: string },
+): Promise<SaveScriptResult> {
+  const user = await currentUser(await headers(), { keepCookies: true });
+  if (!user) return { ok: false, signedOut: true, error: SIGNED_OUT };
+  const failed = "We couldn’t save that. Try again.";
+  try {
+    if (await updateTalkWrapUp(getDb(), user.id, talkId, input)) {
+      return { ok: true };
+    }
+  } catch (error) {
+    logSafely("error", "Saving the wrap-up failed", error);
+  }
+  return { ok: false, error: failed };
 }
 
 export type RemoveTalkState = {

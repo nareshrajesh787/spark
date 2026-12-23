@@ -18,7 +18,7 @@ import type { Coaching, Judgment } from "../analysis/judgments";
 import type { Question } from "../analysis/questions";
 import type { Transcribed } from "../analysis/providers/transcriber";
 import type { Acoustics, Alignment, Measures } from "../analysis/types";
-import { TALK_TYPES, type TalkType } from "../talks/schema";
+import { TALK_TYPES, WRAP_UP_RATINGS, type TalkType } from "../talks/schema";
 
 const createdAt = () =>
   timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -122,6 +122,9 @@ export const talks = pgTable(
     timeLimitMaxSec: integer("time_limit_max_sec"),
     talkDate: date("talk_date", { mode: "string" }),
     hasQa: boolean("has_qa").notNull().default(true),
+    /** Said after talk day; null until then. */
+    wrapUpRating: text("wrap_up_rating", { enum: WRAP_UP_RATINGS }),
+    wrapUpNote: text("wrap_up_note"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

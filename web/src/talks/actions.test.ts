@@ -12,6 +12,7 @@ import {
   createTalkAction,
   removeTalk,
   saveScript,
+  saveWrapUp,
   updateTalkAction,
 } from "./actions";
 
@@ -313,6 +314,80 @@ describe("updateTalkAction", () => {
       await updateTalkAction(talkId, form({ title: "secret-title" })),
     ).toStrictEqual({ error: "We couldn’t save your changes. Try again." });
     expect(logged()).not.toContain("secret-title");
+  });
+});
+
+describe("saveWrapUp", () => {
+  const signedIn = useSignedInUser();
+
+  async function talkFor(owner: string) {
+    const [talk] = await signedIn.db
+      .insert(talks)
+      .values({ userId: owner, title: "Mine" })
+      .returning();
+    return talk!.id;
+  }
+  const stored = async () => {
+    const [talk] = await signedIn.db.select().from(talks);
+    return [talk!.wrapUpRating, talk!.wrapUpNote];
+  };
+
+  it("saves, then replaces, how the talk went", async () => {
+    const talkId = await talkFor(signedIn.userId);
+
+    expect(
+      await saveWrapUp(talkId, { rating: "better", note: " Went well. " }),
+    ).toStrictEqual({ ok: true });
+    expect(await stored()).toStrictEqual(["better", "Went well."]);
+
+    await saveWrapUp(talkId, { rating: "rougher", note: "" });
+    expect(await stored()).toStrictEqual(["rougher", null]);
+  });
+
+  it.each([
+    ["an unknown rating", { rating: "great", note: "" }],
+    ["a long note", { rating: "same", note: "x".repeat(501) }],
+    ["a NUL", { rating: "same", note: "a\u0000b" }],
+    ["nothing", null],
+  ])("refuses %s", async (_name, input) => {
+    const talkId = await talkFor(signedIn.userId);
+
+    expect(await saveWrapUp(talkId, input as never)).toMatchObject({
+      ok: false,
+    });
+    expect(await stored()).toStrictEqual([null, null]);
+  });
+
+  it("can't change another user's talk", async () => {
+    await signedIn.db
+      .insert(user)
+      .values({ id: "other", name: "other", email: "other@example.test" });
+    const talkId = await talkFor("other");
+
+    expect(
+      await saveWrapUp(talkId, { rating: "same", note: "" }),
+    ).toMatchObject({ ok: false });
+    expect(await stored()).toStrictEqual([null, null]);
+  });
+
+  it("asks a signed-out visitor to sign in", async () => {
+    const talkId = await talkFor(signedIn.userId);
+    request.cookie = "";
+
+    expect(
+      await saveWrapUp(talkId, { rating: "same", note: "" }),
+    ).toStrictEqual({ ok: false, signedOut: true, error: SIGNED_OUT });
+  });
+
+  it("says so when saving fails, without logging the note", async () => {
+    const talkId = await talkFor(signedIn.userId);
+    const logged = captureConsole();
+    await signedIn.db.execute(sql`alter table "talks" rename to "talks_gone"`);
+
+    expect(
+      await saveWrapUp(talkId, { rating: "same", note: "secret-note" }),
+    ).toStrictEqual({ ok: false, error: "We couldn’t save that. Try again." });
+    expect(logged()).not.toContain("secret-note");
   });
 });
 

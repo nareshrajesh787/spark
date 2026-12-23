@@ -25,6 +25,7 @@ import { Questions, useQuestions } from "./Questions";
 import { ScriptPanel } from "./ScriptPanel";
 import { TakeRecorder } from "./TakeRecorder";
 import { TakesList, type TakeSummary } from "./TakesList";
+import { WrapUp, type WrapUpData } from "./WrapUp";
 
 export type TalkSummary = {
   id: string;
@@ -44,6 +45,8 @@ type TalkScreenProps = {
   userId: string;
   talk: TalkSummary;
   takes: TakeSummary[];
+  /** What was said after talk day, and how the takes moved. */
+  wrapUp?: WrapUpData;
   /** Given only while analysis is switched on. */
   analysis?: {
     /** Whether this account has had a take analysed before. */
@@ -65,7 +68,13 @@ export function TalkScreen(props: TalkScreenProps) {
  * The talk page. On a wide window the script sits beside the recorder; on a
  * narrow one the recorder is a screen of its own, opened from the page.
  */
-function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
+function TalkWorkspace({
+  userId,
+  talk,
+  takes,
+  wrapUp,
+  analysis,
+}: TalkScreenProps) {
   const router = useRouter();
   const isDesktop = useIsDesktop();
   /** The recorder is to stay, and fills a narrow window. */
@@ -320,6 +329,16 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
             readingScreen && "max-lg:hidden",
           )}
         >
+          {wrapUp && talk.talkDate && (
+            // Only hidden while away, so a note half written is kept.
+            <div hidden={aside} className="empty:hidden">
+              <WrapUp
+                talk={{ ...talk, talkDate: talk.talkDate }}
+                takes={takes}
+                {...wrapUp}
+              />
+            </div>
+          )}
           {/* One place at every width, so resizing never remounts it. */}
           {(isDesktop || recording) && (
             <TakeRecorder

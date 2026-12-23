@@ -16,6 +16,7 @@ import { BackGuardProvider, useBackGuard } from "@/components/shell/back-guard";
 import { useNavGuard } from "@/components/shell/nav-guard";
 import { useUnloadWarning } from "@/components/shell/use-unload-warning";
 import { Button } from "@/components/ui/Button";
+import { Chip } from "@/components/ui/Chip";
 import { cx } from "@/components/ui/cx";
 import { Field } from "@/components/ui/Field";
 import {
@@ -81,23 +82,6 @@ const hasTyping = (form: HTMLFormElement) => {
   const data = new FormData(form);
   return TYPED.some((name) => String(data.get(name) ?? "").trim());
 };
-
-/** A pill that stands for a visually hidden radio or checkbox. */
-function Chip({
-  children,
-  ...input
-}: React.ComponentProps<"input"> & { children: ReactNode }) {
-  return (
-    <label className="relative inline-flex min-h-control-sm cursor-pointer items-center rounded-full border-2 border-control bg-surf px-4 py-1.5 text-sm font-semibold ease-out has-checked:border-ink has-checked:bg-ink has-checked:text-bg has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-focus">
-      <input
-        {...input}
-        // Covers the pill, so it stays clickable and scrolls into view.
-        className="absolute inset-0 cursor-pointer appearance-none rounded-full opacity-0"
-      />
-      {children}
-    </label>
-  );
-}
 
 function Group({ legend, children }: { legend: string; children: ReactNode }) {
   return (

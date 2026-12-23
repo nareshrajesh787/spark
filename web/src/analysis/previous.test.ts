@@ -5,7 +5,7 @@ import { analyses, takes, talks } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import { seedUsers } from "@/takes/testing";
 import type { Judgment } from "./judgments";
-import { getAnalysis } from "./repo";
+import { getAnalysis, getProgression } from "./repo";
 import { SCRIPT } from "./pipeline-testing";
 
 const judgment = (levels: [number, number, number]): Judgment => ({
@@ -205,5 +205,55 @@ describe("the previous take an analysis is compared with", () => {
     expect((await getAnalysis(db, "me", lonely))?.previous?.takeName).toBe(
       "Baseline",
     );
+  });
+
+  describe("and the progression across a talk", () => {
+    const levels = (
+      content: number,
+      organization: number,
+      delivery: number,
+    ) => ({
+      Content: content,
+      Organization: organization,
+      Delivery: delivery,
+    });
+
+    it("runs from the first to the latest analysed full take", async () => {
+      const talk = await newTalk();
+      await add("me", talk.id, 0); // not analysed
+      await add("me", talk.id, 1, { levels: [1, 2, 2], fixes: ["Old"] });
+      await add("me", talk.id, 2, { levels: [5, 5, 5] });
+      await add("me", talk.id, 3, {
+        levels: [3, 3, 4],
+        fixes: ["Slow down", "End strongly"],
+      });
+      await add("me", talk.id, 4, { status: "failed" });
+      await add("me", talk.id, 5, { levels: [1, 1, 1] }, "practice");
+
+      expect(await getProgression(db, "me", talk.id)).toStrictEqual({
+        first: levels(1, 2, 2),
+        latest: levels(3, 3, 4),
+        fixTitles: ["Slow down", "End strongly"],
+      });
+    });
+
+    it("has no latest with only one analysed take", async () => {
+      const talk = await newTalk();
+      await add("me", talk.id, 0, { levels: [1, 2, 3] });
+
+      expect(await getProgression(db, "me", talk.id)).toMatchObject({
+        first: levels(1, 2, 3),
+        latest: null,
+      });
+    });
+
+    it("is null without one, and for someone else's talk", async () => {
+      const talk = await newTalk();
+      await add("me", talk.id, 0, { levels: [1, 2, 3] });
+
+      expect(await getProgression(db, "other", talk.id)).toBeNull();
+      expect(await getProgression(db, "me", (await newTalk()).id)).toBeNull();
+      expect(await getProgression(db, "me", "nope")).toBeNull();
+    });
   });
 });
