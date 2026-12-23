@@ -120,11 +120,11 @@ const total = (counted: Map<unknown, number>) =>
 export const audioMsThisMonth = async (db: Db, userId: string, now: Date) =>
   total(await audioThisMonth(db, userId, now));
 
-/** What is left of the account's allowance, in whole minutes, and until when. */
+/** What is left of the account's allowance, and until when. */
 export async function allowanceLeft(db: Db, userId: string, now: Date) {
   const left = MONTHLY_AUDIO_MS - (await audioMsThisMonth(db, userId, now));
   return {
-    minutesLeft: Math.max(0, Math.floor(left / 60_000)),
+    msLeft: Math.max(0, left),
     resetsAt: monthStart(now, 1).toISOString(),
   };
 }

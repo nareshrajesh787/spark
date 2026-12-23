@@ -34,15 +34,19 @@ import { useUnloadWarning } from "@/components/shell/use-unload-warning";
 const LOSE = "Leave without saving? This recording will be lost.";
 
 /** What is left of the month's feedback minutes, and when they reset. */
-export type Allowance = { minutesLeft: number; resetsAt: string };
+export type Allowance = { msLeft: number; resetsAt: string };
 
-function MinutesLeft({ minutesLeft, resetsAt }: Allowance) {
+function MinutesLeft({ msLeft, resetsAt }: Allowance) {
   const reset = monthDay(new Date(resetsAt));
+  const minutes = Math.floor(msLeft / 60_000);
+  const none = `You can still record and save. Your minutes reset ${reset}.`;
   return (
     <p className="max-w-sm text-xs text-muted">
-      {minutesLeft > 0
-        ? `${minutesLeft} ${minutesLeft === 1 ? "minute" : "minutes"} of feedback left this month. It resets ${reset}.`
-        : `Less than a minute of feedback left this month. You can still record and save. Your minutes reset ${reset}.`}
+      {minutes > 0
+        ? `${minutes} ${minutes === 1 ? "minute" : "minutes"} of feedback left this month. It resets ${reset}.`
+        : msLeft > 0
+          ? `Less than a minute of feedback left this month. ${none}`
+          : `No feedback minutes left this month. ${none}`}
     </p>
   );
 }
@@ -354,10 +358,11 @@ export function TakeRecorder({
           {talk.title}
         </h1>
       )}
-      {(first || privacy === "new") && (
+      {/* The consent card says this itself. */}
+      {agreed && (first || privacy === "new") && (
         <PrivacyNote analysis={privacy} className="max-w-sm text-muted" />
       )}
-      {allowance && <MinutesLeft {...allowance} />}
+      {agreed && !recording && allowance && <MinutesLeft {...allowance} />}
 
       {prompt && (
         <div

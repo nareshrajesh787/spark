@@ -25,8 +25,8 @@ export default async function SignUpPage({
       <SignUpForm />
       {googleCredentials(process.env) && <GoogleButton />}
       <AltLink>
-        Read how Spark handles your data: <Link href="/privacy">Privacy</Link>{" "}
-        and <Link href="/terms">Terms</Link>
+        <Link href="/privacy">Privacy</Link> and{" "}
+        <Link href="/terms">Terms</Link>
       </AltLink>
       <AltLink>
         Already have an account? <Link href="/sign-in">Sign in</Link>

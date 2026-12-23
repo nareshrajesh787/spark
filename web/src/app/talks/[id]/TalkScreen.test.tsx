@@ -458,7 +458,7 @@ describe("the feedback minutes left, by the recorder", () => {
     vi.useRealTimers();
   });
 
-  const open = async (minutesLeft: number) => {
+  const open = async (msLeft: number) => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-02T15:00:00Z"));
     installFakeRecording();
@@ -470,7 +470,7 @@ describe("the feedback minutes left, by the recorder", () => {
         takes={[]}
         analysis={{
           used: true,
-          allowance: { minutesLeft, resetsAt: "2027-01-01T00:00:00.000Z" },
+          allowance: { msLeft, resetsAt: "2027-01-01T00:00:00.000Z" },
         }}
       />,
       { wrapper: NavGuardProvider },
@@ -479,7 +479,7 @@ describe("the feedback minutes left, by the recorder", () => {
   };
 
   it("says how many and when they reset", async () => {
-    await open(12);
+    await open(12.5 * 60_000);
 
     expect(
       screen.getByText(/12 minutes of feedback left this month/),
@@ -487,17 +487,33 @@ describe("the feedback minutes left, by the recorder", () => {
   });
 
   it("says one minute in the singular", async () => {
-    await open(1);
+    await open(60_000);
 
     expect(screen.getByText(/1 minute of feedback left/)).toBeInTheDocument();
+  });
+
+  it("says when less than a minute is left", async () => {
+    await open(59_000);
+
+    expect(
+      screen.getByText(/Less than a minute of feedback left/),
+    ).toHaveTextContent("still record and save");
   });
 
   it("says a take can still be saved when none are left", async () => {
     await open(0);
 
     expect(
-      screen.getByText(/Less than a minute of feedback left/),
+      screen.getByText(/No feedback minutes left this month/),
     ).toHaveTextContent("still record and save");
+  });
+
+  it("gets out of the way while recording", async () => {
+    await open(12 * 60_000);
+    await click("Start recording");
+
+    expect(screen.getByRole("button", { name: /Stop/ })).toBeInTheDocument();
+    expect(screen.queryByText(/of feedback left/)).not.toBeInTheDocument();
   });
 });
 
@@ -528,6 +544,32 @@ describe("before the first recording", () => {
       "href",
       "/privacy",
     );
+  });
+
+  it("says it once: no privacy note or minutes beside the card", async () => {
+    render(
+      <TalkScreen
+        userId="u1"
+        talk={talk}
+        takes={[]}
+        consented={false}
+        analysis={{
+          used: false,
+          allowance: { msLeft: 60_000, resetsAt: "2027-01-01T00:00:00.000Z" },
+        }}
+      />,
+      { wrapper: NavGuardProvider },
+    );
+    await click("Record a take");
+
+    expect(screen.queryByText(/minute of feedback/)).toBeNull();
+    expect(screen.queryByText(/AssemblyAI/)).toBeNull();
+
+    await act(async () => fireEvent.click(box()));
+    await click("Agree and continue");
+
+    expect(screen.getByText(/minute of feedback/)).toBeInTheDocument();
+    expect(screen.getByText(/AssemblyAI/)).toBeInTheDocument();
   });
 
   it("does not take an unticked box for agreement", async () => {

@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { authClient } from "@/auth/auth-client";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
-import { Notice } from "../AuthShell";
+import { focusOnMount, Notice } from "../AuthShell";
 import { GENERIC_ERROR } from "../use-auth-form";
 
 export const TOO_MANY = "Too many tries. Wait a while, then try again.";
@@ -35,10 +35,12 @@ export function ForgotPasswordForm() {
   if (sent) {
     // The same whether or not there is an account.
     return (
-      <Notice>
-        If there is an account for that address, we’ve sent it a link. It works
-        for an hour.
-      </Notice>
+      <div ref={focusOnMount} tabIndex={-1} className="rounded-lg">
+        <Notice>
+          If there is an account for that address, we’ve sent it a link. It
+          works for an hour.
+        </Notice>
+      </div>
     );
   }
   return (

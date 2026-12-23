@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { captureConsole } from "@/auth/console-testing";
+import { CONSENT_VERSION } from "@/consent/version";
 import type { Db } from "@/db/client";
-import { analyses, mustVerifyEmail, talks, user } from "@/db/schema";
+import { analyses, consents, mustVerifyEmail, talks, user } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import { seedUsers } from "@/takes/testing";
 import { audioMsThisMonth, reserveSpend } from "./limits";
@@ -116,6 +117,32 @@ describe("starting an analysis", () => {
     });
     expect(await getAnalysis(db, "user-b", take.id)).toBeNull();
     expect(launch).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends nothing without consent to the current terms", async () => {
+    const take = await newTake();
+    await db.update(consents).set({ version: "2000-01-01" });
+    const refused = { status: "consent-needed" };
+
+    expect(await startAnalysis(db, "user-a", take.id, options())).toEqual(
+      refused,
+    );
+    expect(await db.select().from(analyses)).toEqual([]);
+
+    await db.update(consents).set({ version: CONSENT_VERSION });
+    await startAnalysis(db, "user-a", take.id, options());
+    await db.update(analyses).set({ status: "failed" });
+    await db.delete(consents);
+    launch.mockClear();
+
+    expect(await retryAnalysis(db, "user-a", take.id, options())).toEqual(
+      refused,
+    );
+    expect(await analysisOf(db, take.id)).toMatchObject({
+      status: "failed",
+      run: 1,
+    });
+    expect(launch).not.toHaveBeenCalled();
   });
 
   it("records a run that couldn't be launched, so it can be retried", async () => {

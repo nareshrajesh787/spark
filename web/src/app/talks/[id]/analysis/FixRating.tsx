@@ -56,7 +56,7 @@ export function FixRating({
       aria-label={`Was this right? ${title}`}
       className="flex flex-wrap items-center gap-2"
     >
-      <span aria-hidden="true" className="mr-1 text-sm font-semibold">
+      <span aria-hidden="true" className="w-full text-sm font-semibold">
         Was this right?
       </span>
       {CHOICES.map(([rating, label]) => (

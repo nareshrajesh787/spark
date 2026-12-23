@@ -21,7 +21,8 @@ import { Transcript } from "./Transcript";
 import type { AnalysisData } from "./types";
 import type { Entry } from "./use-analyses";
 
-type Trouble = "signed-out" | "unreachable" | "gone" | "start" | "off";
+type Trouble =
+  "signed-out" | "unreachable" | "gone" | "start" | "off" | "consent";
 
 const TROUBLES: Record<Trouble, string> = {
   "signed-out":
@@ -30,6 +31,8 @@ const TROUBLES: Record<Trouble, string> = {
   gone: "This take’s feedback is no longer available. Reload the page.",
   start: "We couldn’t start your feedback. Try again.",
   off: "Feedback isn’t available right now.",
+  consent:
+    "Before this take is sent for feedback, open the recorder and agree to the terms.",
 };
 
 /**
@@ -79,6 +82,7 @@ export function FeedbackPanel({
         const { status } = await requestAnalysis(take.id);
         if (status === "signed-out") return setRefused("signed-out");
         if (status === "disabled") return setRefused("off");
+        if (status === "consent-needed") return setRefused("consent");
         if (status === "not-found") return setRefused("gone");
         if (status === "failed") setRefused("start");
       } catch (thrown) {

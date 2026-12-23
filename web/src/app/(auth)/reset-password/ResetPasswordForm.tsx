@@ -5,12 +5,14 @@ import { useState, type FormEvent } from "react";
 import { authClient } from "@/auth/auth-client";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
+import { focusOnMount, LINK_SPENT, Notice } from "../AuthShell";
 import { GENERIC_ERROR } from "../use-auth-form";
 
 export function ResetPasswordForm({ token }: { token: string }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [spent, setSpent] = useState(false);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -22,6 +24,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
     try {
       const result = await authClient.resetPassword({ newPassword, token });
       if (!result.error) return router.push("/sign-in?reset=done");
+      if (result.error.code === "INVALID_TOKEN") return setSpent(true);
       setError(result.error.message || GENERIC_ERROR);
     } catch {
       setError(GENERIC_ERROR);
@@ -29,6 +32,13 @@ export function ResetPasswordForm({ token }: { token: string }) {
     setPending(false);
   }
 
+  if (spent) {
+    return (
+      <div ref={focusOnMount} tabIndex={-1} className="rounded-lg">
+        <Notice tone="alert">{LINK_SPENT}</Notice>
+      </div>
+    );
+  }
   return (
     <form
       method="post"
@@ -36,7 +46,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
       onSubmit={onSubmit}
       className="flex flex-col gap-3"
     >
-      <Field label="New password">
+      <Field label="New password" error={error}>
         <input
           type="password"
           name="password"
@@ -46,11 +56,6 @@ export function ResetPasswordForm({ token }: { token: string }) {
           required
         />
       </Field>
-      {error && (
-        <p role="alert" className="text-sm font-semibold text-danger">
-          {error}
-        </p>
-      )}
       <Button type="submit" size="lg" loading={pending} className="mt-2">
         Save new password
       </Button>

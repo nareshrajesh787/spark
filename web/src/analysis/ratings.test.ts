@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { captureConsole } from "@/auth/console-testing";
 import { currentUser } from "@/auth/session";
 import type { Db } from "@/db/client";
 import { analyses, fixRatings, takes } from "@/db/schema";
@@ -89,6 +90,13 @@ describe("rating a fix", () => {
       error: "signed out",
     });
     expect(await stored()).toEqual([]);
+  });
+
+  it("refuses an id that is no id without asking the database", async () => {
+    const logged = captureConsole();
+
+    expect((await rateFix("nonsense", 0, "helpful")).error).toBeTruthy();
+    expect(logged()).toBe("");
   });
 
   it("goes with the take", async () => {

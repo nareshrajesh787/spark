@@ -9,7 +9,7 @@ import { FIX_RATINGS, fixRatings, type FixRating } from "@/db/schema";
 import { findAnalysis } from "./repo";
 
 const input = z.object({
-  takeId: z.string(),
+  takeId: z.uuid(),
   index: z.int().nonnegative(),
   rating: z.enum(FIX_RATINGS),
 });

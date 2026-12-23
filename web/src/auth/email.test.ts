@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/db/client";
 import { account, mustVerifyEmail, session, user } from "@/db/schema";
@@ -147,6 +147,11 @@ describe("email verification and password reset", () => {
     );
 
     expect(reset.status).toBe(200);
+    // What the form tells a spent link by.
+    const again = await auth.handler(
+      post("/reset-password", { token, newPassword: "a-new-long-password" }),
+    );
+    expect(await again.json()).toMatchObject({ code: "INVALID_TOKEN" });
     expect(await db.select().from(session)).toEqual([]);
     expect(await standing()).toBe("verified");
     const signIn = await auth.handler(
@@ -174,6 +179,42 @@ describe("email verification and password reset", () => {
     },
     15_000,
   );
+
+  it("mails one account five times an hour, whoever asks", async () => {
+    await signUp();
+    sent = [];
+
+    for (let n = 0; n < 6; n++) await askReset(EMAIL);
+    await Promise.all(pending);
+
+    // The sign-up mail was the first of the five.
+    expect(sent).toHaveLength(4);
+  });
+
+  it("mails it again an hour later", async () => {
+    let time = new Date("2026-12-02T12:00:00Z");
+    auth = testAuth(db, { mail: mail(), now: () => time });
+    await signUp();
+    for (let n = 0; n < 6; n++) await askReset(EMAIL);
+    await Promise.all(pending);
+    sent = [];
+
+    time = new Date("2026-12-02T13:00:01Z");
+    await askReset(EMAIL);
+    await Promise.all(pending);
+
+    expect(sent).toHaveLength(1);
+  });
+
+  it("logs a failure to mark an account as having to verify", async () => {
+    await db.execute(sql`drop table must_verify_email`);
+    const logged = captureConsole();
+
+    await signUp();
+
+    expect(logged()).toMatch(/Requiring verification failed/);
+    expect(logged()).not.toMatch(/sam@/);
+  });
 
   it("is deleted with the account", async () => {
     await signUp();

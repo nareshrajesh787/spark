@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { mailConfig } from "@/mail/send";
-import { AltLink, AuthShell, Notice } from "../AuthShell";
+import { AltLink, AuthShell, LINK_SPENT, Notice } from "../AuthShell";
 import { ResetPasswordForm } from "./ResetPasswordForm";
 
 export const metadata: Metadata = { title: "New password · Spark" };
@@ -20,9 +20,7 @@ export default async function ResetPasswordPage({
       {typeof token === "string" && !error ? (
         <ResetPasswordForm token={token} />
       ) : (
-        <Notice tone="alert">
-          That link has expired or was already used. Ask for a new one.
-        </Notice>
+        <Notice tone="alert">{LINK_SPENT}</Notice>
       )}
       <AltLink>
         <Link href="/forgot-password">Send a new link</Link>

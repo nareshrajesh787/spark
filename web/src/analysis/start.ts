@@ -2,6 +2,7 @@
 import { and, eq } from "drizzle-orm";
 import { logSafely } from "@/auth/log";
 import { emailStanding } from "@/auth/verification";
+import { hasConsented } from "@/consent/repo";
 import type { Db } from "@/db/client";
 import { analyses, type Analysis, type TalkSnapshot } from "@/db/schema";
 import { getTake, type Take } from "@/takes/repo";
@@ -22,6 +23,8 @@ export type StartResult =
   | { status: "disabled" }
   /** The account has to confirm its email address first. */
   | { status: "unverified" }
+  /** The current terms have to be agreed to before any audio is sent. */
+  | { status: "consent-needed" }
   | { status: "not-found" }
   | { status: "not-retryable" };
 
@@ -143,6 +146,7 @@ export async function startAnalysis(
   const take = await getTake(db, userId, takeId);
   if (!take) return { status: "not-found" };
   if (await findAnalysis(db, userId, take.id)) return { status: "exists" };
+  if (!(await hasConsented(db, userId))) return { status: "consent-needed" };
   const refused = await atLimit(db, userId, options);
   const now = options.now();
   const [row] = await db
@@ -192,6 +196,7 @@ export async function retryAnalysis(
       ? { status: "limited", retryAfter: row.retryAfter! }
       : { status: "not-retryable" };
   }
+  if (!(await hasConsented(db, userId))) return { status: "consent-needed" };
   const refused = await atLimit(db, userId, options, row.id);
   if (refused) {
     await db

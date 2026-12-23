@@ -204,6 +204,7 @@ describe("a take that has no analysis", () => {
     [{ status: "signed-out" } as const, /signed out/i],
     [{ status: "failed" } as const, /couldn’t start/i],
     [{ status: "disabled" } as const, /isn’t available/i],
+    [{ status: "consent-needed" } as const, /agree to the terms/i],
   ])("says what happened on %o", async (result, words) => {
     answers = [null];
     vi.mocked(requestAnalysis).mockResolvedValue(result);

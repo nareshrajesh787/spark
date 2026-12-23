@@ -57,6 +57,9 @@ function BrandPanel() {
   );
 }
 
+export const LINK_SPENT =
+  "That link has expired or was already used. Ask for a new one.";
+
 export function Notice({
   tone = "status",
   children,
@@ -73,6 +76,12 @@ export function Notice({
     </p>
   );
 }
+
+/**
+ * A `ref` for the box around an answer that replaces a form, which would
+ * otherwise take focus with it and may go unannounced.
+ */
+export const focusOnMount = (node: HTMLElement | null) => node?.focus();
 
 export function AltLink({ children }: { children: ReactNode }) {
   return (

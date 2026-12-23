@@ -2,7 +2,7 @@ import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { after } from "next/server";
 import { getDb, type Db } from "@/db/client";
 import * as schema from "@/db/schema";
@@ -39,7 +39,10 @@ export type AuthConfig = {
   };
 };
 
-/** How often one address may ask for mail. */
+/**
+ * How often one IP address may ask for mail, and how often one account is sent
+ * it, whoever asks.
+ */
 const MAIL_LIMIT = { window: 3600, max: 5 };
 
 const badRequest = (message: string) =>
@@ -54,13 +57,42 @@ export function createAuth({
   rateLimit,
   mail,
 }: AuthConfig) {
+  /** Counts one mail to the account, and says whether it may be sent. */
+  const mayMail = async (userId: string) => {
+    const { rateLimit: counters } = schema;
+    const time = now().getTime();
+    const stale = sql`${counters.lastRequest} <= ${time - MAIL_LIMIT.window * 1000}`;
+    const [row] = await db
+      .insert(counters)
+      .values({
+        id: crypto.randomUUID(),
+        // Beside Better Auth's counters, whose keys start with an IP address.
+        key: `mail:${userId}`,
+        count: 1,
+        lastRequest: time,
+      })
+      .onConflictDoUpdate({
+        target: counters.key,
+        // `lastRequest` is when the hour being counted began.
+        set: {
+          count: sql`case when ${stale} then 1 else ${counters.count} + 1 end`,
+          lastRequest: sql`case when ${stale} then ${time} else ${counters.lastRequest} end`,
+        },
+      })
+      .returning({ count: counters.count });
+    return row!.count <= MAIL_LIMIT.max;
+  };
+
   /**
    * Never waited for: the reply would take longer for an address with an
    * account than for one without.
    */
-  const deliver = (message: Mail) => {
+  const deliver = (userId: string, message: Mail) => {
     if (!mail) return;
-    const task = mail.send(message).catch((error: unknown) => {
+    const send = async () => {
+      if (await mayMail(userId)) await mail.send(message);
+    };
+    const task = send().catch((error: unknown) => {
       // The message holds a status at most, never the address or the link.
       logSafely("error", "Sending mail failed", error);
     });
@@ -94,10 +126,10 @@ export function createAuth({
           user,
           url,
         }: {
-          user: { email: string };
+          user: { id: string; email: string };
           url: string;
         }) =>
-          deliver({
+          deliver(user.id, {
             to: user.email,
             subject: "Reset your Spark password",
             text: `Choose a new password here. The link works for an hour.\n\n${url}\n\nIf you didn't ask for this, ignore this email.`,
@@ -120,13 +152,13 @@ export function createAuth({
           user,
           url,
         }: {
-          user: { email: string };
+          user: { id: string; email: string };
           url: string;
         }) => {
           // A page that says how it went, signed in or not.
           const link = new URL(url);
           link.searchParams.set("callbackURL", "/email-confirmed");
-          deliver({
+          deliver(user.id, {
             to: user.email,
             subject: "Confirm your email for Spark",
             text: `Confirm your email address here. The link works for a day.\n\n${link}\n\nIf you didn't make a Spark account, ignore this email.`,
@@ -182,10 +214,15 @@ export function createAuth({
           },
           after: async (created, context) => {
             if (!mail || context?.path !== "/sign-up/email") return;
-            await db
-              .insert(schema.mustVerifyEmail)
-              .values({ userId: created.id })
-              .onConflictDoNothing();
+            try {
+              await db
+                .insert(schema.mustVerifyEmail)
+                .values({ userId: created.id })
+                .onConflictDoNothing();
+            } catch (error) {
+              // The account stands, and is only asked to verify.
+              logSafely("error", "Requiring verification failed", error);
+            }
           },
         },
         // No auth endpoint may set or change it. The date-of-birth step writes
