@@ -108,6 +108,14 @@ export const rateLimit = pgTable("rate_limit", {
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });
 
+/**
+ * Accounts that must confirm their email address before a take is analysed:
+ * those made with a password while mail was set up. Others are only asked.
+ */
+export const mustVerifyEmail = pgTable("must_verify_email", {
+  userId: userId().primaryKey(),
+});
+
 /** An account's agreement to a version of the privacy page and terms. */
 export const consents = pgTable(
   "consents",

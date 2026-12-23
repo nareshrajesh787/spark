@@ -460,11 +460,7 @@ describe("the monthly allowance", () => {
     await reserveSpend(db, take(1, 20), options);
 
     expect(
-      await reserveSpend(
-        db,
-        { ...take(1, 20), id: `${uuid(1)}:2` },
-        options,
-      ),
+      await reserveSpend(db, { ...take(1, 20), id: `${uuid(1)}:2` }, options),
     ).toEqual({ ok: true });
     expect(await audioMsThisMonth(db, "user-a", NOW)).toBe(20 * MINUTE);
     expect(await reserveSpend(db, take(2, 10), options)).toEqual({ ok: true });
@@ -474,11 +470,7 @@ describe("the monthly allowance", () => {
     await reserveSpend(db, take(1, 30), options);
 
     expect(
-      await reserveSpend(
-        db,
-        { ...take(1, 30), id: `${uuid(1)}:2` },
-        options,
-      ),
+      await reserveSpend(db, { ...take(1, 30), id: `${uuid(1)}:2` }, options),
     ).toEqual({ ok: true });
   });
 

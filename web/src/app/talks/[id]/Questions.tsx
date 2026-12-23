@@ -13,6 +13,8 @@ import { when } from "./analysis/format";
 const SIGNED_OUT =
   "You’ve been signed out. Sign in in another tab, then try again.";
 const FAILED = "We couldn’t get questions just now. Try again.";
+const UNVERIFIED =
+  "Confirm your email first. You can send the link again from Settings.";
 
 const DIFFICULTY: Record<Question["difficulty"], string> = {
   friendly: "Friendly",
@@ -52,6 +54,9 @@ export function useQuestions(talkId: string, initial: Question[]) {
       else if (response.status === 429) {
         const body = await response.json();
         setError(refusal(body.code, body.retryAfter));
+      } else if (response.status === 403) {
+        const body = await response.json();
+        setError(body.code === "email-unverified" ? UNVERIFIED : FAILED);
       } else setError(FAILED);
     } catch {
       setError(FAILED);

@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { captureConsole } from "@/auth/console-testing";
 import type { Db } from "@/db/client";
-import { analyses, talks } from "@/db/schema";
+import { analyses, mustVerifyEmail, talks, user } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import { seedUsers } from "@/takes/testing";
 import { audioMsThisMonth, reserveSpend } from "./limits";
@@ -307,5 +307,54 @@ describe("the monthly allowance of a run", () => {
     await reserveStep(fakes.deps, ref);
 
     expect(await audioMsThisMonth(db, "user-a", fakes.deps.now())).toBe(90_000);
+  });
+});
+
+describe("an account that has to confirm its email", () => {
+  let db: Db;
+  let fakes: Fakes;
+  const launch = vi.fn(async () => {});
+  const options = () => ({ env: fakes.env, now: fakes.deps.now, launch });
+  let takeId: string;
+
+  beforeEach(async () => {
+    db = await createTestDb();
+    fakes = fakeDeps(db);
+    launch.mockReset();
+    await seedUsers(db, "user-a");
+    takeId = (await addTake(db, "user-a")).take.id;
+    await db.insert(mustVerifyEmail).values({ userId: "user-a" });
+    fakes.env.RESEND_API_KEY = "re_test";
+    fakes.env.MAIL_FROM = "mail@example.test";
+  });
+
+  it("has its take saved but not analysed until it does", async () => {
+    expect(await startAnalysis(db, "user-a", takeId, options())).toEqual({
+      status: "unverified",
+    });
+    expect(await retryAnalysis(db, "user-a", takeId, options())).toEqual({
+      status: "unverified",
+    });
+    expect(await analysisOf(db, takeId)).toMatchObject({
+      status: "limited",
+      errorCode: "email-unverified",
+      retryAfter: null,
+      run: 1,
+    });
+    expect(launch).not.toHaveBeenCalled();
+
+    await db.update(user).set({ emailVerified: true });
+
+    expect(await retryAnalysis(db, "user-a", takeId, options())).toEqual({
+      status: "started",
+    });
+  });
+
+  it("is not held to it while mail is off", async () => {
+    delete fakes.env.MAIL_FROM;
+
+    expect(await startAnalysis(db, "user-a", takeId, options())).toEqual({
+      status: "started",
+    });
   });
 });

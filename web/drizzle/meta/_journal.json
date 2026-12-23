@@ -85,6 +85,13 @@
       "when": 1797994774320,
       "tag": "0011_consents",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797995016886,
+      "tag": "0012_must_verify_email",
+      "breakpoints": true
     }
   ]
 }

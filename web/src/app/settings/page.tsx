@@ -2,14 +2,22 @@ import Link from "next/link";
 import { DeleteAccountForm } from "@/account/DeleteAccountForm";
 import { SignOutButton } from "@/account/SignOutButton";
 import { analysisEnabled } from "@/analysis/enabled";
+import { VerifyEmailNotice } from "@/account/VerifyEmailNotice";
 import { requireUser } from "@/auth/session";
+import { emailStanding } from "@/auth/verification";
 import { Card } from "@/components/ui/Card";
 import { Bloom } from "@/components/ui/Bloom";
+import { getDb } from "@/db/client";
+import { mailConfig } from "@/mail/send";
 import { ThemeSetting } from "@/theme/ThemeSetting";
 import { SENT_FOR_FEEDBACK } from "../talks/[id]/PrivacyNote";
 
 export default async function SettingsPage() {
   const user = await requireUser();
+  // No database is asked while mail is off.
+  const email = mailConfig(process.env)
+    ? await emailStanding(getDb(), user.id, process.env)
+    : "off";
   return (
     // Wide: the account and its deletion on the left, privacy beside them.
     <main className="mx-auto flex w-full max-w-xl flex-col gap-5 p-gutter lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_18.5rem] lg:content-start lg:items-start lg:px-8 lg:py-6 xl:grid-cols-[minmax(0,1fr)_23rem]">
@@ -34,6 +42,14 @@ export default async function SettingsPage() {
             <dd>{user.email}</dd>
           </div>
         </dl>
+        {(email === "asked" || email === "required") && (
+          <div className="mt-4">
+            <VerifyEmailNotice
+              address={user.email}
+              required={email === "required"}
+            />
+          </div>
+        )}
         <div className="mt-4">
           <SignOutButton />
         </div>

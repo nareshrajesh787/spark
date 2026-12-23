@@ -3,6 +3,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { MONTHLY_AUDIO_MINUTES } from "@/analysis/allowance";
+import { mailConfig } from "@/mail/send";
 import { Contact, LegalPage, Section } from "@/legal/LegalPage";
 
 export const metadata: Metadata = { title: "Privacy · Spark" };
@@ -61,6 +62,12 @@ export default async function PrivacyPage() {
             not put your talks, transcripts or email address in its logs.
           </li>
           <li>Neon hosts the database.</li>
+          {mailConfig(process.env) && (
+            <li>
+              Resend receives your email address to send the links that confirm
+              it or reset your password.
+            </li>
+          )}
           <li>
             AssemblyAI, when feedback is on, receives a recording’s audio and
             writes down the words. Spark asks it to delete its transcript once

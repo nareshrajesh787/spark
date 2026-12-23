@@ -9,6 +9,7 @@ import {
   listAnalysisStatuses,
 } from "@/analysis/repo";
 import { requireUser } from "@/auth/session";
+import { emailStanding } from "@/auth/verification";
 import { hasConsented } from "@/consent/repo";
 import { getDb } from "@/db/client";
 import { listTakes } from "@/takes/repo";
@@ -24,9 +25,10 @@ export default async function TalkPage({ params }: PageProps<"/talks/[id]">) {
   const talk = await getTalk(db, user.id, (await params).id);
   if (!talk) notFound();
   // Switched off, the browser is told nothing about analysis.
-  const [takes, consented, analysed] = await Promise.all([
+  const [takes, consented, email, analysed] = await Promise.all([
     listTakes(db, user.id, talk.id),
     hasConsented(db, user.id),
+    emailStanding(db, user.id, process.env),
     analysisEnabled(process.env)
       ? Promise.all([
           listAnalysisStatuses(db, user.id, talk.id),
@@ -49,6 +51,9 @@ export default async function TalkPage({ params }: PageProps<"/talks/[id]">) {
     <TalkScreen
       userId={user.id}
       consented={consented}
+      {...((email === "asked" || email === "required") && {
+        unverified: { address: user.email, required: email === "required" },
+      })}
       talk={{
         id: talk.id,
         title: talk.title,

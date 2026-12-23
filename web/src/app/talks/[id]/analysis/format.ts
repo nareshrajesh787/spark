@@ -102,6 +102,13 @@ export function problemText(data: AnalysisData, now: Date): Problem | null {
   }
   if (status === "limited") {
     const waiting = retryAfter !== null && retryAfter > now;
+    if (errorCode === "email-unverified") {
+      return {
+        title: "Confirm your email to get feedback",
+        detail:
+          "Your take is saved. Open the link we emailed you, or send a new one from Settings, then ask again.",
+      };
+    }
     if (errorCode === "monthly-cap") {
       const month = retryAfter && monthDay(retryAfter);
       return {

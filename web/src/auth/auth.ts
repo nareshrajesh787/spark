@@ -2,8 +2,11 @@ import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
+import { eq } from "drizzle-orm";
+import { after } from "next/server";
 import { getDb, type Db } from "@/db/client";
 import * as schema from "@/db/schema";
+import { mailConfig, resendMailer, type Mail, type Mailer } from "@/mail/send";
 import {
   INVALID_BIRTH_DATE_MESSAGE,
   isOldEnough,
@@ -25,7 +28,19 @@ export type AuthConfig = {
   now?: () => Date;
   /** Forces rate limiting on or off. By default it runs in production only. */
   rateLimit?: boolean;
+  /**
+   * Verification and password reset are on only when mail can be sent. Without
+   * it, neither exists.
+   */
+  mail?: {
+    send: Mailer;
+    /** Keeps a send running after the reply. Next.js's `after` by default. */
+    background?: (task: Promise<unknown>) => void;
+  };
 };
+
+/** How often one address may ask for mail. */
+const MAIL_LIMIT = { window: 3600, max: 5 };
 
 const badRequest = (message: string) =>
   new APIError("BAD_REQUEST", { message });
@@ -37,7 +52,21 @@ export function createAuth({
   google,
   now = () => new Date(),
   rateLimit,
+  mail,
 }: AuthConfig) {
+  /**
+   * Never waited for: the reply would take longer for an address with an
+   * account than for one without.
+   */
+  const deliver = (message: Mail) => {
+    if (!mail) return;
+    const task = mail.send(message).catch((error: unknown) => {
+      // The message holds a status at most, never the address or the link.
+      logSafely("error", "Sending mail failed", error);
+    });
+    (mail.background ?? after)(task);
+  };
+
   /** The age rule, applied to a birth date from outside. */
   const assertAllowedBirthDate = (value: unknown) => {
     const today = now();
@@ -57,7 +86,54 @@ export function createAuth({
     secret,
     baseURL,
     database: drizzleAdapter(db, { provider: "pg", schema, transaction: true }),
-    emailAndPassword: { enabled: true },
+    emailAndPassword: {
+      enabled: true,
+      ...(mail && {
+        revokeSessionsOnPasswordReset: true,
+        sendResetPassword: async ({
+          user,
+          url,
+        }: {
+          user: { email: string };
+          url: string;
+        }) =>
+          deliver({
+            to: user.email,
+            subject: "Reset your Spark password",
+            text: `Choose a new password here. The link works for an hour.\n\n${url}\n\nIf you didn't ask for this, ignore this email.`,
+          }),
+        // The link reached them, so the address is theirs.
+        onPasswordReset: async ({ user }: { user: { id: string } }) => {
+          await db
+            .update(schema.user)
+            .set({ emailVerified: true })
+            .where(eq(schema.user.id, user.id));
+        },
+      }),
+    },
+    ...(mail && {
+      // Not `requireEmailVerification`: people may sign in and record first.
+      emailVerification: {
+        sendOnSignUp: true,
+        expiresIn: 24 * 60 * 60,
+        sendVerificationEmail: async ({
+          user,
+          url,
+        }: {
+          user: { email: string };
+          url: string;
+        }) => {
+          // A page that says how it went, signed in or not.
+          const link = new URL(url);
+          link.searchParams.set("callbackURL", "/email-confirmed");
+          deliver({
+            to: user.email,
+            subject: "Confirm your email for Spark",
+            text: `Confirm your email address here. The link works for a day.\n\n${link}\n\nIf you didn't make a Spark account, ignore this email.`,
+          });
+        },
+      },
+    }),
     logger: { log: logSafely },
     // Without this, unexpected errors are printed whole, past the logger.
     // They reach `handler` below instead.
@@ -65,7 +141,16 @@ export function createAuth({
     // Set explicitly: Better Auth turns the check off under `NODE_ENV=test`.
     advanced: { disableOriginCheck: false },
     // Counted in the database, so all serverless instances share the limits.
-    rateLimit: { storage: "database" as const, enabled: rateLimit },
+    rateLimit: {
+      storage: "database" as const,
+      enabled: rateLimit,
+      ...(mail && {
+        customRules: {
+          "/request-password-reset": MAIL_LIMIT,
+          "/send-verification-email": MAIL_LIMIT,
+        },
+      }),
+    },
     account: { encryptOAuthTokens: true },
     socialProviders: google ? { google } : {},
     user: {
@@ -94,6 +179,13 @@ export function createAuth({
           before: async (user) => {
             assertPlainName(user.name);
             if (user.birthDate != null) assertAllowedBirthDate(user.birthDate);
+          },
+          after: async (created, context) => {
+            if (!mail || context?.path !== "/sign-up/email") return;
+            await db
+              .insert(schema.mustVerifyEmail)
+              .values({ userId: created.id })
+              .onConflictDoNothing();
           },
         },
         // No auth endpoint may set or change it. The date-of-birth step writes
@@ -164,6 +256,7 @@ export function getAuth(): Auth {
     const secret = process.env.BETTER_AUTH_SECRET;
     if (!secret) throw new Error("BETTER_AUTH_SECRET is not set");
     const baseURL = authBaseURL(process.env);
+    const config = mailConfig(process.env);
     // Otherwise the trusted origin would come from each request's headers.
     if (!baseURL && process.env.NODE_ENV === "production") {
       throw new Error("BETTER_AUTH_URL is not set");
@@ -173,6 +266,7 @@ export function getAuth(): Auth {
       secret,
       baseURL,
       google: googleCredentials(process.env),
+      mail: config && { send: resendMailer(config) },
     });
   }
   return instance;

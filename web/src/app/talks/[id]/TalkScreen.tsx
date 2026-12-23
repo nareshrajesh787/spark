@@ -3,6 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import {
+  VerifyEmailNotice,
+  type UnverifiedEmail,
+} from "@/account/VerifyEmailNotice";
 import { useIsDesktop } from "@/components/shell/use-is-desktop";
 import { BackLink } from "@/components/ui/BackLink";
 import { Badge } from "@/components/ui/Badge";
@@ -50,6 +54,8 @@ type TalkScreenProps = {
   takes: TakeSummary[];
   /** What was said after talk day, and how the takes moved. */
   wrapUp?: WrapUpData;
+  /** Given while this account's address is still to be confirmed. */
+  unverified?: UnverifiedEmail;
   /** Whether this account has agreed to the current terms. */
   consented?: boolean;
   /** Given only while analysis is switched on. */
@@ -83,6 +89,7 @@ function TalkWorkspace({
   takes,
   wrapUp,
   consented = true,
+  unverified,
   analysis,
 }: TalkScreenProps) {
   const router = useRouter();
@@ -367,6 +374,7 @@ function TalkWorkspace({
             readingScreen && "max-lg:hidden",
           )}
         >
+          {unverified && !aside && <VerifyEmailNotice {...unverified} />}
           {/* One place at every width, so resizing never remounts it. */}
           {(isDesktop || recording) && (
             <TakeRecorder
