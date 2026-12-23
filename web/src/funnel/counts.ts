@@ -21,13 +21,13 @@ export async function funnelCounts(db: Db) {
       sql`select count(distinct ${talks.userId}) as n from ${talks}`,
     ),
     firstTake: await count(
-      sql`select count(distinct ${takes.userId}) as n from ${takes}`,
+      sql`select count(distinct ${takes.userId}) as n from ${takes} where ${takes.kind} <> 'opening'`,
     ),
     firstReport: await count(
-      sql`select count(distinct ${analyses.userId}) as n from ${analyses} where ${analyses.status} = 'done'`,
+      sql`select count(distinct ${analyses.userId}) as n from ${analyses} inner join ${takes} on ${takes.id} = ${analyses.takeId} where ${analyses.status} = 'done' and ${takes.kind} <> 'opening'`,
     ),
     secondTake: await count(
-      sql`select count(*) as n from (select 1 from ${takes} group by ${takes.userId} having count(*) > 1) as twice`,
+      sql`select count(*) as n from (select 1 from ${takes} where ${takes.kind} <> 'opening' group by ${takes.userId} having count(*) > 1) as twice`,
     ),
     ratedHelpful: await rated("helpful"),
     ratedNotRight: await rated("not-right"),

@@ -23,7 +23,7 @@ const attempt = (n: number) => ({
   analysis: "done" as const,
 });
 
-const show = (count: number, analysisOn = true) =>
+const show = (count: number, analysisOn = true, attemptsLeft = 6) =>
   render(
     <NavGuardProvider>
       <OpeningScreen
@@ -31,6 +31,7 @@ const show = (count: number, analysisOn = true) =>
         talk={{ id: "t1", title: "Rivers", script: "Rivers matter." }}
         analysisOn={analysisOn}
         consented
+        attemptsLeft={attemptsLeft}
         attempts={Array.from({ length: count }, (_, i) => attempt(i + 1))}
       />
     </NavGuardProvider>,
@@ -73,6 +74,17 @@ describe("OpeningScreen", () => {
     });
     expect(side("Attempt 1")).toBeInTheDocument();
     expect(side("Attempt 3")).toBeInTheDocument();
+  });
+
+  it("stops offering a recording once the day’s attempts are used", () => {
+    show(2, true, 0);
+    expect(screen.queryByRole("button", { name: "Go again" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Start recording" }),
+    ).toBeNull();
+    expect(
+      screen.getByText(/That’s today’s opening attempts/),
+    ).toBeInTheDocument();
   });
 
   it("says where the measures come from while feedback is off", () => {

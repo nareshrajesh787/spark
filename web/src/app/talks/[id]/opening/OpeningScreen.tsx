@@ -18,6 +18,7 @@ import { OPENING_TARGET_MS } from "@/recording/limits";
 import { CompareTakes, type NamedTake } from "../CompareTakes";
 import { FeedbackPanel } from "../analysis/FeedbackPanel";
 import { useAnalyses, type Entry } from "../analysis/use-analyses";
+import { OPENINGS_USED_UP } from "@/takes/limits";
 import { OPENING_SENT, OpeningPrivacyNote } from "../PrivacyNote";
 import { TakeRecorder, type Allowance } from "../TakeRecorder";
 import { TakesList, type TakeSummary } from "../TakesList";
@@ -30,6 +31,8 @@ type Props = {
   /** Given only while analysis is switched on. */
   allowance?: Allowance;
   unverified?: UnverifiedEmail;
+  /** How many more can be saved today. */
+  attemptsLeft: number;
   /** Oldest first. */
   attempts: TakeSummary[];
 };
@@ -63,6 +66,7 @@ function Opening({
   consented = true,
   allowance,
   unverified,
+  attemptsLeft,
   attempts,
 }: Props) {
   const router = useRouter();
@@ -185,13 +189,17 @@ function Opening({
             attempts aren’t counted as takes.
           </p>
           {unverified && <VerifyEmailNotice {...unverified} />}
-          <Button
-            size="lg"
-            className="mt-2 self-stretch lg:hidden"
-            onClick={() => setRecording(true)}
-          >
-            {attempts.length ? "Go again" : "Record an attempt"}
-          </Button>
+          {attemptsLeft > 0 ? (
+            <Button
+              size="lg"
+              className="mt-2 self-stretch lg:hidden"
+              onClick={() => setRecording(true)}
+            >
+              {attempts.length ? "Go again" : "Record an attempt"}
+            </Button>
+          ) : (
+            <p className="font-semibold lg:hidden">{OPENINGS_USED_UP}</p>
+          )}
         </header>
       )}
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_23rem] lg:items-start lg:gap-5">
@@ -280,7 +288,12 @@ function Opening({
           )}
         >
           {/* One place at every width, so resizing never remounts it. */}
-          {(isDesktop || recording) && recorder}
+          {(isDesktop || recording) && attemptsLeft > 0 && recorder}
+          {isDesktop && attemptsLeft === 0 && (
+            <p className="rounded-lg bg-surf p-5 font-semibold">
+              {OPENINGS_USED_UP}
+            </p>
+          )}
           <div className={cx("flex flex-col gap-4", away && "hidden")}>
             <TakesList
               title="Your attempts"

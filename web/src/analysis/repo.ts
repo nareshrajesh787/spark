@@ -8,6 +8,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  ne,
 } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
@@ -385,7 +386,14 @@ export async function hasAnalyses(db: Db, userId: string): Promise<boolean> {
       takes,
       and(eq(takes.id, analyses.takeId), eq(takes.userId, analyses.userId)),
     )
-    .where(and(eq(analyses.userId, userId), isNotNull(takes.talkId)))
+    .where(
+      and(
+        eq(analyses.userId, userId),
+        isNotNull(takes.talkId),
+        // An opening sends no script, so its note says less.
+        ne(takes.kind, "opening"),
+      ),
+    )
     .limit(1);
   return rows.length > 0;
 }

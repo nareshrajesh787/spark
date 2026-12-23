@@ -1,4 +1,4 @@
-import { and, asc, eq, ne, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, gt, ne, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { removeTranscriptsOfDeleted } from "@/analysis/jobs";
 import { logSafely } from "@/auth/log";
@@ -11,6 +11,8 @@ import {
   isTakeMimeType,
   MAX_TAKE_BYTES,
   MAX_TAKE_MS,
+  OPENING_DAILY_ATTEMPTS,
+  OPENINGS_USED_UP,
   TAKE_MIME_TYPES,
 } from "./limits";
 import { isTakeId, isUnderUserPrefix, takePathname } from "./paths";
@@ -167,6 +169,9 @@ export async function createTake(
     if (talkId !== null && !(await getTalk(db, userId, talkId))) {
       throw new TalkNotFoundError();
     }
+    if (kind === "opening" && (await openingsLeft(db, userId)) === 0) {
+      throw new UnusableUploadError(OPENINGS_USED_UP);
+    }
     const bytes = await checkStoredAudio(blobPathname, mimeType);
     return await insertTake(
       db,
@@ -188,6 +193,25 @@ export async function createTake(
     }
     throw error;
   }
+}
+
+/** How many more attempts at an opening the user can save today. */
+export async function openingsLeft(
+  db: Db,
+  userId: string,
+  now = new Date(),
+): Promise<number> {
+  const [row] = await db
+    .select({ used: count() })
+    .from(takes)
+    .where(
+      and(
+        eq(takes.userId, userId),
+        eq(takes.kind, "opening"),
+        gt(takes.createdAt, new Date(now.getTime() - 24 * 60 * 60 * 1000)),
+      ),
+    );
+  return Math.max(0, OPENING_DAILY_ATTEMPTS - row!.used);
 }
 
 /** Saves the row and counts its file as stored, or neither. */

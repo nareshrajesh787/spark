@@ -7,7 +7,7 @@ import { requireUser } from "@/auth/session";
 import { emailStanding } from "@/auth/verification";
 import { hasConsented } from "@/consent/repo";
 import { getDb } from "@/db/client";
-import { listOpenings } from "@/takes/repo";
+import { listOpenings, openingsLeft } from "@/takes/repo";
 import { getTalk } from "@/talks/repo";
 import { OpeningScreen } from "./OpeningScreen";
 
@@ -23,6 +23,7 @@ export default async function OpeningPage({
   if (!talk) notFound();
   // Switched off, the browser is told nothing about analysis.
   const analysis = analysisEnabled(process.env);
+  const attemptsLeft = await openingsLeft(db, user.id);
   const [attempts, consented, email, statuses, allowance] = await Promise.all([
     listOpenings(db, user.id, talk.id),
     hasConsented(db, user.id),
@@ -37,6 +38,7 @@ export default async function OpeningPage({
       userId={user.id}
       analysisOn={analysis}
       consented={consented}
+      attemptsLeft={attemptsLeft}
       allowance={allowance}
       {...((email === "asked" || email === "required") && {
         unverified: { address: user.email, required: email === "required" },

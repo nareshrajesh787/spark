@@ -15,6 +15,15 @@ export const isUploadSize = (bytes: unknown): bytes is number =>
   bytes >= 1 &&
   bytes <= MAX_TAKE_BYTES;
 
+/**
+ * Opening attempts allowed in any 24 hours. Looping is the point of the drill,
+ * so it has its own limit and can't use up the day's uploads and feedback.
+ */
+export const OPENING_DAILY_ATTEMPTS = 6;
+
+export const OPENINGS_USED_UP =
+  "That’s today’s opening attempts. More tomorrow.";
+
 /** How long an upload token can be used to start an upload. */
 export const UPLOAD_TOKEN_LIFETIME_MS = 10 * 60_000;
 
