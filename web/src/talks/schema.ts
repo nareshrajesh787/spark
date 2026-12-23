@@ -44,6 +44,18 @@ export function scriptProblem(script: string): string | null {
     : "The script has a hidden character that can’t be saved. Remove it and try again.";
 }
 
+/** How a talk went, against rehearsal. */
+export const WRAP_UP_RATINGS = ["better", "same", "rougher"] as const;
+
+export type WrapUpRating = (typeof WRAP_UP_RATINGS)[number];
+
+export const WRAP_UP_NOTE_MAX = 500;
+
+export const wrapUpSchema = z.object({
+  rating: z.enum(WRAP_UP_RATINGS),
+  note: z.string().trim().pipe(text(WRAP_UP_NOTE_MAX)),
+});
+
 const timeLimitSec = z.int32().positive().nullable().default(null);
 
 export const talkInputSchema = z

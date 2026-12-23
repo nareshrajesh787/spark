@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 import { useIsDesktop } from "@/components/shell/use-is-desktop";
 import { BackLink } from "@/components/ui/BackLink";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClasses } from "@/components/ui/Button";
 import { Summary } from "@/components/ui/Summary";
 import { cx } from "@/components/ui/cx";
 import { practiceName, takeName, takeNames } from "@/takes/take-name";
@@ -14,16 +14,21 @@ import { DeleteTalkButton } from "@/talks/DeleteTalkButton";
 import { TALK_TYPE_LABELS, timeLimitLabel } from "@/talks/labels";
 import type { TalkType } from "@/talks/schema";
 import { TalkCountdown } from "@/talks/TalkCountdown";
+import { takeHeadingFocus } from "@/talks/heading-focus";
 import type { Question } from "@/analysis/questions";
 import { BackGuardProvider, useBackGuard } from "@/components/shell/back-guard";
+import { GuardedLink } from "@/components/shell/nav-guard";
 import { FeedbackPanel } from "./analysis/FeedbackPanel";
 import { useAnalyses } from "./analysis/use-analyses";
 import { CompareTakes, type NamedTake } from "./CompareTakes";
+import { CountdownPlan } from "./CountdownPlan";
 import { PrivacyNote } from "./PrivacyNote";
+import { ProgressReel } from "./ProgressReel";
 import { Questions, useQuestions } from "./Questions";
 import { ScriptPanel } from "./ScriptPanel";
 import { TakeRecorder } from "./TakeRecorder";
 import { TakesList, type TakeSummary } from "./TakesList";
+import { WrapUp, type WrapUpData } from "./WrapUp";
 
 export type TalkSummary = {
   id: string;
@@ -43,12 +48,16 @@ type TalkScreenProps = {
   userId: string;
   talk: TalkSummary;
   takes: TakeSummary[];
+  /** What was said after talk day, and how the takes moved. */
+  wrapUp?: WrapUpData;
   /** Given only while analysis is switched on. */
   analysis?: {
     /** Whether this account has had a take analysed before. */
     used: boolean;
     /** The talk's predicted questions, empty before any were asked for. */
     questions?: Question[];
+    /** The fixes of the latest feedback, for the plan up to talk day. */
+    fixTitles?: string[];
   };
 };
 
@@ -64,7 +73,13 @@ export function TalkScreen(props: TalkScreenProps) {
  * The talk page. On a wide window the script sits beside the recorder; on a
  * narrow one the recorder is a screen of its own, opened from the page.
  */
-function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
+function TalkWorkspace({
+  userId,
+  talk,
+  takes,
+  wrapUp,
+  analysis,
+}: TalkScreenProps) {
   const router = useRouter();
   const isDesktop = useIsDesktop();
   /** The recorder is to stay, and fills a narrow window. */
@@ -85,6 +100,7 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
   const [openings, setOpenings] = useState(0);
   const compareButton = useRef<HTMLButtonElement>(null);
   const recordButton = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   /** The room under the takes, for part of the feedback on a wide window. */
   const [rail, setRail] = useState<HTMLDivElement | null>(null);
   /** The take whose feedback is open. */
@@ -125,6 +141,14 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
 
   const names = takeNames(takes);
   const answers = takes.filter((take) => take.practice).length;
+  const plan = (
+    <CountdownPlan
+      talkDate={talk.talkDate}
+      hasQa={talk.hasQa}
+      takes={takes}
+      fixTitles={analysis?.fixTitles ?? []}
+    />
+  );
   const pair = takes.flatMap((take, index): NamedTake[] =>
     compared?.includes(take.id) ? [{ ...take, name: names[index]! }] : [],
   );
@@ -185,6 +209,10 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
   );
 
   useEffect(() => {
+    if (takeHeadingFocus()) heading.current?.focus();
+  }, []);
+
+  useEffect(() => {
     if (!recording && returned === "left") recordButton.current?.focus();
   }, [recording, returned]);
 
@@ -213,7 +241,11 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
         >
           <BackLink href="/talks" label="Talks" />
           <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-end lg:justify-between lg:gap-x-6 lg:gap-y-3">
-            <h1 className="mt-4 mb-4 min-w-0 text-4xl wrap-anywhere lg:m-0 lg:text-3xl">
+            <h1
+              ref={heading}
+              tabIndex={-1}
+              className="mt-4 mb-4 min-w-0 rounded-sm text-4xl wrap-anywhere lg:m-0 lg:text-3xl"
+            >
               {talk.title}
             </h1>
             <ul
@@ -238,6 +270,15 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
               )}
             </ul>
           </div>
+          <GuardedLink
+            href={`/talks/${talk.id}/edit`}
+            className={cx(
+              buttonClasses({ variant: "ghost", size: "sm" }),
+              "mb-4 self-start lg:mt-3 lg:mb-0",
+            )}
+          >
+            Edit details
+          </GuardedLink>
           {first && (
             <PrivacyNote analysis={privacy} className="mb-4 lg:hidden" />
           )}
@@ -278,6 +319,15 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
               : "max-lg:hidden",
           )}
         >
+          {/* Wide: at the top, where today's task is seen. */}
+          {isDesktop && (
+            <div
+              hidden={feedbackShown || scriptWanted}
+              className="empty:hidden"
+            >
+              {plan}
+            </div>
+          )}
           {readingTake && (
             // One place at every width, so resizing never remounts it.
             <FeedbackPanel
@@ -341,12 +391,23 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
               }}
             />
           )}
+          {wrapUp && talk.talkDate && (
+            // Only hidden while away, so a note half written is kept.
+            <div hidden={aside} className="empty:hidden">
+              <WrapUp
+                talk={{ ...talk, talkDate: talk.talkDate }}
+                takes={takes}
+                {...wrapUp}
+              />
+            </div>
+          )}
           {/* Fresh after each visit to the recording screen: nothing playing. */}
           <div
             key={visit}
             hidden={aside}
             className="flex flex-1 flex-col gap-6 lg:gap-5"
           >
+            {!isDesktop && plan}
             <TakesList
               takes={takes}
               savedNotice={returned === "saved" ? "Take saved." : ""}
@@ -368,6 +429,13 @@ function TalkWorkspace({ userId, talk, takes, analysis }: TalkScreenProps) {
               hidden={!feedbackShown}
               className="@container empty:hidden"
             />
+            {analysis && (
+              <ProgressReel
+                takes={takes}
+                statusOf={statusOf}
+                silenced={micLive || aside}
+              />
+            )}
             {!isDesktop && questions}
             <TalkNotes talk={talk} />
             <div className="mt-auto flex flex-col gap-4 px-2 sm:mt-4 lg:mt-0 lg:px-0">

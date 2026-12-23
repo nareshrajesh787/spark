@@ -102,6 +102,15 @@ describe("TalkScreen", () => {
     vi.unstubAllGlobals();
   });
 
+  it("links to editing the talk’s details", () => {
+    show();
+
+    expect(screen.getByRole("link", { name: "Edit details" })).toHaveAttribute(
+      "href",
+      "/talks/talk-1/edit",
+    );
+  });
+
   it("shows the talk with its countdown and a way to delete it", () => {
     show(oneTake);
 

@@ -145,6 +145,9 @@ describe.each([
     expect(section()).toHaveTextContent(/script or outline/i);
     expect(section()).toHaveTextContent(/audience/i);
     expect(
+      screen.getByRole("link", { name: "Add an audience" }),
+    ).toHaveAttribute("href", "/talks/talk-1/edit#audience");
+    expect(
       screen.queryByRole("button", { name: "Predict questions" }),
     ).toBeNull();
   });

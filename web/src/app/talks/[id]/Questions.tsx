@@ -5,8 +5,9 @@ import { useId, useState } from "react";
 import { DAILY_QUESTION_PREDICTIONS } from "@/analysis/allowance";
 import type { Question } from "@/analysis/questions";
 import { missingForQuestions } from "@/analysis/questions-inputs";
+import { GuardedLink } from "@/components/shell/nav-guard";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClasses } from "@/components/ui/Button";
 import { when } from "./analysis/format";
 
 const SIGNED_OUT =
@@ -70,7 +71,7 @@ export function Questions({
   blocked,
   onPractise,
 }: ReturnType<typeof useQuestions> & {
-  talk: { script: string; description: string; audience: string };
+  talk: { id: string; script: string; description: string; audience: string };
   /** Why practising has to wait, if it does. */
   blocked: string | null;
   onPractise: (question: string) => void;
@@ -138,11 +139,17 @@ export function Questions({
         </p>
       )}
       {missing.includes("audience") && (
-        // Only the setup form asks for the audience.
-        <p className="max-w-prose">
-          Likely questions need an audience, and this talk has none. Name one
-          when you set up your next talk.
-        </p>
+        <div className="flex flex-col items-start gap-2">
+          <p className="max-w-prose">
+            Likely questions need an audience, and this talk has none.
+          </p>
+          <GuardedLink
+            href={`/talks/${talk.id}/edit#audience`}
+            className={buttonClasses({ variant: "ghost", size: "sm" })}
+          >
+            Add an audience
+          </GuardedLink>
+        </div>
       )}
 
       {error && (

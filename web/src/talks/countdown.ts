@@ -7,7 +7,7 @@ export function parseCalendarDate(date: string): Date {
 }
 
 /** Midnight UTC on the local calendar day, so clock changes don't count. */
-const dayNumber = (date: Date) =>
+export const dayNumber = (date: Date) =>
   Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS;
 
 /** How far off a talk is, in calendar days: "in 9 days", "today". */

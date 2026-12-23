@@ -69,6 +69,15 @@ describe("talk page", () => {
     expect(props).not.toMatch(/blob|users\/|\.webm/i);
   });
 
+  it("passes on how the talk went, without analyses while they are off", async () => {
+    const id = await talkFor("me");
+    await db.update(talks).set({ wrapUpRating: "same", wrapUpNote: "Fine." });
+
+    expect((await open(id)).props).toMatchObject({
+      wrapUp: { rating: "same", note: "Fine.", progression: null },
+    });
+  });
+
   it.each([
     ["another user's talk", () => talkFor("other")],
     ["an unknown talk", async () => "99999999-9999-4999-8999-999999999999"],

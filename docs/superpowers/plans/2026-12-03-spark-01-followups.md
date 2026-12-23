@@ -96,3 +96,10 @@ Before and at switching on: [turning on AI feedback](../../turning-on-analysis.m
 - Long script sections are clamped to three lines in the comparison; comparison
   is desktop only.
 - WebKit and mobile Safari end to end not run for this slice.
+
+## From Plan 3b (talk day)
+
+- Check the progress reel on iOS Safari (source switching and seeking).
+- Only a full run-through ticks a planned day.
+- The audience question predictor's "audience can only be set at creation" item
+  above is done.

@@ -16,6 +16,7 @@ import {
 import { installFakeRecording } from "@/recording/testing";
 import { discardUpload, saveTake } from "@/takes/actions";
 import { saveScript } from "@/talks/actions";
+import { focusHeadingNext } from "@/talks/heading-focus";
 import { TalkScreen, type TalkSummary } from "./TalkScreen";
 
 const refresh = vi.hoisted(() => vi.fn());
@@ -36,6 +37,7 @@ vi.mock("@/takes/actions", () => ({
 vi.mock("@/talks/actions", () => ({
   removeTalk: vi.fn(),
   saveScript: vi.fn(),
+  saveWrapUp: vi.fn(),
 }));
 
 const LOSE = "Leave without saving? This recording will be lost.";
@@ -140,6 +142,51 @@ describe("TalkScreen on a wide window", () => {
     expect(button("Delete talk")).toBeVisible();
     expect(document.body).toHaveFocus();
     expect(window.history.pushState).not.toHaveBeenCalled();
+  });
+
+  const follows = (first: Element, then: Element) =>
+    !!(first.compareDocumentPosition(then) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it("puts today's task at the top, beside the recorder", () => {
+    vi.setSystemTime(new Date("2026-12-02T15:00:00Z"));
+    show({ ...talk, talkDate: "2026-12-07" });
+
+    const plan = screen.getByRole("region", { name: "Your plan" });
+    expect(follows(plan, button("Start recording"))).toBe(true);
+    for (const heading of screen.getAllByRole("heading", { name: /script/i })) {
+      expect(follows(plan, heading)).toBe(true);
+    }
+  });
+
+  it("asks how it went only below the recorder", () => {
+    vi.setSystemTime(new Date("2026-12-12T15:00:00Z"));
+    render(
+      <WithRouter>
+        <NavGuardProvider>
+          <TalkScreen
+            userId="u1"
+            talk={{ ...talk, talkDate: "2026-12-11" }}
+            takes={[]}
+            wrapUp={{ rating: null, note: "", progression: null }}
+          />
+        </NavGuardProvider>
+      </WithRouter>,
+    );
+
+    const wrapUp = screen.getByRole("region", { name: "How did it go?" });
+    expect(follows(button("Start recording"), wrapUp)).toBe(true);
+  });
+
+  it("focuses the heading after the details were saved, and only then", () => {
+    show();
+    expect(document.body).toHaveFocus();
+    cleanup();
+
+    focusHeadingNext();
+    show();
+    expect(
+      screen.getByRole("heading", { level: 1, name: talk.title }),
+    ).toHaveFocus();
   });
 
   it("says so when there is no script", () => {

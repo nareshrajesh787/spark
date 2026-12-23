@@ -1,11 +1,16 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, lte } from "drizzle-orm";
 import { z } from "zod";
 import { removeTranscriptsOfDeleted } from "@/analysis/jobs";
 import type { Db } from "@/db/client";
 import { takes, talks, type Talk } from "@/db/schema";
 import { releaseUploads } from "@/takes/quota";
 import { deleteBlobs } from "@/takes/storage";
-import { scriptSchema, talkInputSchema, type TalkInput } from "./schema";
+import {
+  scriptSchema,
+  talkInputSchema,
+  wrapUpSchema,
+  type TalkInput,
+} from "./schema";
 
 export type { Talk };
 
@@ -50,6 +55,29 @@ export async function getTalk(
 }
 
 /**
+ * Changes everything written about the talk except its script, which has its
+ * own editor. False, changing nothing, if the talk isn't the user's. Analyses
+ * keep the talk as it was.
+ */
+export async function updateTalkDetails(
+  db: Db,
+  userId: string,
+  talkId: string,
+  input: TalkInput,
+): Promise<boolean> {
+  if (!isUuid(talkId)) return false;
+  // Re-parsing strips unknown keys, so input can't set `userId`, `id`, etc.
+  const values: Partial<TalkInput> = talkInputSchema.parse(input);
+  delete values.script;
+  const changed = await db
+    .update(talks)
+    .set(values)
+    .where(ownTalk(userId, talkId))
+    .returning({ id: talks.id });
+  return changed.length > 0;
+}
+
+/**
  * Replaces the talk's script. False, changing nothing, if the talk isn't the
  * user's or the script can't be saved.
  */
@@ -65,6 +93,30 @@ export async function updateTalkScript(
     .update(talks)
     .set({ script: parsed.data })
     .where(ownTalk(userId, talkId))
+    .returning({ id: talks.id });
+  return changed.length > 0;
+}
+
+/**
+ * Saves how the talk went. False, changing nothing, if the talk isn't the
+ * user's, has not had its day, or what was said can't be saved.
+ */
+export async function updateTalkWrapUp(
+  db: Db,
+  userId: string,
+  talkId: string,
+  input: unknown,
+): Promise<boolean> {
+  const parsed = wrapUpSchema.safeParse(input);
+  if (!isUuid(talkId) || !parsed.success) return false;
+  const { rating, note } = parsed.data;
+  // The viewer's calendar can be a day ahead of the server's.
+  const latest = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  const changed = await db
+    .update(talks)
+    .set({ wrapUpRating: rating, wrapUpNote: note || null })
+    // A talk without a date matches neither.
+    .where(and(ownTalk(userId, talkId), lte(talks.talkDate, latest)))
     .returning({ id: talks.id });
   return changed.length > 0;
 }
