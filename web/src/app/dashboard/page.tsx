@@ -34,7 +34,10 @@ export default async function DashboardPage() {
   return (
     <main className="flex flex-col">
       <div className="lg:hidden">
-        <TalkList talks={talks} lead={<PracticeCard points={points} records={records} />}>
+        <TalkList
+          talks={talks}
+          lead={<PracticeCard points={points} records={records} />}
+        >
           {card()}
         </TalkList>
       </div>

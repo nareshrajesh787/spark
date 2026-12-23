@@ -22,7 +22,12 @@ export type JudgeInput = {
     /** A practice answer to an audience question, not a run of the talk. */
     practice?: boolean;
     /** A practice session; there is then no talk. */
-    drill?: { prompt: string; goal: string; content: boolean };
+    drill?: {
+      prompt: string;
+      goal: string;
+      content: boolean;
+      timeLimitSec?: number;
+    };
   };
   words: Word[];
   measures: Measures;

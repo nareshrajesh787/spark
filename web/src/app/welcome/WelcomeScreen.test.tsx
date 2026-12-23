@@ -41,7 +41,11 @@ describe("WelcomeScreen", () => {
     render(
       <WelcomeScreen
         {...props}
-        take={{ id: "t", durationMs: 60_000, createdAt: "2026-12-22T10:00:00Z" }}
+        take={{
+          id: "t",
+          durationMs: 60_000,
+          createdAt: "2026-12-22T10:00:00Z",
+        }}
       />,
     );
     expect(

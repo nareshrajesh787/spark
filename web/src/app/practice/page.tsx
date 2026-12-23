@@ -18,13 +18,13 @@ export default async function PracticePage() {
   const analysis = analysisEnabled(process.env);
   const [sessions, records, points, consented, email, allowance] =
     await Promise.all([
-    listSessions(db, user.id),
-    loadHabit(db, user.id),
-    loadPoints(db, user.id),
-    hasConsented(db, user.id),
-    emailStanding(db, user.id, process.env),
-    analysis ? allowanceLeft(db, user.id, new Date()) : undefined,
-  ]);
+      listSessions(db, user.id),
+      loadHabit(db, user.id),
+      loadPoints(db, user.id),
+      hasConsented(db, user.id),
+      emailStanding(db, user.id, process.env),
+      analysis ? allowanceLeft(db, user.id, new Date()) : undefined,
+    ]);
 
   return (
     <PracticeScreen

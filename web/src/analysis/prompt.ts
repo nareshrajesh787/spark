@@ -11,8 +11,14 @@ export const PRACTICE_RULE =
   "This take is not a run of the talk. It is a practice answer: a short answer to a likely audience question about the talk. The question itself is not given, so infer it from the answer and do not claim that a particular question was missed. No time limit or script applies to it; never mention either. The talk's title, description and goals say what the question is about, not what the answer has to cover.";
 
 /** Told to every model shown a practice session, with what it was for. */
-export const sessionRules = (drill: { prompt: string; goal: string }) => [
-  "This take is not a talk. It is a short daily practice session: there is no script, audience or time limit, so never mention any of them.",
+export const sessionRules = (drill: {
+  prompt: string;
+  goal: string;
+  timeLimitSec?: number;
+}) => [
+  drill.timeLimitSec === undefined
+    ? "This take is not a talk. It is a short daily practice session: there is no script, audience or time limit, so never mention any of them."
+    : `This take is not a talk. It is a short daily practice session: there is no script or audience, so never mention either. The speaker is practising to finish on time: ${drill.timeLimitSec} seconds. The timing data says how close they came.`,
   `The speaker was asked: ${drill.prompt}`,
   `The goal of the session: ${drill.goal}`,
 ];

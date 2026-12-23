@@ -8,8 +8,11 @@ const sessions = (...days: number[]) =>
 /** Three days of the week beginning `weeks` after 7 December. */
 const full = (week: number) =>
   [0, 1, 2].map((n) => 7 + week * 7 + n) as number[];
-const habit = (days: number[], now: number, goals: HabitRecords["goals"] = []) =>
-  computeHabit({ sessions: sessions(...days), goals }, day(now));
+const habit = (
+  days: number[],
+  now: number,
+  goals: HabitRecords["goals"] = [],
+) => computeHabit({ sessions: sessions(...days), goals }, day(now));
 
 describe("computeHabit", () => {
   it("counts this week's practised days, Monday first", () => {

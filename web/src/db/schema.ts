@@ -261,6 +261,8 @@ export type TalkSnapshot = {
     goal: string;
     /** False where delivery alone is judged. */
     content: boolean;
+    /** Set where finishing on time is the point of the session. */
+    timeLimitSec?: number;
   };
 };
 

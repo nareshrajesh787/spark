@@ -24,6 +24,8 @@ export type Prompt = {
   speakSec: number;
   /** False for a drill of delivery alone, whose content isn't judged. */
   content: boolean;
+  /** Finishing on time is the point, so it is measured against `speakSec`. */
+  timed?: boolean;
   /** The area a drill works on. */
   area?: FocusKey;
 };
@@ -50,7 +52,7 @@ const prepared = (id: string, title: string, prompt: string): Prompt => ({
   content: true,
 });
 
-type Drill = Pick<Prompt, "title" | "goal" | "content"> & {
+type Drill = Pick<Prompt, "title" | "goal" | "content" | "timed"> & {
   speakSec?: number;
   prepSec?: number;
 };
@@ -257,6 +259,7 @@ export const LIBRARY: readonly Prompt[] = [
     "timing",
     {
       title: "Land on the minute",
+      timed: true,
       goal: "Speak for the whole minute and finish your last sentence as it ends.",
       content: false,
     },

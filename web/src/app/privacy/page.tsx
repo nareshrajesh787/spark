@@ -80,9 +80,10 @@ export default async function PrivacyPage() {
           <li>
             Google, when feedback is on, receives the words and measurements,
             with your talk’s details, audience, goals and script, to judge the
-            take, or for a practice session, with what you were asked to do. It also receives what you ask the coach, and your talk when
-            you ask for likely questions. Google also handles signing in with
-            Google, if you choose it.
+            take, or for a practice session, with what you were asked to do. It
+            also receives what you ask the coach, and your talk when you ask for
+            likely questions. Google also handles signing in with Google, if you
+            choose it.
           </li>
         </ul>
         <p>

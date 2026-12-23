@@ -1,16 +1,14 @@
 // A user's practice sessions: takes with no talk. Server only.
-import { and, asc, desc, eq, gte, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { analyses, takes, weeklyGoals } from "@/db/schema";
 import type { HabitRecords } from "./habit";
 import { WELCOME } from "./library";
 
-/** Sessions listed on the practice page. */
-const SHOWN = 20;
-
 /**
- * The latest sessions, oldest first. What it returns goes to the browser, so
- * columns are chosen one by one: never a storage path.
+ * Every session, oldest first: each can only be played or deleted from this
+ * list, and storage quota bounds how many there are. What it returns goes to the
+ * browser, so columns are chosen one by one: never a storage path.
  */
 export async function listSessions(db: Db, userId: string) {
   const rows = await db
@@ -33,9 +31,8 @@ export async function listSessions(db: Db, userId: string) {
         eq(takes.kind, "practice"),
       ),
     )
-    .orderBy(desc(takes.createdAt), desc(takes.id))
-    .limit(SHOWN);
-  return rows.reverse();
+    .orderBy(asc(takes.createdAt), asc(takes.id));
+  return rows;
 }
 
 /** The user's latest first-visit take, if any, without its storage path. */
@@ -65,10 +62,7 @@ export async function findWelcome(db: Db, userId: string) {
 }
 
 /** What the weekly habit is worked out from. */
-export async function loadHabit(
-  db: Db,
-  userId: string,
-): Promise<HabitRecords> {
+export async function loadHabit(db: Db, userId: string): Promise<HabitRecords> {
   const [sessions, goals] = await Promise.all([
     db
       .select({ at: takes.createdAt, durationMs: takes.durationMs })
@@ -77,7 +71,7 @@ export async function loadHabit(
         and(
           eq(takes.userId, userId),
           isNull(takes.talkId),
-          inArray(takes.kind, ["practice", "onboarding"]),
+          eq(takes.kind, "practice"),
         ),
       ),
     db
@@ -91,23 +85,22 @@ export async function loadHabit(
   return { sessions: dated(sessions), goals: dated(goals) };
 }
 
-/** Changes made within this of each other count as one. */
-const SETTLING_MS = 86_400_000;
-
-/** Records the goal, which must be from 1 to 7. */
+/**
+ * Records the goal, which must be from 1 to 7. Earlier ones are kept: which week
+ * a change falls in depends on the viewer's calendar, unknown here.
+ */
 export async function saveWeeklyGoal(
   db: Db,
   userId: string,
   goal: number,
   now = new Date(),
 ) {
-  await db
-    .delete(weeklyGoals)
-    .where(
-      and(
-        eq(weeklyGoals.userId, userId),
-        gte(weeklyGoals.createdAt, new Date(now.getTime() - SETTLING_MS)),
-      ),
-    );
+  const [latest] = await db
+    .select({ goal: weeklyGoals.goal })
+    .from(weeklyGoals)
+    .where(eq(weeklyGoals.userId, userId))
+    .orderBy(desc(weeklyGoals.createdAt))
+    .limit(1);
+  if (latest?.goal === goal) return;
   await db.insert(weeklyGoals).values({ userId, goal, createdAt: now });
 }

@@ -3,13 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteAccount } from "@/account/delete-account";
 import { getProgression } from "@/analysis/repo";
 import type { Db } from "@/db/client";
-import {
-  analyses,
-  takes,
-  talks,
-  uploadGrants,
-  weeklyGoals,
-} from "@/db/schema";
+import { analyses, takes, talks, uploadGrants, weeklyGoals } from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import { loadDashboard } from "@/dashboard/repo";
 import { takePathname } from "@/takes/paths";
@@ -92,6 +86,21 @@ describe("practice sessions", () => {
     }
   });
 
+  it("lists every session, so that each can be played and deleted", async () => {
+    await db.insert(takes).values(
+      Array.from({ length: 25 }, (_, n) => ({
+        userId: "me",
+        kind: "practice" as const,
+        promptId: "impromptu-rule",
+        blobPathname: `users/me/takes/${n}.webm`,
+        mimeType: "audio/webm",
+        durationMs: 60_000,
+      })),
+    );
+
+    expect(await listSessions(db, "me")).toHaveLength(25);
+  });
+
   it("is no talk's take, and no talk on the dashboard", async () => {
     const [talk] = await db
       .insert(talks)
@@ -140,16 +149,36 @@ describe("the weekly goal and its records", () => {
     await seedUsers(db, "me", "other");
   });
 
-  it("keeps one goal for changes made close together, and each user's own", async () => {
-    const at = (hour: number) => new Date(Date.UTC(2026, 11, 1, hour));
-    await saveWeeklyGoal(db, "me", 2, at(0));
-    await saveWeeklyGoal(db, "me", 5, at(1));
-    await saveWeeklyGoal(db, "me", 4, at(72));
-    await saveWeeklyGoal(db, "other", 7, at(72));
+  it("keeps every change, so none rewrites an earlier week", async () => {
+    // Late on a Sunday, then early on the Monday.
+    const sunday = new Date(Date.UTC(2026, 11, 6, 23));
+    const monday = new Date(Date.UTC(2026, 11, 7, 1));
+    await saveWeeklyGoal(db, "me", 2, sunday);
+    await saveWeeklyGoal(db, "me", 5, monday);
+    await saveWeeklyGoal(db, "other", 7, monday);
 
     const { goals } = await loadHabit(db, "me");
 
-    expect(goals.map(({ goal }) => goal)).toEqual([5, 4]);
+    expect(goals.map(({ goal }) => goal)).toEqual([2, 5]);
+  });
+
+  it("records nothing when the goal is as it was", async () => {
+    await saveWeeklyGoal(db, "me", 2);
+    await saveWeeklyGoal(db, "me", 2);
+
+    expect((await loadHabit(db, "me")).goals).toHaveLength(1);
+  });
+
+  it("counts only what the sessions list shows", async () => {
+    await db.insert(takes).values({
+      userId: "me",
+      kind: "onboarding",
+      blobPathname: "users/me/takes/o.webm",
+      mimeType: "audio/webm",
+      durationMs: 60_000,
+    });
+
+    expect((await loadHabit(db, "me")).sessions).toEqual([]);
   });
 
   it("goes with the account", async () => {
