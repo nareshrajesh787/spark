@@ -1,4 +1,4 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, ne } from "drizzle-orm";
 import { practiceName, takeName } from "@/takes/take-name";
 import type { Db } from "@/db/client";
 import { takes, talks } from "@/db/schema";
@@ -48,7 +48,8 @@ export async function loadDashboard(
       kind: takes.kind,
     })
     .from(takes)
-    .where(eq(takes.userId, userId))
+    // Attempts at an opening are a drill: not takes, nor counted as any.
+    .where(and(eq(takes.userId, userId), ne(takes.kind, "opening")))
     // The order a talk's page numbers its takes in.
     .orderBy(asc(takes.createdAt), asc(takes.id));
 

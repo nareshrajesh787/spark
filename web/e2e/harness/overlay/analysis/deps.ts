@@ -58,6 +58,8 @@ const acoustics: Acoustics = {
 };
 
 const SILENT = "#silent";
+/** An attempt at an opening is held to a minute. */
+const OPENING = "#opening";
 
 const silence: Acoustics = {
   durationMs: DURATION_MS,
@@ -69,11 +71,12 @@ const silence: Acoustics = {
 async function signUrl(pathname: string) {
   const url = await signedReadUrl(pathname);
   const [talk] = await getDb()
-    .select({ title: talks.title })
+    .select({ title: talks.title, kind: takes.kind })
     .from(takes)
     .innerJoin(talks, eq(talks.id, takes.talkId))
     .where(eq(takes.blobPathname, pathname));
-  return talk?.title.includes("silent") ? `${url}${SILENT}` : url;
+  if (talk?.title.includes("silent")) return `${url}${SILENT}`;
+  return talk?.kind === "opening" ? `${url}${OPENING}` : url;
 }
 
 const wait = () =>
@@ -195,7 +198,10 @@ export function liveDeps(): Deps {
     signUrl,
     acoustic: () => async (url) => {
       await wait();
-      return url.endsWith(SILENT) ? silence : acoustics;
+      if (url.endsWith(SILENT)) return silence;
+      return url.endsWith(OPENING)
+        ? { ...acoustics, durationMs: 58_000 }
+        : acoustics;
     },
     transcriber: () => ({
       ...transcriber,

@@ -1,4 +1,5 @@
 // The screens that only exist with feedback on, checked with axe in both themes.
+import type { Page } from "@playwright/test";
 import { checkScreen } from "./a11y";
 import {
   agreeIfAsked,
@@ -14,6 +15,16 @@ import {
 import { minuteOfSilence } from "./wav";
 
 const SLOW = { timeout: 60_000 };
+
+/** A narrow window records on a screen of its own. */
+async function openAttempt(page: Page) {
+  if (!isWide(page)) {
+    await page
+      .getByRole("button", { name: /Record an attempt|Go again/ })
+      .click();
+  }
+  await expect(page.locator('input[type="file"]')).toBeAttached();
+}
 
 test("feedback, the coach, questions and the reel", async ({ page }) => {
   test.slow();
@@ -85,6 +96,27 @@ test("feedback, the coach, questions and the reel", async ({ page }) => {
     ).toContainText("Delivery", SLOW);
     await checkScreen(page, "comparison with feedback");
   }
+  await page.goto(`${talk}/opening`);
+  await page.waitForLoadState("networkidle");
+  for (const name of ["Attempt 1", "Attempt 2"]) {
+    await openAttempt(page);
+    await page
+      .locator('input[type="file"]')
+      .setInputFiles(minuteOfSilence(58));
+    await page.getByRole("button", { name: "Save take" }).click();
+    await expect(
+      page.getByRole("button", { name: `Play ${name}` }),
+    ).toBeVisible(SLOW);
+  }
+  const compared = page.getByRole("region", { name: "Side by side" });
+  await expect(compared).toContainText("words a minute", SLOW);
+  await expect(compared).toContainText("Delivery", SLOW);
+  await checkScreen(page, "opening attempts, side by side");
+  await page.getByRole("button", { name: /, Attempt 2$/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "Your next fix" }),
+  ).toBeVisible(SLOW);
+  await checkScreen(page, "opening attempt feedback");
   for (const path of ["/dashboard", "/progress", "/settings"]) {
     await page.goto(path);
     await page.waitForLoadState("networkidle");

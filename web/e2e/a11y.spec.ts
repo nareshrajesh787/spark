@@ -120,6 +120,22 @@ test("signed-in screens", async ({ page }) => {
     await checkScreen(page, "script editor");
   }
 
+  await visit(`${talk}/opening`, "nail your opening, empty");
+  for (const name of ["Attempt 1", "Attempt 2"]) {
+    if (!isWide(page)) {
+      await page
+        .getByRole("button", { name: /Record an attempt|Go again/ })
+        .click();
+    }
+    await recordUntil(page, /0:02/);
+    if (name === "Attempt 1") await checkScreen(page, "attempt unsaved");
+    await page.getByRole("button", { name: "Save take" }).click();
+    await expect(
+      page.getByRole("button", { name: `Play ${name}` }),
+    ).toBeVisible(SLOW);
+  }
+  await checkScreen(page, "nail your opening, side by side");
+
   await visit("/dashboard", "dashboard");
   await visit("/talks", "talks");
   await visit("/progress", "progress");

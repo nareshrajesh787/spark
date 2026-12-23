@@ -51,7 +51,13 @@ export function FeedbackPanel({
   onRefresh,
   onClose,
   session = false,
+  backLabel,
+  sentNote,
 }: {
+  /** What leaving a narrow window's screen is called. */
+  backLabel?: string;
+  /** What is said to go out, in place of the take's or session's own. */
+  sentNote?: string;
   /** Of a practice session: shorter, with no coach to ask. */
   session?: boolean;
   take: TakeSummary;
@@ -140,7 +146,7 @@ export function FeedbackPanel({
             className="inline-flex min-h-control-sm cursor-pointer items-center gap-1 self-start rounded-md pr-3 text-sm font-semibold"
           >
             <BackIcon />
-            {session ? "Back to practice" : "Back to your talk"}
+            {backLabel ?? (session ? "Back to practice" : "Back to your talk")}
           </button>
         )}
         <Heading
@@ -203,7 +209,7 @@ export function FeedbackPanel({
             you sounded. It takes a few minutes at most.
           </p>
           <p className="max-w-prose text-sm text-muted">
-            {session ? SESSION_SENT : SENT_FOR_FEEDBACK}
+            {sentNote ?? (session ? SESSION_SENT : SENT_FOR_FEEDBACK)}
           </p>
           <Button loading={sending} onClick={send}>
             Send for feedback

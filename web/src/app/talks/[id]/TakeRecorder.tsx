@@ -17,7 +17,11 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
 import { BackIcon } from "@/components/ui/icons";
-import { PRACTICE_MAX_MS, TALK_MAX_MS } from "@/recording/limits";
+import {
+  OPENING_MAX_MS,
+  PRACTICE_MAX_MS,
+  TALK_MAX_MS,
+} from "@/recording/limits";
 import { RecordPanel, type RecordedFile } from "@/recording/RecordPanel";
 import {
   discardPending,
@@ -106,7 +110,9 @@ export function TakeRecorder({
   talk: Pick<TalkSummary, "title" | "timeLimitMaxSec"> & { id: string | null };
   /** The practice session being recorded. */
   session?: {
-    promptId: string;
+    /** An attempt at the talk's opening, rather than a practice session. */
+    kind?: "opening";
+    promptId?: string;
     prompt: string;
     goal: string;
     speakSec: number;
@@ -228,7 +234,7 @@ export function TakeRecorder({
   const onComplete = (file: RecordedFile) =>
     replace(
       session
-        ? pendingTake(file, "practice", session.promptId)
+        ? pendingTake(file, session.kind ?? "practice", session.promptId)
         : pendingTake(file, prompt ? "practice" : "talk"),
     );
   function onClear() {
@@ -440,7 +446,13 @@ export function TakeRecorder({
           key={round}
           focusOnMount={focusPanel}
           // A longer answer would be refused on saving.
-          maxDurationMs={prompt || session ? PRACTICE_MAX_MS : TALK_MAX_MS}
+          maxDurationMs={
+            session?.kind === "opening"
+              ? OPENING_MAX_MS
+              : prompt || session
+                ? PRACTICE_MAX_MS
+                : TALK_MAX_MS
+          }
           targetMs={
             // The talk's limit is not an answer's.
             session

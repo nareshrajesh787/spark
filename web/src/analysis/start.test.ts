@@ -3,7 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { captureConsole } from "@/auth/console-testing";
 import { CONSENT_VERSION } from "@/consent/version";
 import type { Db } from "@/db/client";
-import { analyses, consents, mustVerifyEmail, talks, user } from "@/db/schema";
+import {
+  analyses,
+  consents,
+  mustVerifyEmail,
+  takes,
+  talks,
+  user,
+} from "@/db/schema";
 import { createTestDb } from "@/db/test-db";
 import { seedUsers } from "@/takes/testing";
 import { audioMsThisMonth, reserveSpend } from "./limits";
@@ -64,6 +71,22 @@ describe("starting an analysis", () => {
     expect(launch.mock.calls).toEqual([
       [{ analysisId: row.id, userId: "user-a", run: 1 }],
     ]);
+  });
+
+  it("judges an opening attempt as an opening, with no script or limit", async () => {
+    await seedUsers(db, "user-a");
+    const { take, talk } = await addTake(db, "user-a");
+    await db.update(talks).set({ script: SCRIPT, timeLimitMaxSec: 300 });
+    await db.update(takes).set({ kind: "opening" });
+
+    await startAnalysis(db, "user-a", take.id, options());
+
+    expect((await analysisOf(db, take.id)).talk).toMatchObject({
+      title: talk.title,
+      opening: true,
+      script: "",
+      timeLimitMaxSec: null,
+    });
   });
 
   it("leaves the script and time limit out of a practice answer", async () => {

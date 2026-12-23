@@ -13,14 +13,12 @@ describe("funnel counts", () => {
     const { take, talk } = await addTake(db, "a");
     await addTake(db, "a", { talkId: talk.id });
     await addTake(db, "b");
-    await db
-      .insert(analyses)
-      .values({
-        takeId: take.id,
-        userId: "a",
-        status: "done",
-        talk: {} as never,
-      });
+    await db.insert(analyses).values({
+      takeId: take.id,
+      userId: "a",
+      status: "done",
+      talk: {} as never,
+    });
     await db.insert(fixRatings).values([
       { takeId: take.id, userId: "a", fixIndex: 0, rating: "helpful" },
       { takeId: take.id, userId: "a", fixIndex: 1, rating: "not-right" },

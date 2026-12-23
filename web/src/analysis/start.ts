@@ -81,16 +81,16 @@ async function snapshot(db: Db, take: Take): Promise<TalkSnapshot> {
       timeLimitMaxSec: speakSec,
     };
   }
-  // An answer to a question is held to neither the script nor the time limit.
-  return take.kind === "practice"
-    ? {
-        ...of,
-        practice: true,
-        script: "",
-        timeLimitMinSec: null,
-        timeLimitMaxSec: null,
-      }
-    : of;
+  if (take.kind === "talk") return of;
+  // An answer to a question and an attempt at the opening are each a part only,
+  // held to neither the script nor the time limit.
+  return {
+    ...of,
+    ...(take.kind === "opening" ? { opening: true } : { practice: true }),
+    script: "",
+    timeLimitMinSec: null,
+    timeLimitMaxSec: null,
+  };
 }
 
 type Refusal = LimitRefusal | { code: "email-unverified"; retryAfter: null };

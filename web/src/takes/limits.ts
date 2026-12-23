@@ -1,5 +1,9 @@
 // What a take may be. Safe to import from client code.
-import { PRACTICE_MAX_MS, TALK_MAX_MS } from "@/recording/limits";
+import {
+  OPENING_MAX_MS,
+  PRACTICE_MAX_MS,
+  TALK_MAX_MS,
+} from "@/recording/limits";
 
 /** Largest audio file Spark stores. Check `blob.size` before uploading. */
 export const MAX_TAKE_BYTES = 100 * 1024 * 1024;
@@ -54,6 +58,7 @@ export const MAX_TAKE_MS = {
   talk: TALK_MAX_MS,
   practice: PRACTICE_MAX_MS,
   onboarding: PRACTICE_MAX_MS,
+  opening: OPENING_MAX_MS,
 } as const;
 
 /** A recording stopped at the limit can measure slightly past it. */

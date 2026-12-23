@@ -4,7 +4,7 @@
 import { defaultHasQa, type TalkType } from "../talks/schema";
 
 /** Stored with each result. Change it whenever a rubric, norm or prompt does. */
-export const RUBRIC_VERSION = "2026-12-22.2";
+export const RUBRIC_VERSION = "2026-12-23.1";
 
 export const LEVEL_LABELS = [
   "Getting started",
@@ -94,6 +94,32 @@ export const ANSWER_RUBRIC: {
       "The point can be followed, with detours or a trailing end.",
       "Answer first, brief support and a clean finish.",
       "Tight from the first word: answer, proof and a line that closes it.",
+    ],
+  },
+};
+
+/** Content and organization of an attempt at a talk's first seconds. */
+export const OPENING_RUBRIC: typeof ANSWER_RUBRIC = {
+  focus: {
+    Content:
+      "A hook that makes this audience want the rest, and a clear sense of what the talk is about.",
+    Organization:
+      "A deliberate first line, then a short step to the subject or purpose.",
+  },
+  descriptors: {
+    Content: [
+      "No sense of the subject, and no reason to listen.",
+      "The subject is named, with nothing to draw the listener in.",
+      "The subject is clear; the hook is familiar or slow to land.",
+      "A hook that fits this audience and leads plainly into the subject.",
+      "A first line this audience could not ignore, with the point of the talk already in view.",
+    ],
+    Organization: [
+      "Starts nowhere in particular and wanders.",
+      "Warm-up words delay the real start.",
+      "A recognisable start, with a loose step to the subject.",
+      "Starts on purpose and moves cleanly to the subject.",
+      "Every sentence earns its place, from the first word to the way into the talk.",
     ],
   },
 };
