@@ -10,7 +10,14 @@ import { TalkCountdown } from "./TalkCountdown";
 type ListedTalk = Pick<Talk, "id" | "title" | "type" | "talkDate">;
 
 /** The phone's home screen. The page around it supplies the `<main>`. */
-export function TalkList({ talks }: { talks: ListedTalk[] }) {
+export function TalkList({
+  talks,
+  children,
+}: {
+  talks: ListedTalk[];
+  /** Shown below the talks. */
+  children?: React.ReactNode;
+}) {
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-5 px-gutter pt-3 pb-10">
       <header className="flex items-center justify-between gap-3">
@@ -44,6 +51,7 @@ export function TalkList({ talks }: { talks: ListedTalk[] }) {
           </ul>
         </>
       )}
+      {children}
     </div>
   );
 }

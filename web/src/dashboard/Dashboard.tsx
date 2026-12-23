@@ -23,10 +23,13 @@ export function Dashboard({
   talks,
   recent,
   week,
+  children,
 }: {
   talks: TalkRow[];
   recent: RecentTake[];
   week: TimedTake[];
+  /** Cards about the speaker, whatever talks there are. */
+  children?: React.ReactNode;
 }) {
   const today = useToday();
   // The server doesn't know the viewer's clock.
@@ -48,7 +51,10 @@ export function Dashboard({
         </p>
       </header>
       {talks.length === 0 ? (
-        <InviteFirstTalk />
+        <>
+          <InviteFirstTalk />
+          {children}
+        </>
       ) : (
         <>
           {/* Wide enough for seven days of 44px each, with the card's padding. */}
@@ -56,6 +62,7 @@ export function Dashboard({
             <NextTalk talks={talks} />
             <WeekCard takes={week} />
           </div>
+          {children}
           {/* Under 1280px the table needs the whole width. */}
           <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
             <section aria-labelledby={talksId} className={`${PANEL} gap-3`}>
