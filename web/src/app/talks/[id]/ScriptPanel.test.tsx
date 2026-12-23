@@ -177,7 +177,7 @@ describe("ScriptPanel", () => {
     await click("Save script");
 
     expect(box()).toHaveAttribute("readonly");
-    expect(button("Saving…")).toBeDisabled();
+    expect(button("Saving…")).toHaveAttribute("aria-disabled", "true");
     expect(button("Cancel")).toBeDisabled();
     await pressBack();
     expect(screen.getByRole("alert")).toHaveTextContent(/still saving/);
