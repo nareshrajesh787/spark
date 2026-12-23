@@ -30,5 +30,6 @@ export async function saveBirthDate(formData: FormData): Promise<void> {
     // Not back to this page: without a session it couldn't show the reason.
     redirect("/sign-up?error=underage");
   }
-  redirect("/dashboard");
+  // Only a new account reaches this step, so it is heard first.
+  redirect("/welcome");
 }

@@ -1,5 +1,14 @@
 // Stored analyses. Server only. Every query filters by the owner.
-import { and, asc, eq, inArray } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+} from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import {
@@ -148,7 +157,8 @@ function toView(
 /** What an earlier take of the same talk was told, to show what has changed. */
 export type Previous = {
   takeName: string;
-  levels: Record<Dimension, Level>;
+  /** A practice session may not have judged every dimension. */
+  levels: Partial<Record<Dimension, Level>>;
   fixTitles: string[];
 };
 
@@ -200,10 +210,19 @@ function results({
 async function findPrevious(db: Db, row: Analysis): Promise<Previous | null> {
   if (row.status !== "done") return null;
   const [own] = await db
-    .select({ talkId: takes.talkId })
+    .select({
+      talkId: takes.talkId,
+      kind: takes.kind,
+      createdAt: takes.createdAt,
+    })
     .from(takes)
     .where(and(eq(takes.id, row.takeId), eq(takes.userId, row.userId)));
-  if (!own?.talkId) return null;
+  if (!own) return null;
+  if (!own.talkId) {
+    return own.kind === "practice"
+      ? lastSession(db, row.userId, own.createdAt)
+      : null;
+  }
   const all = await fullTakes(db, row.userId, own.talkId);
   // -1 for a practice answer, which is compared with nothing.
   const at = all.findIndex((found) => found.takeId === row.takeId);
@@ -212,6 +231,40 @@ async function findPrevious(db: Db, row: Analysis): Promise<Previous | null> {
     if (found) return { takeName: takeName(index), ...found };
   }
   return null;
+}
+
+/** The latest finished analysis of a practice session made before `before`. */
+async function lastSession(
+  db: Db,
+  userId: string,
+  before: Date,
+): Promise<Previous | null> {
+  const [found] = await db
+    .select({ judgment: analyses.judgment, coaching: analyses.coaching })
+    .from(takes)
+    .innerJoin(
+      analyses,
+      and(eq(analyses.takeId, takes.id), eq(analyses.userId, takes.userId)),
+    )
+    .where(
+      and(
+        eq(takes.userId, userId),
+        isNull(takes.talkId),
+        eq(takes.kind, "practice"),
+        lt(takes.createdAt, before),
+        eq(analyses.status, "done"),
+      ),
+    )
+    .orderBy(desc(takes.createdAt), desc(takes.id))
+    .limit(1);
+  if (!found?.judgment || !found.coaching) return null;
+  return {
+    takeName: "your last session",
+    levels: Object.fromEntries(
+      found.judgment.dimensions.map(({ name, level }) => [name, level]),
+    ),
+    fixTitles: found.coaching.fixes.map((fix) => fix.title),
+  };
 }
 
 /** How the talk's analysed full takes have moved. */
@@ -284,12 +337,19 @@ export async function listAnalysisStatuses(
   return new Map(rows.map((row) => [row.takeId, row.status]));
 }
 
-/** Whether any of the user's takes has been analysed. */
+/**
+ * Whether any take of a talk of the user's has been analysed, after which the
+ * talk page's note about what is sent can be short.
+ */
 export async function hasAnalyses(db: Db, userId: string): Promise<boolean> {
   const rows = await db
     .select({ id: analyses.id })
     .from(analyses)
-    .where(eq(analyses.userId, userId))
+    .innerJoin(
+      takes,
+      and(eq(takes.id, analyses.takeId), eq(takes.userId, analyses.userId)),
+    )
+    .where(and(eq(analyses.userId, userId), isNotNull(takes.talkId)))
     .limit(1);
   return rows.length > 0;
 }

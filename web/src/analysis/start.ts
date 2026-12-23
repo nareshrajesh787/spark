@@ -5,6 +5,7 @@ import { emailStanding } from "@/auth/verification";
 import { hasConsented } from "@/consent/repo";
 import type { Db } from "@/db/client";
 import { analyses, type Analysis, type TalkSnapshot } from "@/db/schema";
+import { findPrompt } from "@/practice/library";
 import { getTake, type Take } from "@/takes/repo";
 import { getTalk } from "@/talks/repo";
 import { analysisEnabled } from "./enabled";
@@ -50,6 +51,9 @@ const resolve = ({
   launch = launchWorkflow,
 }: StartOptions) => ({ env, now, launch });
 
+/** How early a timed session may end and still have landed. */
+const LANDING_SEC = 10;
+
 async function snapshot(db: Db, take: Take): Promise<TalkSnapshot> {
   const talk = take.talkId ? await getTalk(db, take.userId, take.talkId) : null;
   const of: TalkSnapshot = {
@@ -63,6 +67,20 @@ async function snapshot(db: Db, take: Take): Promise<TalkSnapshot> {
     timeLimitMaxSec: talk?.timeLimitMaxSec ?? null,
     talkDate: talk?.talkDate ?? null,
   };
+  if (!take.talkId) {
+    const session = take.promptId ? findPrompt(take.promptId) : null;
+    if (!session) return of;
+    const { title, prompt, goal, content, timed, speakSec } = session;
+    const drill = { title, prompt, goal, content };
+    if (!timed) return { ...of, title, drill };
+    return {
+      ...of,
+      title,
+      drill: { ...drill, timeLimitSec: speakSec },
+      timeLimitMinSec: speakSec - LANDING_SEC,
+      timeLimitMaxSec: speakSec,
+    };
+  }
   // An answer to a question is held to neither the script nor the time limit.
   return take.kind === "practice"
     ? {

@@ -7,7 +7,8 @@ import { requestAnalysis } from "@/analysis/actions";
 import { BackIcon, CloseIcon } from "@/components/ui/icons";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
-import { SENT_FOR_FEEDBACK } from "../PrivacyNote";
+import { Summary } from "@/components/ui/Summary";
+import { SENT_FOR_FEEDBACK, SESSION_SENT } from "../PrivacyNote";
 import type { TakeSummary } from "../TakesList";
 import { AskCoach } from "./AskCoach";
 import { CoachNote } from "./CoachNote";
@@ -49,7 +50,10 @@ export function FeedbackPanel({
   deliverySlot,
   onRefresh,
   onClose,
+  session = false,
 }: {
+  /** Of a practice session: shorter, with no coach to ask. */
+  session?: boolean;
   take: TakeSummary;
   name: string;
   entry?: Entry;
@@ -60,7 +64,8 @@ export function FeedbackPanel({
   /** Where the delivery figures go when there is room beside the feedback. */
   deliverySlot?: HTMLElement | null;
   onRefresh: () => Promise<unknown>;
-  onClose: () => void;
+  /** Absent where the feedback is the page, and there is nothing to close. */
+  onClose?: () => void;
 }) {
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -72,8 +77,9 @@ export function FeedbackPanel({
   const [watched, setWatched] = useState(false);
   if (underWay && !watched) setWatched(true);
   const trouble = refused ?? problem ?? null;
-  // On a narrow window this is the whole screen, so it heads it.
-  const Heading = narrow ? "h1" : "h2";
+  // On a narrow window, feedback that can be closed is the whole screen, so it
+  // heads it. Otherwise the page has a heading of its own.
+  const Heading = narrow && onClose ? "h1" : "h2";
 
   useEffect(() => heading.current?.focus(), []);
 
@@ -110,7 +116,7 @@ export function FeedbackPanel({
       aria-labelledby={headingId}
       hidden={hidden}
       onKeyDown={(event) => {
-        if (event.key === "Escape") onClose();
+        if (event.key === "Escape") onClose?.();
       }}
       onFocus={({ target }) => {
         // On focus a browser only brings a text box's caret into view, which
@@ -127,14 +133,14 @@ export function FeedbackPanel({
       )}
     >
       <div className="flex flex-col gap-1 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between lg:gap-3">
-        {narrow && (
+        {narrow && onClose && (
           <button
             type="button"
             onClick={onClose}
             className="inline-flex min-h-control-sm cursor-pointer items-center gap-1 self-start rounded-md pr-3 text-sm font-semibold"
           >
             <BackIcon />
-            Back to your talk
+            {session ? "Back to practice" : "Back to your talk"}
           </button>
         )}
         <Heading
@@ -145,7 +151,7 @@ export function FeedbackPanel({
         >
           Feedback on {name}
         </Heading>
-        {!narrow && (
+        {!narrow && onClose && (
           <Button variant="ghost" size="sm" onClick={onClose}>
             <CloseIcon />
             Close feedback
@@ -196,7 +202,9 @@ export function FeedbackPanel({
             Spark will give you one or two things to fix, what to keep, and how
             you sounded. It takes a few minutes at most.
           </p>
-          <p className="max-w-prose text-sm text-muted">{SENT_FOR_FEEDBACK}</p>
+          <p className="max-w-prose text-sm text-muted">
+            {session ? SESSION_SENT : SENT_FOR_FEEDBACK}
+          </p>
           <Button loading={sending} onClick={send}>
             Send for feedback
           </Button>
@@ -216,6 +224,7 @@ export function FeedbackPanel({
             sending={sending}
             deliverySlot={deliverySlot}
             onRetry={send}
+            session={session}
           />
         </MomentPlayer>
       )}
@@ -229,7 +238,9 @@ function Results({
   sending,
   deliverySlot,
   onRetry,
+  session,
 }: {
+  session: boolean;
   data: AnalysisData;
   now: Date;
   sending: boolean;
@@ -245,6 +256,23 @@ function Results({
       limitMinSec={talk.timeLimitMinSec}
       limitMaxSec={talk.timeLimitMaxSec}
     />
+  );
+  const heard = (
+    <>
+      {/* A portal, so its moments still play in this take's player. */}
+      {delivery && deliverySlot
+        ? createPortal(delivery, deliverySlot)
+        : delivery}
+      {data.alignment && <ScriptCoverage alignment={data.alignment} />}
+      {data.transcript && data.transcript.words.length > 0 && (
+        <Transcript
+          words={data.transcript.words}
+          type={talk.type}
+          measures={measures}
+          coaching={coaching}
+        />
+      )}
+    </>
   );
   return (
     <>
@@ -269,20 +297,17 @@ function Results({
         />
       )}
       {judgment && <Levels judgment={judgment} previous={data.previous} />}
-      {/* A portal, so its moments still play in this take's player. */}
-      {delivery && deliverySlot
-        ? createPortal(delivery, deliverySlot)
-        : delivery}
-      {data.alignment && <ScriptCoverage alignment={data.alignment} />}
-      {data.transcript && data.transcript.words.length > 0 && (
-        <Transcript
-          words={data.transcript.words}
-          type={talk.type}
-          measures={measures}
-          coaching={coaching}
-        />
-      )}
-      {status === "done" && coaching && judgment && measures && (
+      {session
+        ? status === "done" && (
+            <details className="group">
+              <Summary className="font-semibold">
+                How you sounded, and your words
+              </Summary>
+              <div className="flex flex-col gap-4">{heard}</div>
+            </details>
+          )
+        : heard}
+      {!session && status === "done" && coaching && judgment && measures && (
         <AskCoach
           takeId={data.takeId}
           topFix={coaching.fixes[0]?.title ?? "your next fix"}

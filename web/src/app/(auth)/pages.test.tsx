@@ -153,13 +153,13 @@ describe("auth pages", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("goes to the dashboard after signing up", async () => {
+  it("goes to be heard after signing up", async () => {
     client.signUp.email.mockResolvedValue({ error: null });
     await show(SignUpPage);
 
     fireEvent.submit(screen.getByRole("form", { name: "Sign up" }));
 
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/dashboard"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/welcome"));
   });
 
   it("sign-in shows a refused password", async () => {

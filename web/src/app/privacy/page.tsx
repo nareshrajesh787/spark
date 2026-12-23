@@ -35,7 +35,10 @@ export default async function PrivacyPage() {
             Your talks: titles, descriptions, audiences, goals, scripts, dates,
             and anything you note after the day.
           </li>
-          <li>Your recordings, and their length.</li>
+          <li>
+            Your recordings, their length, and for a practice session, which
+            prompt you were given.
+          </li>
           <li>
             Feedback: the words written down from a recording, measurements such
             as pace, pauses, fillers, pitch and loudness, the judgments and
@@ -46,6 +49,7 @@ export default async function PrivacyPage() {
             Usage: how much audio was analysed and what it cost, to enforce
             limits such as {MONTHLY_AUDIO_MINUTES} minutes a month.
           </li>
+          <li>Your weekly practice goal, when you set one.</li>
           <li>That you agreed to these pages, which version, and when.</li>
         </ul>
         <p>
@@ -76,9 +80,10 @@ export default async function PrivacyPage() {
           <li>
             Google, when feedback is on, receives the words and measurements,
             with your talk’s details, audience, goals and script, to judge the
-            take. It also receives what you ask the coach, and your talk when
-            you ask for likely questions. Google also handles signing in with
-            Google, if you choose it.
+            take, or for a practice session, with what you were asked to do. It
+            also receives what you ask the coach, and your talk when you ask for
+            likely questions. Google also handles signing in with Google, if you
+            choose it.
           </li>
         </ul>
         <p>
